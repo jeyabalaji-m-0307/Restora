@@ -78,8 +78,8 @@ export const LiquidGlassNavigation: React.FC<LiquidGlassNavigationProps> = ({
 
           const itemBaseClass = isHorizontal
             ? `relative ${
-                compact ? 'px-2.5 py-2 rounded-2xl' : 'px-3 py-2 rounded-2xl'
-              } inline-flex items-center justify-center whitespace-nowrap shrink-0 font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37] focus-visible:ring-offset-1 focus-visible:ring-offset-transparent`
+                compact ? 'px-2 py-2 2xl:px-2.5' : 'px-3 py-2'
+              } rounded-2xl inline-flex items-center justify-center whitespace-nowrap shrink-0 font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37] focus-visible:ring-offset-1 focus-visible:ring-offset-transparent`
             : isCompactMobile
               ? 'relative flex flex-col items-center justify-center py-2 px-1 rounded-[18px] font-semibold transition-colors duration-200 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]'
               : 'relative flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-[13px] font-semibold transition-colors duration-200 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]';

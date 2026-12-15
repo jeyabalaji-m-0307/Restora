@@ -9,6 +9,8 @@
  * ============================================================================
  */
 
+import { hasValidCoordinates } from '../lib/googleMapsLoader';
+
 export interface IndianLocationEntry {
   id: string;
   city: string;
@@ -220,9 +222,12 @@ export interface VenueGeoProfile {
   locality: string;
   pinCode: string;
   landmarks: string[];
+  latitude?: number | null;
+  longitude?: number | null;
+  hasVerifiedCoordinates?: boolean;
   demoLat: number;
   demoLng: number;
-  isDemoCoordinates: true;
+  isDemoCoordinates: boolean;
 }
 
 export const VENUE_GEO_MAP: Record<string, VenueGeoProfile> = {
@@ -336,12 +341,15 @@ export function resolveVenueGeoProfile(params: {
   id: string;
   name: string;
   city: string;
+  state?: string | null;
+  pin_code?: string | null;
+  pinCode?: string | null;
   neighborhood?: string | null;
   address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }): VenueGeoProfile {
-  const exact = VENUE_GEO_MAP[params.id];
-  if (exact) return exact;
-
+  const hasReal = hasValidCoordinates(params.latitude, params.longitude);
   const cityMatch =
     INDIAN_DISCOVERY_LOCATIONS.find(
       (loc) =>
@@ -349,17 +357,44 @@ export function resolveVenueGeoProfile(params: {
         params.city.toLowerCase().includes(loc.city.toLowerCase())
     ) ?? INDIAN_DISCOVERY_LOCATIONS[0];
 
+  if (hasReal) {
+    return {
+      venueId: params.id,
+      venueName: params.name,
+      address:
+        params.address ||
+        `${params.neighborhood || cityMatch.localities[0]}, ${params.city || cityMatch.city}`,
+      city: params.city || cityMatch.city,
+      state: params.state || cityMatch.state,
+      locality: params.neighborhood || cityMatch.localities[0],
+      pinCode: params.pin_code || params.pinCode || cityMatch.pinCodes[0],
+      landmarks: [cityMatch.landmark],
+      latitude: params.latitude ?? null,
+      longitude: params.longitude ?? null,
+      hasVerifiedCoordinates: true,
+      demoLat: Number(params.latitude),
+      demoLng: Number(params.longitude),
+      isDemoCoordinates: false,
+    };
+  }
+
+  const exact = VENUE_GEO_MAP[params.id];
+  if (exact) return exact;
+
   return {
     venueId: params.id,
     venueName: params.name,
     address:
       params.address ||
-      `${params.neighborhood || cityMatch.localities[0]}, ${params.city || cityMatch.city}, ${cityMatch.state}`,
+      `${params.neighborhood || cityMatch.localities[0]}, ${params.city || cityMatch.city}, ${params.state || cityMatch.state}`,
     city: params.city || cityMatch.city,
-    state: cityMatch.state,
+    state: params.state || cityMatch.state,
     locality: params.neighborhood || cityMatch.localities[0],
-    pinCode: cityMatch.pinCodes[0],
+    pinCode: params.pin_code || params.pinCode || cityMatch.pinCodes[0],
     landmarks: [cityMatch.landmark],
+    latitude: null,
+    longitude: null,
+    hasVerifiedCoordinates: false,
     demoLat: cityMatch.demoLat,
     demoLng: cityMatch.demoLng,
     isDemoCoordinates: true,

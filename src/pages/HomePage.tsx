@@ -11,6 +11,7 @@ import {
   Clock,
   Compass,
   MapPin,
+  Navigation,
   QrCode,
   Search,
   Sparkles,
@@ -462,6 +463,14 @@ export const HomePage: React.FC = () => {
               >
                 <QrCode className="h-4 w-4 text-[#E6E0F0]" />
                 <span>QR Digital Menu</span>
+              </Link>
+              <Link
+                to="/direction"
+                data-testid="hero-direction-cta"
+                className="inline-flex items-center gap-2 h-12 px-5 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/22 text-sm font-semibold text-white transition-all whitespace-nowrap"
+              >
+                <Navigation className="h-4 w-4 text-[#E6E0F0]" />
+                <span>Direction</span>
               </Link>
             </div>
           </motion.div>

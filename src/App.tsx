@@ -51,7 +51,10 @@ import { SignupRestaurantPage } from './pages/SignupRestaurantPage';
 import { RoleNotAllowedPage } from './pages/RoleNotAllowedPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
-// Lazy-load heavy Three.js 3D Virtual Dining engine and management portal workspaces
+// Lazy-load heavy Three.js 3D Virtual Dining engine, Google Maps Direction view, and portal workspaces
+const DirectionPage = lazy(() =>
+  import('./pages/customer/DirectionPage').then((m) => ({ default: m.DirectionPage }))
+);
 const VirtualDiningPage = lazy(() =>
   import('./pages/customer/VirtualDiningPage').then((m) => ({ default: m.VirtualDiningPage }))
 );
@@ -69,6 +72,7 @@ const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
   { prefix: '/owner', title: 'Owner Command Centre | RESTORA' },
   { prefix: '/admin', title: 'Admin Network Centre | RESTORA' },
   { prefix: '/staff', title: 'Staff Portal | RESTORA' },
+  { prefix: '/direction', title: 'Direction & Google Maps Navigation | RESTORA' },
   { prefix: '/restaurants', title: 'Discover Restaurants Across India | RESTORA' },
   { prefix: '/restaurant', title: 'Restaurant & Digital Menu | RESTORA' },
   { prefix: '/hotels', title: 'Hotel & Hospitality Profile | RESTORA' },
@@ -142,6 +146,8 @@ export default function App() {
                             <Route path="/partners" element={<PartnerPortfolioPage />} />
                             <Route path="/partners/:groupId" element={<PartnerPortfolioPage />} />
                             <Route path="/restaurants" element={<RestaurantsPage />} />
+                            <Route path="/direction" element={<DirectionPage />} />
+                            <Route path="/directions" element={<DirectionPage />} />
                             <Route path="/restaurant/:id" element={<RestaurantDetailPage />} />
                             <Route path="/restaurants/:id" element={<RestaurantDetailPage />} />
                             <Route path="/hotels/:id" element={<HotelDetailPage />} />
