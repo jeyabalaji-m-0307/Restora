@@ -5,10 +5,12 @@ export function buildCorsHeaders(req: Request): Record<string, string> {
   const configuredOrigin = Deno.env.get('ALLOWED_ORIGIN')?.trim();
   const requestOrigin = req.headers.get('Origin') ?? '';
 
-  // Allow explicitly configured origin or local dev origin; never fall back to wildcard on authenticated routes
+  // Allow explicitly configured origin, Firebase Hosting origin, or local dev origin; never fall back to wildcard on authenticated routes
   const allowedOrigins = new Set<string>([
     'http://localhost:3000',
     'http://127.0.0.1:3000',
+    'https://restora-8a4b9.web.app',
+    'https://restora-8a4b9.firebaseapp.com',
   ]);
   if (configuredOrigin) {
     for (const origin of configuredOrigin.split(',')) {

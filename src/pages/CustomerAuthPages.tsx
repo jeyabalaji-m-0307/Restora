@@ -12,6 +12,7 @@ import {
 import { useToast } from '../components/ui';
 import { LOGIN_SCENES } from '../config/media';
 import { useAuth } from '../hooks/useAuth';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { sanitizeRedirectPath } from '../lib/roleGuards';
 
 const loginSchema = z.object({
@@ -86,7 +87,7 @@ const AuthBackdropShell: React.FC<{
 export const CustomerLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { demoLogin } = useAuth();
+  const { demoLogin, signIn } = useAuth();
   const { toast } = useToast();
 
   const nextPath = sanitizeRedirectPath(searchParams.get('next'));
@@ -98,7 +99,7 @@ export const CustomerLoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = loginSchema.safeParse({ email, password });
     if (!parsed.success) {
@@ -107,6 +108,25 @@ export const CustomerLoginPage: React.FC = () => {
     }
     setError(null);
     setLoading(true);
+
+    if (isSupabaseConfigured && !email.trim().toLowerCase().endsWith('.demo')) {
+      const res = await signIn(email, password);
+      setLoading(false);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      toast({
+        title: 'Welcome back to RESTORA',
+        description: nextPath
+          ? 'Resuming your saved table and dining selection.'
+          : 'Signed in via Supabase Auth.',
+        variant: 'success',
+      });
+      navigate(returnTarget, { replace: true });
+      return;
+    }
+
     window.setTimeout(() => {
       demoLogin('customer', { email });
       setLoading(false);
@@ -211,7 +231,7 @@ export const CustomerLoginPage: React.FC = () => {
 export const CustomerRegisterPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { demoLogin } = useAuth();
+  const { demoLogin, signUp } = useAuth();
   const { toast } = useToast();
 
   const nextPath = sanitizeRedirectPath(searchParams.get('next'));
@@ -225,7 +245,7 @@ export const CustomerRegisterPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = registerSchema.safeParse({ fullName, email, password, confirmPassword });
     if (!parsed.success) {
@@ -234,6 +254,36 @@ export const CustomerRegisterPage: React.FC = () => {
     }
     setError(null);
     setLoading(true);
+
+    if (isSupabaseConfigured && !email.trim().toLowerCase().endsWith('.demo')) {
+      const res = await signUp(fullName, email, password);
+      setLoading(false);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      if (res.requiresEmailConfirmation) {
+        toast({
+          title: 'Check your email to confirm',
+          description: `Verification link sent to ${email.trim()}.`,
+          variant: 'info',
+        });
+        navigate(nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login', {
+          replace: true,
+        });
+        return;
+      }
+      toast({
+        title: 'Account created',
+        description: nextPath
+          ? `Welcome, ${fullName.trim()}. Resuming your booking.`
+          : `Welcome to RESTORA, ${fullName.trim()}.`,
+        variant: 'success',
+      });
+      navigate(returnTarget, { replace: true });
+      return;
+    }
+
     window.setTimeout(() => {
       demoLogin('customer', { fullName, email });
       setLoading(false);

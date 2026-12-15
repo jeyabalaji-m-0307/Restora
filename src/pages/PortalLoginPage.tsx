@@ -25,7 +25,8 @@ import { useToast } from '../components/ui';
 import { LOGIN_SCENES } from '../config/media';
 import { RESTORA_PORTALS } from '../config/portals';
 import { useAuth } from '../hooks/useAuth';
-import { sanitizeRedirectPath } from '../lib/roleGuards';
+import { canAccessRole, sanitizeRedirectPath } from '../lib/roleGuards';
+import { isSupabaseConfigured } from '../lib/supabase';
 import type { UserRole } from '../types';
 
 export type PortalType = 'admin' | 'staff' | 'owner';
@@ -92,7 +93,7 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
   const portalDef = RESTORA_PORTALS[portal];
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { demoLogin } = useAuth();
+  const { demoLogin, signIn, signOut } = useAuth();
   const { toast } = useToast();
 
   const rawNext = sanitizeRedirectPath(searchParams.get('next'));
@@ -105,7 +106,7 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = portalLoginSchema.safeParse({ email, password });
     if (!parsed.success) {
@@ -114,6 +115,33 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
     }
     setError(null);
     setLoading(true);
+
+    if (isSupabaseConfigured && !email.trim().toLowerCase().endsWith('.demo')) {
+      const res = await signIn(email, password);
+      setLoading(false);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      const allowed: Record<PortalType, UserRole[]> = {
+        admin: ['super_admin'],
+        owner: ['restaurant_owner', 'super_admin'],
+        staff: ['restaurant_staff', 'restaurant_owner', 'super_admin'],
+      };
+      if (!canAccessRole(res.role, allowed[portal])) {
+        await signOut();
+        setError(`This account (${res.role ?? 'customer'}) does not have ${portal} portal access.`);
+        return;
+      }
+      toast({
+        title: `Signed into ${meta.title.replace(' Login', '')}`,
+        description: 'Authenticated via Supabase.',
+        variant: 'success',
+      });
+      navigate(targetRoute, { replace: true });
+      return;
+    }
+
     window.setTimeout(() => {
       demoLogin(meta.demoRole, { email });
       setLoading(false);
