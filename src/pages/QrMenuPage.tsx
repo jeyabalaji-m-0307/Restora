@@ -39,6 +39,7 @@ import {
 } from '../components/crystal';
 import { OrderProgressCard } from '../components/orders/OrderStatusCard';
 import { useToast } from '../components/ui';
+import { isDemoModeEnabled } from '../config/environment';
 import {
   DEMO_INDIAN_RESTAURANTS,
   DEMO_MENU_CATEGORIES,
@@ -47,13 +48,16 @@ import {
 } from '../data/indianDemoData';
 import { useAuth } from '../hooks/useAuth';
 import { useBookingDraft, type DraftFoodLine } from '../hooks/useBookingDraft';
+import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useOrderTracking } from '../hooks/useOrderTracking';
 import { useQrRegistry } from '../hooks/useQrRegistry';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { createQrMenuService } from '../services/qrMenuService';
 import {
   formatRestoraTableIdentifier,
   resolveTableQrSession,
 } from '../services/qr/qrRegistryService';
-import type { MenuItem } from '../types';
+import type { MenuItem, QrMenuPayload } from '../types';
 
 type SpiceLevel = 'Mild' | 'Medium' | 'Fiery';
 
@@ -163,25 +167,64 @@ export const QrMenuPage: React.FC = () => {
   const { toast } = useToast();
   const prefersReduced = useReducedMotion();
   const { isAuthenticated, profile } = useAuth();
+  const { restaurants: liveCatalogRestaurants } = useLiveCatalog();
   const { records: qrRecords, recordScan } = useQrRegistry();
   const { getQrCart, setQrCartItems, clearQrCart } = useBookingDraft();
   const { bookings, tables, orders, placeFoodOrder, sendAssistanceRequest } = useOrderTracking();
 
   const resolvedToken = searchParams.get('token') ?? paramToken ?? null;
+  const demoAllowed = isDemoModeEnabled();
+  const [liveRpcMenu, setLiveRpcMenu] = useState<QrMenuPayload | null>(null);
+  const [, setLiveMenuLoading] = useState<boolean>(
+    !demoAllowed && Boolean(resolvedToken) && isSupabaseConfigured
+  );
+
+  useEffect(() => {
+    if (demoAllowed || !resolvedToken || !isSupabaseConfigured || !supabase) {
+      setLiveMenuLoading(false);
+      return;
+    }
+    let active = true;
+    setLiveMenuLoading(true);
+    void createQrMenuService(supabase)
+      .resolveMenuByToken(resolvedToken)
+      .then((res) => {
+        if (!active) return;
+        if (res.data) {
+          setLiveRpcMenu(res.data);
+        }
+        setLiveMenuLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [demoAllowed, resolvedToken]);
 
   const resolution = useMemo(
     () =>
       resolveTableQrSession({
         registry: qrRecords,
-        restaurants: DEMO_INDIAN_RESTAURANTS,
+        restaurants: demoAllowed ? DEMO_INDIAN_RESTAURANTS : liveCatalogRestaurants,
         tables,
         reservations: bookings,
         restaurantId,
         tableId,
         token: resolvedToken,
       }),
-    [bookings, qrRecords, resolvedToken, restaurantId, tableId, tables]
+    [bookings, demoAllowed, liveCatalogRestaurants, qrRecords, resolvedToken, restaurantId, tableId, tables]
   );
+
+  const liveMenuItemsList = useMemo<MenuItem[]>(() => {
+    if (demoAllowed) return DEMO_MENU_ITEMS;
+    if (!liveRpcMenu) return [];
+    const list: MenuItem[] = [...(liveRpcMenu.uncategorized_items ?? [])];
+    for (const cat of liveRpcMenu.categories ?? []) {
+      for (const it of cat.items ?? []) {
+        list.push(it);
+      }
+    }
+    return list;
+  }, [demoAllowed, liveRpcMenu]);
 
   useEffect(() => {
     if (resolution.ok) {
@@ -272,12 +315,13 @@ export const QrMenuPage: React.FC = () => {
   );
 
   const visibleItems = useMemo(() => {
-    return DEMO_MENU_ITEMS.filter((item) => {
+    const source = demoAllowed ? DEMO_MENU_ITEMS : liveMenuItemsList;
+    return source.filter((item) => {
       if (activeCategory !== 'all' && item.category_id !== activeCategory) return false;
       if (dietaryFilter !== 'all' && item.dietary !== dietaryFilter) return false;
       return true;
     });
-  }, [activeCategory, dietaryFilter]);
+  }, [activeCategory, demoAllowed, dietaryFilter, liveMenuItemsList]);
 
   const dishQtyMap = useMemo(() => {
     const map: Record<string, number> = {};
@@ -500,10 +544,28 @@ export const QrMenuPage: React.FC = () => {
     (o) => o.restaurantId === restaurant.id && o.tableNumber === table.tableNumber
   );
 
-  const triggerService = (
+  const triggerService = async (
     type: 'call_waiter' | 'request_water' | 'request_bill' | 'request_assistance',
     label: string
   ) => {
+    if (!demoAllowed && isSupabaseConfigured && supabase) {
+      const qrSvc = createQrMenuService(supabase);
+      const { error } = await qrSvc.submitServiceRequest({
+        token: resolvedToken ?? record.token,
+        requestType: type,
+        notes: `${label} requested via Table ${table.tableNumber} QR`,
+      });
+      if (error) {
+        toast({ title: 'Could not send request', description: error, variant: 'error' });
+        return;
+      }
+      toast({
+        title: `${label} sent to floor team`,
+        description: `${restaurant.name} · Table ${table.tableNumber}`,
+        variant: 'success',
+      });
+      return;
+    }
     sendAssistanceRequest({
       type,
       label,
@@ -520,7 +582,7 @@ export const QrMenuPage: React.FC = () => {
     });
   };
 
-  const handleSubmitOrder = () => {
+  const handleSubmitOrder = async () => {
     if (cartLines.length === 0) return;
     if (!isAuthenticated) {
       toast({
@@ -529,6 +591,36 @@ export const QrMenuPage: React.FC = () => {
         variant: 'info',
       });
       navigate(`/login?next=${encodeURIComponent(currentQrUrl)}`);
+      return;
+    }
+
+    if (!demoAllowed && isSupabaseConfigured && supabase) {
+      const qrSvc = createQrMenuService(supabase);
+      const { data: liveOrder, error: ordErr } = await qrSvc.submitQrOrder({
+        token: resolvedToken ?? record.token,
+        guestName: activeReservation?.guestName ?? profile?.full_name ?? 'RESTORA Table Guest',
+        items: cartLines.map((line) => ({
+          menu_item_id: line.dish.id,
+          quantity: line.qty,
+          notes: [`Spice: ${line.spiceLevel}`, line.specialInstructions].filter(Boolean).join(' · '),
+        })),
+      });
+      if (ordErr || !liveOrder) {
+        toast({
+          title: 'Order could not be placed in Supabase',
+          description: ordErr ?? 'Please ask your floor staff to confirm your active table session.',
+          variant: 'error',
+        });
+        return;
+      }
+      setOrderPlacedCode(liveOrder.order_number);
+      setOrderPlacedId(liveOrder.order_id);
+      clearQrCart(tableKey);
+      toast({
+        title: `Order ${liveOrder.order_number} Saved`,
+        description: 'Transmitted live to Staff Portal & Kitchen Display System via Supabase Realtime.',
+        variant: 'success',
+      });
       return;
     }
 

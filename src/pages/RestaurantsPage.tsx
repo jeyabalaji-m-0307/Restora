@@ -38,10 +38,9 @@ import {
   INDIAN_DISCOVERY_LOCATIONS,
   searchIndianLocations,
 } from '../data/indianLocationsData';
-import { LUXURY_HOTELS } from '../data/luxuryHotelsData';
+import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
 import { filterRestaurants } from '../lib/restaurantFilters';
-import { mockPlatformService } from '../services/mockPlatformService';
 import {
   buildRestaurantComparison,
   computeTasteMatchScore,
@@ -135,17 +134,19 @@ export const RestaurantsPage: React.FC = () => {
     return initial;
   });
   const [sortBy, setSortBy] = useState<'popular' | 'rating' | 'price_low' | 'price_high'>('popular');
+  const {
+    restaurants: allApproved,
+    hotels: allHotels,
+    favoriteIds,
+    loading: catalogLoading,
+    toggleFavorite,
+  } = useLiveCatalog();
   const [loading, setLoading] = useState(true);
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
-    mockPlatformService.getFavoriteIds()
-  );
 
   useEffect(() => {
-    const t = window.setTimeout(() => setLoading(false), 220);
+    const t = window.setTimeout(() => setLoading(false), 180);
     return () => window.clearTimeout(t);
   }, []);
-
-  const allApproved = useMemo(() => mockPlatformService.getApprovedRestaurants(), []);
 
   const tastePicks = useMemo(() => {
     return allApproved
@@ -195,7 +196,7 @@ export const RestaurantsPage: React.FC = () => {
       category: 'restaurant',
       value: r.name,
     }));
-    const hotelSugs: SearchSuggestionItem[] = LUXURY_HOTELS.map((h) => ({
+    const hotelSugs: SearchSuggestionItem[] = allHotels.map((h) => ({
       id: `sh-${h.id}`,
       label: h.name,
       subtitle: `${h.propertyCategory} · ${h.city}`,
@@ -210,7 +211,7 @@ export const RestaurantsPage: React.FC = () => {
       value: loc.city === 'New Delhi' ? 'Delhi' : loc.city,
     }));
     return [...venueSugs, ...hotelSugs, ...locSugs];
-  }, [allApproved]);
+  }, [allApproved, allHotels]);
 
   const matchingIndianLocations = useMemo(
     () => searchIndianLocations(query || (location === 'All Cities' ? '' : location)),
@@ -283,9 +284,8 @@ export const RestaurantsPage: React.FC = () => {
     });
   };
 
-  const handleToggleFavorite = (restaurantId: string) => {
-    const next = mockPlatformService.toggleFavoriteId(restaurantId);
-    setFavoriteIds(next);
+  const handleToggleFavorite = async (restaurantId: string) => {
+    const next = await toggleFavorite(restaurantId);
     toast({
       title: next.includes(restaurantId) ? 'Saved to Favorites' : 'Removed from Favorites',
       variant: 'info',
@@ -326,7 +326,7 @@ export const RestaurantsPage: React.FC = () => {
                   navigate(`/restaurant/${match.id}`);
                   return;
                 }
-                const hotelMatch = LUXURY_HOTELS.find((h) => h.name === item.label);
+                const hotelMatch = allHotels.find((h) => h.name === item.label);
                 if (hotelMatch) {
                   navigate(`/hotels/${hotelMatch.id}`);
                 }

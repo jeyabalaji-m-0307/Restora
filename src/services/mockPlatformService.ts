@@ -1,3 +1,4 @@
+import { isDemoModeEnabled } from '../config/environment';
 import { CULINARY_MEDIA, LUXURY_HOTEL_MEDIA, RESTAURANT_MEDIA } from '../config/media';
 import {
   DEMO_INDIAN_RESTAURANTS,
@@ -150,10 +151,12 @@ export const mockPlatformService = {
   getFavoriteIds(): string[] {
     try {
       const raw = window.localStorage.getItem(FAVORITES_KEY);
-      if (!raw) return ['demo-rest-surya-mahal', 'demo-rest-dakshin-mandapam'];
+      if (!raw) {
+        return isDemoModeEnabled() ? ['demo-rest-surya-mahal', 'demo-rest-dakshin-mandapam'] : [];
+      }
       return JSON.parse(raw) as string[];
     } catch {
-      return ['demo-rest-surya-mahal', 'demo-rest-dakshin-mandapam'];
+      return [];
     }
   },
 
@@ -173,10 +176,10 @@ export const mockPlatformService = {
   getFavoriteHotelIds(): string[] {
     try {
       const raw = window.localStorage.getItem(HOTEL_FAVORITES_KEY);
-      if (!raw) return ['hotel-aurelia-palace', 'hotel-surya-grand-palace'];
+      if (!raw) return isDemoModeEnabled() ? ['hotel-aurelia-palace', 'hotel-surya-grand-palace'] : [];
       return JSON.parse(raw) as string[];
     } catch {
-      return ['hotel-aurelia-palace', 'hotel-surya-grand-palace'];
+      return [];
     }
   },
 
@@ -194,6 +197,7 @@ export const mockPlatformService = {
   },
 
   getDemoBookings(): DemoReservation[] {
+    if (!isDemoModeEnabled()) return [];
     try {
       const raw = window.localStorage.getItem(BOOKINGS_KEY);
       if (!raw) return DEMO_RESERVATIONS;

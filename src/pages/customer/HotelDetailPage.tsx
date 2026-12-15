@@ -28,52 +28,81 @@ import {
 import { VenueMapAndDirections } from '../../components/discovery/VenueMapAndDirections';
 import { useToast } from '../../components/ui';
 import { LuxuryPicture } from '../../components/visual/LuxuryPicture';
+import { isDemoModeEnabled } from '../../config/environment';
 import { resolveVenueGeoProfile } from '../../data/indianLocationsData';
-import { getLuxuryHotelById, LUXURY_HOTELS } from '../../data/luxuryHotelsData';
+import { getLuxuryHotelById, type LuxuryHotelRecord } from '../../data/luxuryHotelsData';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useVirtualDining } from '../../hooks/useVirtualDining';
 import {
   formatMockCurrencyDisplay,
   getPropertyNetworkContext,
 } from '../../services/globalNetwork/globalNetworkRules';
 import { getHotelLinkedRestaurants } from '../../services/hospitalityNetwork/hospitalityNetworkRules';
-import { mockPlatformService } from '../../services/mockPlatformService';
-
-const FAVORITE_HOTELS_KEY = 'restora_4_favorite_hotels_v1';
 
 export const HotelDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { toast } = useToast();
-  const hotel = useMemo(() => getLuxuryHotelById(id), [id]);
+  const { restaurants: liveRestaurants, hotels: liveHotels, favoriteHotelIds, toggleFavoriteHotel: toggleFavHotel } = useLiveCatalog();
+
+  const hotel: LuxuryHotelRecord | undefined = useMemo(() => {
+    const matched = liveHotels.find((h) => h.id === id || h.name.toLowerCase().replace(/\s+/g, '-') === id);
+    if (matched) return matched;
+    return isDemoModeEnabled() ? getLuxuryHotelById(id) : liveHotels[0];
+  }, [id, liveHotels]);
 
   const [lightboxImg, setLightboxImg] = useState<{ src: string; title: string } | null>(null);
-  const [favoriteHotelIds, setFavoriteHotelIds] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem(FAVORITE_HOTELS_KEY);
-      return raw ? (JSON.parse(raw) as string[]) : ['hotel-aurelia-palace'];
-    } catch {
-      return ['hotel-aurelia-palace'];
-    }
-  });
+  const { layouts } = useVirtualDining();
+
+  const hotelRestaurants = useMemo(() => {
+    if (!hotel) return [];
+    return getHotelLinkedRestaurants(hotel, liveRestaurants, layouts);
+  }, [hotel, layouts, liveRestaurants]);
+
+  const networkContext = useMemo(
+    () => (hotel ? getPropertyNetworkContext(hotel) : null),
+    [hotel]
+  );
+  const [hotelSectionTab, setHotelSectionTab] = useState<'overview' | 'maps'>('overview');
+  const hotelGeo = useMemo(
+    () =>
+      hotel
+        ? resolveVenueGeoProfile({
+            id: hotel.id,
+            name: hotel.name,
+            city: hotel.city,
+            address: hotel.address,
+          })
+        : null,
+    [hotel]
+  );
+
+  if (!hotel || !hotelGeo || !networkContext) {
+    return (
+      <div className="pt-28 pb-16 max-w-4xl mx-auto px-4 text-center space-y-4">
+        <GlassCard className="p-10 space-y-3">
+          <h1 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+            Hotel property not found
+          </h1>
+          <p className="text-sm text-[var(--role-text-muted)]">
+            No verified partner hotel matching this route is currently published in Supabase.
+          </p>
+          <CrystalPrimaryButton onClick={() => navigate('/explore?tab=hotels')}>
+            Browse Verified Properties
+          </CrystalPrimaryButton>
+        </GlassCard>
+      </div>
+    );
+  }
 
   const isFavorite = favoriteHotelIds.includes(hotel.id);
 
-  const toggleFavoriteHotel = () => {
-    setFavoriteHotelIds((prev) => {
-      const next = prev.includes(hotel.id)
-        ? prev.filter((item) => item !== hotel.id)
-        : [...prev, hotel.id];
-      try {
-        localStorage.setItem(FAVORITE_HOTELS_KEY, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      toast({
-        title: prev.includes(hotel.id) ? 'Removed from Favorite Hotels' : `Saved ${hotel.name}`,
-        description: 'Synced with your RESTORA Diner Profile.',
-        variant: 'info',
-      });
-      return next;
+  const toggleFavoriteHotel = async () => {
+    await toggleFavHotel(hotel.id);
+    toast({
+      title: isFavorite ? 'Removed from Favorite Hotels' : `Saved ${hotel.name}`,
+      description: 'Synced with your RESTORA Diner Profile.',
+      variant: 'info',
     });
   };
 
@@ -84,29 +113,9 @@ export const HotelDetailPage: React.FC = () => {
     }
   };
 
-  const { layouts } = useVirtualDining();
-  const hotelRestaurants = useMemo(() => {
-    const all = mockPlatformService.getApprovedRestaurants();
-    return getHotelLinkedRestaurants(hotel, all, layouts);
-  }, [hotel, layouts]);
-
-  const networkContext = useMemo(() => getPropertyNetworkContext(hotel), [hotel]);
-  const [hotelSectionTab, setHotelSectionTab] = useState<'overview' | 'maps'>('overview');
-  const hotelGeo = useMemo(
-    () =>
-      resolveVenueGeoProfile({
-        id: hotel.id,
-        name: hotel.name,
-        city: hotel.city,
-        neighborhood: hotel.region,
-        address: networkContext.formattedAddress,
-      }),
-    [hotel.city, hotel.id, hotel.name, hotel.region, networkContext.formattedAddress]
-  );
-
   const relatedHotels = useMemo(
-    () => LUXURY_HOTELS.filter((h) => h.id !== hotel.id).slice(0, 3),
-    [hotel.id]
+    () => liveHotels.filter((h) => h.id !== hotel.id).slice(0, 3),
+    [hotel.id, liveHotels]
   );
 
   return (

@@ -21,10 +21,12 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
-import { DEMO_MENU_ITEMS, formatINR } from '../../data/indianDemoData';
-import { LUXURY_HOTELS } from '../../data/luxuryHotelsData';
+import { isDemoModeEnabled } from '../../config/environment';
+import { formatINR } from '../../data/indianDemoData';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestora3Ecosystem } from '../../hooks/useRestora3Ecosystem';
+import { livePlatformService } from '../../services/livePlatformService';
 import { localRestoraAiService } from '../../services/ai/restoraAiEngine';
 import {
   CONCIERGE_LOCATIONS,
@@ -32,7 +34,6 @@ import {
   type RestoraAiMessage,
 } from '../../services/ai/restoraAiTypes';
 import { LUXURY_HOTEL_MEDIA } from '../../config/media';
-import { mockPlatformService } from '../../services/mockPlatformService';
 
 const FALLBACK_CONCIERGE_IMG = LUXURY_HOTEL_MEDIA.fine_dining_hero.src;
 
@@ -53,7 +54,7 @@ export const RestoraAiAssistant: React.FC = () => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  const restaurants = useMemo(() => mockPlatformService.getApprovedRestaurants(), []);
+  const { restaurants, hotels, menuItems } = useLiveCatalog();
 
   useEffect(() => {
     if (open) {
@@ -91,12 +92,31 @@ export const RestoraAiAssistant: React.FC = () => {
     setInput('');
     setIsTyping(true);
 
+    if (!isDemoModeEnabled()) {
+      void livePlatformService
+        .askRestoraAi({
+          message: trimmed,
+          city: selectedLocation === 'All Cities' ? undefined : selectedLocation,
+        })
+        .then((res) => {
+          const replyMsg: RestoraAiMessage = {
+            id: `ai-${Date.now()}`,
+            role: 'assistant',
+            text: res.reply,
+            timestamp: new Date().toISOString(),
+          };
+          setMessages((prev) => [...prev, replyMsg]);
+          setIsTyping(false);
+        });
+      return;
+    }
+
     const delay = prefersReduced ? 40 : 280;
     window.setTimeout(() => {
       const reply = localRestoraAiService.respond(trimmed, {
         restaurants,
-        hotels: LUXURY_HOTELS,
-        menuItems: DEMO_MENU_ITEMS,
+        hotels,
+        menuItems,
         tables,
         selectedLocation,
         tasteProfile,

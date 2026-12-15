@@ -30,14 +30,15 @@ import {
 import { NightModeCard } from '../components/crystal/NightModeCard';
 import { RestaurantCard, useToast } from '../components/ui';
 import { LuxuryPicture } from '../components/visual/LuxuryPicture';
+import { isDemoModeEnabled } from '../config/environment';
 import { CULINARY_MEDIA, LUXURY_HOTEL_MEDIA } from '../config/media';
 import { useAuth } from '../hooks/useAuth';
+import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useOrderTracking } from '../hooks/useOrderTracking';
 import { useRestoraEcosystem } from '../hooks/useRestoraEcosystem';
 import { RESTORA_5_MODULES } from '../services/hospitalityNetwork/hospitalityNetworkRules';
 import {
   SPECIAL_OFFERS,
-  mockPlatformService,
 } from '../services/mockPlatformService';
 
 export { MyBookingsPage } from './customer/MyBookings';
@@ -250,15 +251,34 @@ export const AboutPage: React.FC = () => {
 export const OffersPage: React.FC = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { restaurants } = useLiveCatalog();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [cityFilter, setCityFilter] = useState('all');
+
+  const liveOffers = useMemo(() => {
+    if (isDemoModeEnabled()) return SPECIAL_OFFERS;
+    return restaurants
+      .filter((r) => Boolean(r.special_offer_label))
+      .map((r) => ({
+        id: `offer-${r.id}`,
+        restaurantId: r.id,
+        restaurantName: r.name,
+        city: r.city,
+        title: r.special_offer_label ?? 'Dining Privilege',
+        subtitle: r.description ?? `Verified partner privilege at ${r.name}, ${r.city}.`,
+        discountLabel: r.special_offer_label ?? 'Member Privilege',
+        code: `RESTORA-${r.city.slice(0, 3).toUpperCase()}`,
+        validUntil: 'Active Venue Offer',
+        image: r.cover_image_url || LUXURY_HOTEL_MEDIA.botanical_garden_dining.src,
+      }));
+  }, [restaurants]);
 
   const filteredOffers = useMemo(
     () =>
       cityFilter === 'all'
-        ? SPECIAL_OFFERS
-        : SPECIAL_OFFERS.filter((o) => o.city.toLowerCase() === cityFilter),
-    [cityFilter]
+        ? liveOffers
+        : liveOffers.filter((o) => o.city.toLowerCase() === cityFilter),
+    [cityFilter, liveOffers]
   );
 
   const handleCopy = (id: string, code: string) => {
@@ -386,21 +406,15 @@ export const OffersPage: React.FC = () => {
 export const FavoritesPage: React.FC = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
-    mockPlatformService.getFavoriteIds()
-  );
+  const { restaurants, favoriteIds, toggleFavorite } = useLiveCatalog();
 
   const savedRestaurants = useMemo(
-    () =>
-      mockPlatformService
-        .getApprovedRestaurants()
-        .filter((r) => favoriteIds.includes(r.id)),
-    [favoriteIds]
+    () => restaurants.filter((r) => favoriteIds.includes(r.id)),
+    [favoriteIds, restaurants]
   );
 
-  const handleToggle = (id: string) => {
-    const next = mockPlatformService.toggleFavoriteId(id);
-    setFavoriteIds(next);
+  const handleToggle = async (id: string) => {
+    await toggleFavorite(id);
     toast({ title: 'Updated Favorites', variant: 'info' });
   };
 
@@ -459,10 +473,11 @@ export const CustomerProfilePage: React.FC = () => {
   const navigate = useNavigate();
   const { profile, isAuthenticated, demoLogin, signOut } = useAuth();
   const { bookings } = useOrderTracking();
+  const { favoriteIds } = useLiveCatalog();
   const { availablePoints, tierProgress, waitlistEntries, eventBookings } = useRestoraEcosystem();
   const { toast } = useToast();
   const bookingsCount = bookings.length;
-  const favCount = mockPlatformService.getFavoriteIds().length;
+  const favCount = favoriteIds.length;
   const activeWaitlistCount = waitlistEntries.filter(
     (entry) => entry.status !== 'cancelled'
   ).length;

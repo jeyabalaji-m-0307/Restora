@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
+import { isDemoModeEnabled } from '../config/environment';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { Profile, UserRole } from '../types';
 
@@ -17,13 +18,19 @@ interface AuthContextValue {
   loading: boolean;
   isAuthenticated: boolean;
   isDemoSession: boolean;
+  isDemoAvailable: boolean;
   signIn: (email: string, password: string) => Promise<AuthActionResult>;
   signUp: (fullName: string, email: string, password: string) => Promise<AuthActionResult>;
   signOut: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<AuthActionResult>;
   updatePassword: (newPassword: string) => Promise<AuthActionResult>;
   refreshProfile: () => Promise<Profile | null>;
-  /** Demo role session helper — cleanly replaced when Supabase Auth session is active */
+  updateProfileDetails: (updates: {
+    full_name?: string;
+    phone?: string | null;
+    avatar_url?: string | null;
+  }) => Promise<{ error: string | null }>;
+  /** Demo role session helper — strictly disabled in production */
   demoLogin: (role: UserRole, overrides?: { fullName?: string; email?: string }) => void;
   switchDemoRole: (role: UserRole) => void;
 }
@@ -80,6 +87,7 @@ const DEMO_PROFILES: Record<UserRole, Profile> = {
 };
 
 function readStoredDemoRole(): UserRole | null {
+  if (!isDemoModeEnabled()) return null;
   try {
     const raw = window.localStorage.getItem(DEMO_ROLE_STORAGE_KEY);
     if (
@@ -174,6 +182,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const demoLogin = useCallback(
     (nextRole: UserRole, overrides?: { fullName?: string; email?: string }) => {
+      if (!isDemoModeEnabled()) {
+        return;
+      }
       setDemoRole(nextRole);
       const cleanOverrides =
         overrides && (overrides.fullName?.trim() || overrides.email?.trim())
@@ -318,11 +329,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return loadProfile(user?.id);
   }, [loadProfile, user?.id]);
 
+  const updateProfileDetails = useCallback(
+    async (updates: {
+      full_name?: string;
+      phone?: string | null;
+      avatar_url?: string | null;
+    }): Promise<{ error: string | null }> => {
+      if (!supabase || !user?.id) {
+        return { error: 'Authenticated Supabase session is required to save profile changes.' };
+      }
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          ...updates,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', user.id);
+
+      if (error) return { error: error.message };
+      await loadProfile(user.id);
+      return { error: null };
+    },
+    [loadProfile, user?.id]
+  );
+
+  const demoAllowed = isDemoModeEnabled();
   const hasLiveSession = Boolean(user && session);
-  const isDemoSession = !hasLiveSession && Boolean(demoRole);
+  const isDemoSession = demoAllowed && !hasLiveSession && Boolean(demoRole);
   const effectiveProfile = hasLiveSession
     ? profile
-    : demoRole
+    : demoAllowed && demoRole
     ? {
         ...DEMO_PROFILES[demoRole],
         full_name: demoIdentity?.fullName || DEMO_PROFILES[demoRole].full_name,
@@ -340,12 +376,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         isAuthenticated: hasLiveSession || isDemoSession,
         isDemoSession,
+        isDemoAvailable: demoAllowed,
         signIn,
         signUp,
         signOut,
         requestPasswordReset,
         updatePassword,
         refreshProfile,
+        updateProfileDetails,
         demoLogin,
         switchDemoRole,
       }}

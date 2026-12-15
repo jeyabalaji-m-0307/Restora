@@ -33,6 +33,7 @@ import { FloorPlanCanvas } from '../components/tables/FloorPlanCanvas';
 import { QuickOrderFoodModal } from '../components/orders/OrderStatusCard';
 import { MultiStepReservationPanel } from '../components/reservations/MultiStepReservationPanel';
 import { RestaurantCard, useToast } from '../components/ui';
+import { isDemoModeEnabled } from '../config/environment';
 import {
   DEMO_MENU_CATEGORIES,
   DEMO_MENU_ITEMS,
@@ -41,19 +42,24 @@ import {
   type DemoReservation,
 } from '../data/indianDemoData';
 import { resolveVenueGeoProfile } from '../data/indianLocationsData';
-import { LUXURY_HOTELS } from '../data/luxuryHotelsData';
 import { useAuth } from '../hooks/useAuth';
 import { useBookingDraft } from '../hooks/useBookingDraft';
 import { useCustomerPayments } from '../hooks/useCustomerPayments';
+import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useOrderTracking } from '../hooks/useOrderTracking';
 import { useQrRegistry } from '../hooks/useQrRegistry';
 import { useRestoraEcosystem } from '../hooks/useRestoraEcosystem';
 import { useVirtualDining } from '../hooks/useVirtualDining';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { formatTime12Hour } from '../lib/reservationRules';
 import { getRelatedRestaurants, getVenueFacilities } from '../lib/reservationWizard';
+import { createQrMenuService } from '../services/qrMenuService';
+import { createReservationService } from '../services/reservationService';
+import { createRestaurantService } from '../services/restaurantService';
+import { portalService } from '../services/portalService';
 import { findParentHotelForRestaurant } from '../services/hospitalityNetwork/hospitalityNetworkRules';
-import { mockPlatformService } from '../services/mockPlatformService';
 import { computeVenueSeatingStats } from '../services/virtualDining/virtualDiningRules';
+import type { MenuCategory, MenuItem } from '../types';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const TIME_SLOTS: TimeSlotOption[] = [
@@ -87,19 +93,86 @@ export const RestaurantDetailPage: React.FC = () => {
   const { verifiedReviews } = useRestoraEcosystem();
   const { getLayout } = useVirtualDining();
 
-  const allRestaurants = useMemo(() => mockPlatformService.getApprovedRestaurants(), []);
+  const { restaurants: allRestaurants, hotels, menuItems: catalogMenuItems, favoriteIds, toggleFavorite } =
+    useLiveCatalog();
   const restaurant = useMemo(
-    () => (id ? mockPlatformService.getRestaurantById(id) : undefined) ?? allRestaurants[0],
+    () =>
+      (id ? allRestaurants.find((r) => r.id === id || r.slug === id) : undefined) ??
+      allRestaurants[0],
     [allRestaurants, id]
   );
+
+  const [liveMenuCategories, setLiveMenuCategories] = useState<MenuCategory[]>(() =>
+    isDemoModeEnabled() ? DEMO_MENU_CATEGORIES : []
+  );
+  const [liveVenueMenu, setLiveVenueMenu] = useState<MenuItem[]>(() =>
+    isDemoModeEnabled() ? DEMO_MENU_ITEMS : []
+  );
+  const [liveFloorTables, setLiveFloorTables] = useState<DemoFloorTable[]>(tables);
+
+  useEffect(() => {
+    if (isDemoModeEnabled() || !isSupabaseConfigured || !supabase || !restaurant?.id) return;
+    let active = true;
+    const svc = createRestaurantService(supabase);
+    void Promise.all([
+      svc.getRestaurantDetailBundle(restaurant.id),
+      portalService.getRestaurantTables(restaurant.id),
+    ]).then(([bundleRes, tablesRes]) => {
+      if (!active) return;
+      const bundle = bundleRes.data;
+      if (bundle?.categories?.length) setLiveMenuCategories(bundle.categories);
+      if (bundle?.menuItems?.length) setLiveVenueMenu(bundle.menuItems);
+      if (tablesRes.data?.length) {
+        setLiveFloorTables(
+          tablesRes.data.map((t, idx) => ({
+            id: t.id,
+            tableNumber: t.table_number,
+            name: t.label ?? `Table ${t.table_number}`,
+            section: t.section,
+            capacity: t.capacity,
+            status: t.status === 'inactive' ? 'unavailable' : t.status,
+            x: 16 + (idx % 4) * 22,
+            y: 22 + Math.floor(idx / 4) * 26,
+            shape: t.capacity >= 6 ? 'rect' : 'round',
+            qrToken: t.qr_code?.token ?? t.id,
+            tableCategory: t.capacity >= 6 ? 'six_seater' : t.capacity <= 2 ? 'two_seater' : 'four_seater',
+            assignedWaiter: t.assigned_staff_name ?? 'Floor Host',
+            seatingNotes: `${t.section} · Seats ${t.capacity}`,
+          }))
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [restaurant?.id]);
+
+  if (!restaurant) {
+    return (
+      <div className="pt-28 pb-16 max-w-4xl mx-auto px-4 text-center space-y-4">
+        <GlassCard className="p-10 space-y-3">
+          <h1 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+            Restaurant Not Found or Not Yet Published
+          </h1>
+          <p className="text-sm text-[var(--role-text-muted)]">
+            No approved restaurant matching this address exists in Supabase yet.
+          </p>
+          <CrystalPrimaryButton onClick={() => navigate('/restaurants')}>
+            Browse Verified Restaurants
+          </CrystalPrimaryButton>
+        </GlassCard>
+      </div>
+    );
+  }
+
   const venueGeo = useMemo(() => resolveVenueGeoProfile(restaurant), [restaurant]);
   const draft = getRestaurantDraft(restaurant.id);
 
   const virtualLayout = useMemo(() => getLayout(restaurant.id), [getLayout, restaurant.id]);
   const virtualStats = useMemo(() => computeVenueSeatingStats(virtualLayout), [virtualLayout]);
   const parentHotel = useMemo(
-    () => findParentHotelForRestaurant(restaurant.id, LUXURY_HOTELS),
-    [restaurant.id]
+    () => findParentHotelForRestaurant(restaurant.id, hotels),
+    [hotels, restaurant.id]
   );
 
   const venueReviewCount = useMemo(
@@ -118,29 +191,28 @@ export const RestaurantDetailPage: React.FC = () => {
   );
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
-    mockPlatformService.getFavoriteIds()
-  );
+
+  const effectiveTables = !isDemoModeEnabled() && liveFloorTables.length > 0 ? liveFloorTables : tables;
 
   const selectedTable = useMemo<DemoFloorTable | null>(() => {
     if (draft.selectedTableId) {
-      const found = tables.find((t) => t.id === draft.selectedTableId);
+      const found = effectiveTables.find((t) => t.id === draft.selectedTableId);
       if (found) return found;
     }
-    return tables.find((t) => t.status === 'available' && t.capacity >= draft.partySize) ?? null;
-  }, [draft.partySize, draft.selectedTableId, tables]);
+    return effectiveTables.find((t) => t.status === 'available' && t.capacity >= draft.partySize) ?? null;
+  }, [draft.partySize, draft.selectedTableId, effectiveTables]);
 
   const activeTableQr = useMemo(() => {
-    const tbl = selectedTable ?? tables[0];
+    const tbl = selectedTable ?? effectiveTables[0];
     if (!tbl) return undefined;
     return getQrForRestaurantTable(restaurant.id, tbl.id);
-  }, [getQrForRestaurantTable, restaurant.id, selectedTable, tables]);
+  }, [effectiveTables, getQrForRestaurantTable, restaurant.id, selectedTable]);
 
   const activeTableQrPath = activeTableQr
     ? `/menu/${restaurant.id}/${activeTableQr.tableId}?token=${encodeURIComponent(
         activeTableQr.token
       )}`
-    : `/menu/${restaurant.id}/${(selectedTable ?? tables[0])?.id ?? 'tbl-1'}`;
+    : `/menu/${restaurant.id}/${(selectedTable ?? effectiveTables[0])?.id ?? 'tbl-1'}`;
 
   const [confirmedBooking, setConfirmedBooking] = useState<DemoReservation | null>(null);
   const [orderModalOpen, setOrderModalOpen] = useState(false);
@@ -181,19 +253,24 @@ export const RestaurantDetailPage: React.FC = () => {
     return urls;
   }, [restaurant]);
 
+  const sourceMenuItems = isDemoModeEnabled()
+    ? DEMO_MENU_ITEMS
+    : liveVenueMenu.length > 0
+    ? liveVenueMenu
+    : catalogMenuItems.filter((m) => m.restaurant_id === restaurant.id);
+
   const menuItems = useMemo(() => {
-    if (selectedCategory === 'all') return DEMO_MENU_ITEMS;
-    return DEMO_MENU_ITEMS.filter((item) => item.category_id === selectedCategory);
-  }, [selectedCategory]);
+    if (selectedCategory === 'all') return sourceMenuItems;
+    return sourceMenuItems.filter((item) => item.category_id === selectedCategory);
+  }, [selectedCategory, sourceMenuItems]);
 
   const popularDishes = useMemo(
-    () => DEMO_MENU_ITEMS.filter((item) => item.is_featured).slice(0, 4),
-    []
+    () => sourceMenuItems.filter((item) => item.is_featured).slice(0, 4),
+    [sourceMenuItems]
   );
 
-  const handleToggleFavorite = (targetId: string = restaurant.id) => {
-    const next = mockPlatformService.toggleFavoriteId(targetId);
-    setFavoriteIds(next);
+  const handleToggleFavorite = async (targetId: string = restaurant.id) => {
+    const next = await toggleFavorite(targetId);
     toast({
       title: next.includes(targetId) ? 'Saved to Favorites' : 'Removed from Favorites',
       variant: 'info',
@@ -217,7 +294,63 @@ export const RestaurantDetailPage: React.FC = () => {
     });
   };
 
-  const handleBookingConfirmed = (newBooking: DemoReservation) => {
+  const handleBookingConfirmed = async (newBooking: DemoReservation) => {
+    if (!isDemoModeEnabled() && isSupabaseConfigured && supabase) {
+      if (!selectedTable?.id) {
+        toast({ title: 'Select an available table first', variant: 'error' });
+        return;
+      }
+      const resSvc = createReservationService(supabase);
+      const created = await resSvc.createReservation({
+        restaurantId: restaurant.id,
+        tableId: selectedTable.id,
+        reservationDate: newBooking.date,
+        startTime: newBooking.time,
+        partySize: newBooking.partySize,
+        guestName: newBooking.guestName,
+        guestEmail: newBooking.guestEmail,
+        guestPhone: newBooking.guestPhone,
+        specialRequests: newBooking.specialRequests,
+      });
+
+      if (!created.data) {
+        toast({
+          title: 'Could not confirm reservation in Supabase',
+          description: created.error ?? 'Selected table may no longer be available.',
+          variant: 'error',
+        });
+        return;
+      }
+
+      if (draft.foodCart.length > 0 && activeTableQr?.token) {
+        const qrSvc = createQrMenuService(supabase);
+        await qrSvc.submitQrOrder({
+          token: activeTableQr.token,
+          guestName: newBooking.guestName,
+          notes: newBooking.specialRequests,
+          items: draft.foodCart.map((line) => ({
+            menu_item_id: line.dishId,
+            quantity: line.quantity,
+            notes: line.customizations,
+          })),
+        });
+      }
+
+      setConfirmedBooking({
+        ...newBooking,
+        id: created.data.id,
+        bookingCode: created.data.booking_code,
+        status: created.data.status,
+      });
+      clearRestaurantDraft(restaurant.id);
+      toast({
+        title: 'Reservation saved in Supabase',
+        description: `Table ${newBooking.tableNumber} confirmed (${created.data.booking_code}).`,
+        variant: 'success',
+      });
+      return;
+    }
+
     addBooking(newBooking);
 
     // If customer pre-ordered dishes, create a live linked order in shared state (Staff/KDS/Customer)
@@ -275,7 +408,9 @@ export const RestaurantDetailPage: React.FC = () => {
     setConfirmedBooking(newBooking);
     clearRestaurantDraft(restaurant.id);
     toast({
-      title: 'Reservation confirmed (Simulated Demo)',
+      title: isDemoModeEnabled()
+        ? 'Reservation confirmed (Simulated Demo)'
+        : 'Reservation Confirmed',
       description: `Table ${newBooking.tableNumber} reserved under code ${newBooking.bookingCode}.`,
       variant: 'success',
     });

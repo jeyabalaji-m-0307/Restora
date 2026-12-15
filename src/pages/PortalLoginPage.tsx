@@ -22,6 +22,7 @@ import {
   GlassInput,
 } from '../components/crystal';
 import { useToast } from '../components/ui';
+import { isDemoModeEnabled } from '../config/environment';
 import { LOGIN_SCENES } from '../config/media';
 import { RESTORA_PORTALS } from '../config/portals';
 import { useAuth } from '../hooks/useAuth';
@@ -93,15 +94,15 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
   const portalDef = RESTORA_PORTALS[portal];
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { demoLogin, signIn, signOut } = useAuth();
+  const { demoLogin, isDemoAvailable, signIn, signOut } = useAuth();
   const { toast } = useToast();
 
   const rawNext = sanitizeRedirectPath(searchParams.get('next'));
   const targetRoute =
     rawNext && rawNext.startsWith(`/${portal}/`) ? rawNext : meta.targetRoute;
 
-  const [email, setEmail] = useState(meta.defaultEmail);
-  const [password, setPassword] = useState('restora2026');
+  const [email, setEmail] = useState(isDemoAvailable ? meta.defaultEmail : '');
+  const [password, setPassword] = useState(isDemoAvailable ? 'restora2026' : '');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,7 +117,8 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
     setError(null);
     setLoading(true);
 
-    if (isSupabaseConfigured && !email.trim().toLowerCase().endsWith('.demo')) {
+    const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
+    if (isSupabaseConfigured && !canDemoBypass) {
       const res = await signIn(email, password);
       setLoading(false);
       if (res.error) {
@@ -139,6 +141,12 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
         variant: 'success',
       });
       navigate(targetRoute, { replace: true });
+      return;
+    }
+
+    if (!isDemoAvailable) {
+      setLoading(false);
+      setError('Portal authentication requires an active Supabase connection.');
       return;
     }
 
@@ -239,10 +247,12 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
           <GlassCard variant="strong" className="p-7 sm:p-9 space-y-6 max-w-md mx-auto">
             <div className="space-y-1">
               <p className="text-xs font-bold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0]">
-                Demo Preview Portal Access
+                {isDemoModeEnabled() ? 'Demo Preview Portal Access' : 'RESTORA Production Portal Access'}
               </p>
               <h2 className="text-xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                Sign in with preview credentials
+                {isDemoModeEnabled()
+                  ? 'Sign in with preview credentials'
+                  : 'Sign in with your verified portal account'}
               </h2>
             </div>
 
@@ -288,19 +298,25 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
               </CrystalPrimaryButton>
             </form>
 
-            <div className="pt-4 border-t border-[#6F4E37]/14 dark:border-white/10 space-y-2.5">
-              <CrystalSecondaryButton
-                size="md"
-                className="w-full"
-                leftIcon={<Sparkles className="h-4 w-4" />}
-                onClick={handleQuickDemo}
-              >
-                {meta.demoCta}
-              </CrystalSecondaryButton>
-              <p className="text-[11px] text-center text-[var(--role-text-muted)]">
-                Frontend preview authentication · Backend SSO &amp; RLS will connect via Supabase.
+            {isDemoAvailable ? (
+              <div className="pt-4 border-t border-[#6F4E37]/14 dark:border-white/10 space-y-2.5">
+                <CrystalSecondaryButton
+                  size="md"
+                  className="w-full"
+                  leftIcon={<Sparkles className="h-4 w-4" />}
+                  onClick={handleQuickDemo}
+                >
+                  {meta.demoCta}
+                </CrystalSecondaryButton>
+                <p className="text-[11px] text-center text-[var(--role-text-muted)]">
+                  Frontend preview authentication · Role-protected via Supabase RLS.
+                </p>
+              </div>
+            ) : (
+              <p className="pt-4 border-t border-[#6F4E37]/14 dark:border-white/10 text-[11px] text-center text-[var(--role-text-muted)]">
+                Protected by Supabase Auth, Role Guards &amp; Row Level Security.
               </p>
-            </div>
+            )}
           </GlassCard>
         </div>
       </div>

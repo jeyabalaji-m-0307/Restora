@@ -34,6 +34,11 @@ import { ReservationsHubPage } from './pages/customer/ReservationsHubPage';
 import { PartnerPortfolioPage } from './pages/customer/PartnerPortfolioPage';
 import { RestoraConnectPage } from './pages/customer/RestoraConnectPage';
 import {
+  CancellationRefundPolicyPage,
+  PrivacyPolicyPage,
+  TermsConditionsPage,
+} from './pages/LegalCompliancePages';
+import {
   CustomerForgotPasswordPage,
   CustomerLoginPage,
   CustomerRegisterPage,
@@ -126,6 +131,12 @@ export default function App() {
                           <Route path="/customer/favorites" element={<FavoritesPage />} />
                           <Route path="/customer/profile" element={<ProfileDashboardPage />} />
                           <Route path="/setup" element={<SetupPage />} />
+                          <Route path="/legal/privacy" element={<PrivacyPolicyPage />} />
+                          <Route path="/legal/terms" element={<TermsConditionsPage />} />
+                          <Route
+                            path="/legal/cancellation-refund"
+                            element={<CancellationRefundPolicyPage />}
+                          />
                         </Route>
 
                     {/* Customer Authentication */}

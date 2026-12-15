@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { isDemoModeEnabled } from '../config/environment';
 import { RESTAURANT_MEDIA } from '../config/media';
 import {
   calculateBillTotals,
@@ -816,6 +817,24 @@ interface PersistedEcosystemState {
 }
 
 function getInitialEcosystemState(): PersistedEcosystemState {
+  if (!isDemoModeEnabled()) {
+    return {
+      availablePoints: 0,
+      lifetimeEarnedPoints: 0,
+      redeemedPoints: 0,
+      unlockedVoucherIds: [],
+      rewardHistory: [],
+      waitlistEntries: [],
+      inventoryItems: [],
+      stockLogs: [],
+      staffDirectory: [],
+      staffTasks: [],
+      bills: [],
+      eventBookings: [],
+      verifiedReviews: [],
+    };
+  }
+
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {

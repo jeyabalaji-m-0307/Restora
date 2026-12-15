@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Area,
@@ -71,6 +71,7 @@ import { MultiBranchControlCenter } from '../components/operations/MultiBranchCo
 import { OffersManagementPanel } from '../components/operations/OfferAndSupplierPanels';
 import { QrManagerPanel } from '../components/operations/QrManagerPanel';
 import { AdminRestoraConnectPanel } from '../components/operations/AdminRestoraConnectPanel';
+import { isDemoModeEnabled } from '../config/environment';
 import { useToast } from '../components/ui';
 import {
   DEMO_ADMIN_ACTIVITY,
@@ -80,10 +81,19 @@ import {
   formatINR,
 } from '../data/indianDemoData';
 import { LUXURY_HOTELS } from '../data/luxuryHotelsData';
+import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
 import { useVirtualDining } from '../hooks/useVirtualDining';
 import { RoleShellLayout, type RoleNavItem } from '../layouts/RoleShellLayout';
 import { formatIsoDate } from '../lib/crystalCalendar';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import {
+  livePlatformService,
+  type LiveAuditLogRow,
+  type LivePaymentRow,
+  type LiveRefundRow,
+} from '../services/livePlatformService';
+import { portalService } from '../services/portalService';
 import {
   buildNetworkPropertyGraph,
   computeNetworkOverviewMetrics,
@@ -92,7 +102,7 @@ import {
   maskCustomerEmail,
   maskCustomerId,
 } from '../services/operations/operationsCommandRules';
-import type { Restaurant } from '../types';
+import type { Profile, Restaurant } from '../types';
 
 const SAMPLE_CUSTOMERS = [
   { id: 'c1', name: 'Ananya Sharma', email: 'ananya.sharma@restora.demo', city: 'Mumbai', bookings: 12, status: 'Active' },
@@ -113,8 +123,36 @@ const SAMPLE_OWNERS = [
 export const AdminDashboardPage: React.FC = () => {
   const { pathname } = useLocation();
   const { toast } = useToast();
+  const demoAllowed = isDemoModeEnabled();
+  const { hotels } = useLiveCatalog();
 
-  const [restaurants, setRestaurants] = useState<Restaurant[]>(DEMO_INDIAN_RESTAURANTS);
+  const [restaurants, setRestaurants] = useState<Restaurant[]>(() =>
+    demoAllowed ? DEMO_INDIAN_RESTAURANTS : []
+  );
+  const [liveUsers, setLiveUsers] = useState<Profile[]>([]);
+  const [auditLogs, setAuditLogs] = useState<LiveAuditLogRow[]>([]);
+  const [livePayments, setLivePayments] = useState<LivePaymentRow[]>([]);
+  const [liveRefunds, setLiveRefunds] = useState<LiveRefundRow[]>([]);
+  const [locationCount, setLocationCount] = useState<number>(0);
+
+  const loadAdminSupabase = async () => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase) return;
+    const [overview, telemetry] = await Promise.all([
+      portalService.getAdminOverview(),
+      livePlatformService.fetchAdminTelemetry(),
+    ]);
+    setRestaurants(overview.restaurants);
+    setLiveUsers(overview.users);
+    setAuditLogs(telemetry.auditLogs);
+    setLivePayments(telemetry.payments);
+    setLiveRefunds(telemetry.refunds);
+    setLocationCount(telemetry.locationCount);
+  };
+
+  useEffect(() => {
+    void loadAdminSupabase();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demoAllowed]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'suspended'>('all');
   const [cityFilter, setCityFilter] = useState<string>('All');
@@ -167,7 +205,7 @@ export const AdminDashboardPage: React.FC = () => {
   const navItems: RoleNavItem[] = [
     { label: 'Overview', to: '/admin/dashboard', icon: <LayoutDashboard className="h-4 w-4" />, end: true },
     { label: 'Restaurants', to: '/admin/restaurants', icon: <Store className="h-4 w-4" />, badge: restaurants.length },
-    { label: 'Hospitality Network', to: '/admin/hotels', icon: <Box className="h-4 w-4" />, badge: LUXURY_HOTELS.length },
+    { label: 'Hospitality Network', to: '/admin/hotels', icon: <Box className="h-4 w-4" />, badge: hotels.length },
     { label: 'Branch Network', to: '/admin/branches', icon: <Building2 className="h-4 w-4" />, badge: branches.length },
     { label: 'Customers', to: '/admin/customers', icon: <Users className="h-4 w-4" /> },
     { label: 'Restaurant Owners', to: '/admin/owners', icon: <Building2 className="h-4 w-4" /> },
@@ -206,7 +244,27 @@ export const AdminDashboardPage: React.FC = () => {
     return 'overview';
   }, [pathname]);
 
-  const updateVenueStatus = (id: string, status: Restaurant['status']) => {
+  const updateVenueStatus = async (id: string, status: Restaurant['status']) => {
+    if (!demoAllowed && isSupabaseConfigured && supabase && status) {
+      const mapped = status === 'rejected' || status === 'suspended' || status === 'approved' ? status : 'approved';
+      const res = await portalService.adminReviewRestaurant(
+        id,
+        mapped,
+        mapped === 'approved' ? undefined : `Updated to ${mapped} by Super Admin`
+      );
+      if (res.error) {
+        toast({ title: 'Could not update status in Supabase', description: res.error, variant: 'error' });
+        return;
+      }
+      await loadAdminSupabase();
+      toast({
+        title: `Restaurant status updated`,
+        description: `Venue marked as ${status} in Supabase.`,
+        variant: status === 'approved' ? 'success' : 'info',
+      });
+      return;
+    }
+
     setRestaurants((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
     toast({
       title: `Restaurant status updated`,
@@ -828,7 +886,19 @@ export const AdminDashboardPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#6F4E37]/10 dark:divide-white/8">
-                {SAMPLE_CUSTOMERS.map((c) => (
+                {(demoAllowed
+                  ? SAMPLE_CUSTOMERS
+                  : liveUsers
+                      .filter((u) => u.role === 'customer')
+                      .map((u) => ({
+                        id: u.id,
+                        name: u.full_name,
+                        email: u.email,
+                        city: 'India',
+                        bookings: 0,
+                        status: u.is_active ? 'Active' : 'Suspended',
+                      }))
+                ).map((c) => (
                   <tr key={c.id}>
                     <td className="py-3.5 pr-4 font-mono text-[11px] text-[var(--role-text-muted)]">
                       {maskCustomerId(c.id)}
@@ -859,7 +929,22 @@ export const AdminDashboardPage: React.FC = () => {
             Restaurant Owners &amp; Partners
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {SAMPLE_OWNERS.map((o) => (
+            {(demoAllowed
+              ? SAMPLE_OWNERS
+              : liveUsers
+                  .filter((u) => u.role === 'restaurant_owner')
+                  .map((u) => {
+                    const owned = restaurants.filter((r) => r.owner_id === u.id);
+                    return {
+                      id: u.id,
+                      name: u.full_name,
+                      venue: owned.map((r) => r.name).join(', ') || 'No venue registered yet',
+                      city: owned[0]?.city ?? 'India',
+                      tables: owned.length,
+                      plan: u.is_active ? 'Verified Owner' : 'Inactive',
+                    };
+                  })
+            ).map((o) => (
               <div
                 key={o.id}
                 className="p-4 rounded-2xl bg-white/65 dark:bg-white/6 border border-[#6F4E37]/12 flex items-center justify-between gap-3"
@@ -1033,7 +1118,50 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* AUDIT & UNIFIED ACTIVITY TIMELINE */}
       {section === 'audit' && (
-        <IncidentAndActivityCenter defaultTab="timeline" portalContext="admin" />
+        <div className="space-y-6">
+          <GlassCard variant="strong" className="p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-lg font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                  Live Supabase Audit, Payment Reconciliation &amp; Health Monitor
+                </h2>
+                <p className="text-xs text-[var(--role-text-muted)]">
+                  Locations seeded: {locationCount} · Live Payments: {livePayments.length} · Refunds: {liveRefunds.length} · Audit Events: {auditLogs.length}
+                </p>
+              </div>
+              <CrystalSecondaryButton size="sm" onClick={() => void loadAdminSupabase()}>
+                Refresh Telemetry
+              </CrystalSecondaryButton>
+            </div>
+            {auditLogs.length === 0 ? (
+              <p className="text-xs text-[var(--role-text-muted)]">
+                No audit log events recorded yet in Supabase `audit_logs`.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {auditLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#6F4E37]/12 bg-white/60 dark:bg-white/5 px-3.5 py-2.5 text-xs"
+                  >
+                    <div>
+                      <span className="font-mono font-bold text-[#6F4E37] dark:text-[#E6E0F0]">
+                        {log.action}
+                      </span>{' '}
+                      <span className="text-[var(--role-text-muted)]">
+                        · {log.entity_type} {log.entity_id ?? ''}
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-[var(--role-text-muted)]">
+                      {new Date(log.created_at).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </GlassCard>
+          <IncidentAndActivityCenter defaultTab="timeline" portalContext="admin" />
+        </div>
       )}
 
       {/* ANALYTICS (RESTORA INSIGHTS) */}

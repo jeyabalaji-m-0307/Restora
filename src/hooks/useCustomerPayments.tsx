@@ -6,6 +6,10 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { isDemoModeEnabled } from '../config/environment';
+import { isSupabaseConfigured } from '../lib/supabase';
+import { livePlatformService } from '../services/livePlatformService';
+import { useAuth } from './useAuth';
 import { useRestoraEcosystem } from './useRestoraEcosystem';
 import {
   createPurchasedGiftCard,
@@ -330,7 +334,44 @@ const SEED_PAYMENTS: DemoPaymentRecord[] = [
   },
 ];
 
+const EMPTY_GUEST_CUSTOMER: CustomerProfileData = {
+  id: '',
+  name: 'Guest Diner',
+  email: '',
+  phone: '',
+  dateOfBirth: '',
+  location: 'India',
+  favouriteCuisine: '',
+  dietaryPreferences: [],
+  profileImage: null,
+  joinedDate: '',
+  membershipTier: 'Silver',
+  preferences: {
+    seatingAtmosphere: 'rooftop',
+    highlightVegetarian: true,
+    chefTastingInvites: false,
+    tableReadyAlerts: true,
+    seasonalOffers: false,
+    contactPreferences: DEFAULT_CONTACT_PREFERENCES,
+  },
+  security: {
+    twoFactorDemoEnabled: false,
+    loginAlertsEnabled: true,
+    shareDiningStatsWithVenues: false,
+    allowPersonalizedRecommendations: true,
+  },
+};
+
 function loadInitialState(): PersistedProfilePaymentsState {
+  if (!isDemoModeEnabled()) {
+    return {
+      customer: EMPTY_GUEST_CUSTOMER,
+      savedMethods: [],
+      giftCards: [],
+      giftCardHistory: [],
+      payments: [],
+    };
+  }
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -465,16 +506,106 @@ interface CustomerPaymentsContextValue {
 const CustomerPaymentsContext = createContext<CustomerPaymentsContextValue | null>(null);
 
 export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, profile, updateProfileDetails } = useAuth();
   const { availablePoints, tierProgress, awardPoints, spendRewardPoints } = useRestoraEcosystem();
+  const demoAllowed = isDemoModeEnabled();
   const [state, setState] = useState<PersistedProfilePaymentsState>(() => loadInitialState());
 
   useEffect(() => {
+    if (!demoAllowed) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Ignore quota errors (e.g., if user uploads a very large data URL)
     }
-  }, [state]);
+  }, [demoAllowed, state]);
+
+  // Sync live customer identity & real Supabase payment records when signed in
+  useEffect(() => {
+    if (demoAllowed || !isSupabaseConfigured || !profile?.id) {
+      if (!demoAllowed && !profile?.id) {
+        setState({
+          customer: EMPTY_GUEST_CUSTOMER,
+          savedMethods: [],
+          giftCards: [],
+          giftCardHistory: [],
+          payments: [],
+        });
+      }
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const [prefs, livePayments] = await Promise.all([
+        livePlatformService.fetchCustomerPreferences(profile.id),
+        livePlatformService.fetchCustomerPayments(profile.id),
+      ]);
+      if (cancelled) return;
+
+      setState((prev) => ({
+        ...prev,
+        customer: {
+          ...EMPTY_GUEST_CUSTOMER,
+          ...prev.customer,
+          id: profile.id,
+          name: profile.full_name || user?.email?.split('@')[0] || 'Customer',
+          email: profile.email || user?.email || '',
+          phone: profile.phone || '',
+          profileImage: profile.avatar_url || null,
+          joinedDate: new Date(profile.created_at).toLocaleDateString('en-IN', {
+            month: 'long',
+            year: 'numeric',
+          }),
+          favouriteCuisine: prefs?.favorite_cuisines?.join(', ') || '',
+          dietaryPreferences: prefs?.dietary_preferences || [],
+          preferences: {
+            ...EMPTY_GUEST_CUSTOMER.preferences,
+            seatingAtmosphere:
+              (prefs?.seating_atmosphere as CustomerPreferences['seatingAtmosphere']) || 'indoor',
+            highlightVegetarian: prefs?.highlight_vegetarian ?? true,
+            chefTastingInvites: prefs?.chef_tasting_invites ?? false,
+            tableReadyAlerts: prefs?.table_ready_alerts ?? true,
+            seasonalOffers: prefs?.seasonal_offers ?? false,
+          },
+        },
+        payments: livePayments.map((p) => ({
+          id: p.id,
+          customerId: p.customer_profile_id,
+          customerName: profile.full_name,
+          restaurantId: p.restaurant_id,
+          restaurantName: p.restaurants?.name || 'Verified Restaurant',
+          orderId: p.order_id || undefined,
+          reservationId: p.reservation_id || undefined,
+          items: [],
+          subtotalInr: p.subtotal_cents / 100,
+          taxInr: (p.cgst_cents + p.sgst_cents + p.igst_cents) / 100,
+          serviceChargeInr: p.service_charge_cents / 100,
+          discountInr: 0,
+          amount: p.total_cents / 100,
+          currency: 'INR',
+          paymentMethod: (p.method as PaymentMethodCategory) || 'upi',
+          provider: p.gateway === 'razorpay' ? 'Razorpay' : 'Pay at Venue',
+          status:
+            p.status === 'paid'
+              ? 'paid_demo'
+              : p.status === 'refunded'
+              ? 'refunded_demo'
+              : p.status === 'failed'
+              ? 'failed_demo'
+              : 'pending',
+          demoTransactionReference: p.transaction_ref,
+          createdAt: p.created_at.slice(0, 19),
+          notes: p.invoice_number ? `GST Invoice: ${p.invoice_number}` : `Gateway: ${p.gateway}`,
+          isSimulated: p.gateway === 'venue_settlement',
+        })),
+      }));
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [demoAllowed, profile, user]);
 
   const customer = useMemo<CustomerProfileData>(
     () => ({
@@ -489,22 +620,54 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
     [state.giftCards]
   );
 
-  const updateCustomerProfile = useCallback((patch: Partial<CustomerProfileData>) => {
-    setState((prev) => ({
-      ...prev,
-      customer: { ...prev.customer, ...patch },
-    }));
-  }, []);
+  const updateCustomerProfile = useCallback(
+    (patch: Partial<CustomerProfileData>) => {
+      if (!demoAllowed && profile?.id) {
+        if (patch.name !== undefined || patch.phone !== undefined || patch.profileImage !== undefined) {
+          void updateProfileDetails({
+            full_name: patch.name,
+            phone: patch.phone,
+            avatar_url: patch.profileImage,
+          });
+        }
+        if (patch.favouriteCuisine !== undefined || patch.dietaryPreferences !== undefined) {
+          void livePlatformService.saveCustomerPreferences(profile.id, {
+            favorite_cuisines: patch.favouriteCuisine
+              ? patch.favouriteCuisine.split(',').map((s) => s.trim()).filter(Boolean)
+              : undefined,
+            dietary_preferences: patch.dietaryPreferences,
+          });
+        }
+      }
+      setState((prev) => ({
+        ...prev,
+        customer: { ...prev.customer, ...patch },
+      }));
+    },
+    [demoAllowed, profile?.id, updateProfileDetails]
+  );
 
-  const updateCustomerPreferences = useCallback((patch: Partial<CustomerPreferences>) => {
-    setState((prev) => ({
-      ...prev,
-      customer: {
-        ...prev.customer,
-        preferences: { ...prev.customer.preferences, ...patch },
-      },
-    }));
-  }, []);
+  const updateCustomerPreferences = useCallback(
+    (patch: Partial<CustomerPreferences>) => {
+      if (!demoAllowed && profile?.id) {
+        void livePlatformService.saveCustomerPreferences(profile.id, {
+          seating_atmosphere: patch.seatingAtmosphere,
+          highlight_vegetarian: patch.highlightVegetarian,
+          chef_tasting_invites: patch.chefTastingInvites,
+          table_ready_alerts: patch.tableReadyAlerts,
+          seasonal_offers: patch.seasonalOffers,
+        });
+      }
+      setState((prev) => ({
+        ...prev,
+        customer: {
+          ...prev.customer,
+          preferences: { ...prev.customer.preferences, ...patch },
+        },
+      }));
+    },
+    [demoAllowed, profile?.id]
+  );
 
   const updateContactPreferences = useCallback(
     (patch: Partial<CustomerContactPreferences>) => {

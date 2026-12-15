@@ -10,6 +10,7 @@ import {
   GlassInput,
 } from '../components/crystal';
 import { useToast } from '../components/ui';
+import { isDemoModeEnabled } from '../config/environment';
 import { LOGIN_SCENES } from '../config/media';
 import { useAuth } from '../hooks/useAuth';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -87,14 +88,14 @@ const AuthBackdropShell: React.FC<{
 export const CustomerLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { demoLogin, signIn } = useAuth();
+  const { demoLogin, isDemoAvailable, signIn } = useAuth();
   const { toast } = useToast();
 
   const nextPath = sanitizeRedirectPath(searchParams.get('next'));
   const returnTarget = nextPath || '/my-bookings';
 
-  const [email, setEmail] = useState('ananya.sharma@restora.demo');
-  const [password, setPassword] = useState('restora123');
+  const [email, setEmail] = useState(isDemoAvailable ? 'ananya.sharma@restora.demo' : '');
+  const [password, setPassword] = useState(isDemoAvailable ? 'restora123' : '');
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +110,8 @@ export const CustomerLoginPage: React.FC = () => {
     setError(null);
     setLoading(true);
 
-    if (isSupabaseConfigured && !email.trim().toLowerCase().endsWith('.demo')) {
+    const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
+    if (isSupabaseConfigured && !canDemoBypass) {
       const res = await signIn(email, password);
       setLoading(false);
       if (res.error) {
@@ -124,6 +126,12 @@ export const CustomerLoginPage: React.FC = () => {
         variant: 'success',
       });
       navigate(returnTarget, { replace: true });
+      return;
+    }
+
+    if (!isDemoAvailable) {
+      setLoading(false);
+      setError('Authentication backend is unavailable. Please try again shortly.');
       return;
     }
 
@@ -182,7 +190,9 @@ export const CustomerLoginPage: React.FC = () => {
         />
 
         <div className="flex items-center justify-between text-xs">
-          <span className="text-[var(--role-text-muted)]">Frontend preview auth</span>
+          <span className="text-[var(--role-text-muted)]">
+            {isDemoModeEnabled() ? 'Demo preview mode' : 'Secured via Supabase Auth'}
+          </span>
           <Link
             to="/forgot-password"
             className="font-semibold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
@@ -197,22 +207,24 @@ export const CustomerLoginPage: React.FC = () => {
           Sign In
         </CrystalPrimaryButton>
 
-        <CrystalSecondaryButton
-          size="md"
-          className="w-full"
-          leftIcon={<Sparkles className="h-4 w-4" />}
-          onClick={() => {
-            demoLogin('customer');
-            toast({
-              title: 'Entered Preview Diner Account',
-              description: nextPath ? 'Returning to your saved dining flow.' : undefined,
-              variant: 'info',
-            });
-            navigate(returnTarget, { replace: true });
-          }}
-        >
-          Continue as Preview Diner
-        </CrystalSecondaryButton>
+        {isDemoAvailable && (
+          <CrystalSecondaryButton
+            size="md"
+            className="w-full"
+            leftIcon={<Sparkles className="h-4 w-4" />}
+            onClick={() => {
+              demoLogin('customer');
+              toast({
+                title: 'Entered Preview Diner Account',
+                description: nextPath ? 'Returning to your saved dining flow.' : undefined,
+                variant: 'info',
+              });
+              navigate(returnTarget, { replace: true });
+            }}
+          >
+            Continue as Preview Diner
+          </CrystalSecondaryButton>
+        )}
       </form>
 
       <p className="text-xs text-center text-[var(--role-text-muted)]">
@@ -231,7 +243,7 @@ export const CustomerLoginPage: React.FC = () => {
 export const CustomerRegisterPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { demoLogin, signUp } = useAuth();
+  const { demoLogin, isDemoAvailable, signUp } = useAuth();
   const { toast } = useToast();
 
   const nextPath = sanitizeRedirectPath(searchParams.get('next'));
@@ -255,7 +267,8 @@ export const CustomerRegisterPage: React.FC = () => {
     setError(null);
     setLoading(true);
 
-    if (isSupabaseConfigured && !email.trim().toLowerCase().endsWith('.demo')) {
+    const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
+    if (isSupabaseConfigured && !canDemoBypass) {
       const res = await signUp(fullName, email, password);
       setLoading(false);
       if (res.error) {
@@ -281,6 +294,12 @@ export const CustomerRegisterPage: React.FC = () => {
         variant: 'success',
       });
       navigate(returnTarget, { replace: true });
+      return;
+    }
+
+    if (!isDemoAvailable) {
+      setLoading(false);
+      setError('Registration service is currently unavailable.');
       return;
     }
 

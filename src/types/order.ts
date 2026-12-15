@@ -74,7 +74,7 @@ export interface TrackedFoodOrder {
   specialInstructions?: string;
   stageTimestamps: OrderStageTimestamps;
   latestNotificationMessage: string;
-  isDemoData: true;
+  isDemoData: boolean;
 }
 
 export type CustomerNotificationCategory =
