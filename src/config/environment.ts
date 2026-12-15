@@ -46,4 +46,4 @@ export const IS_RAZORPAY_CLIENT_CONFIGURED =
 
 export const GOOGLE_MAPS_API_KEY = String(env.VITE_GOOGLE_MAPS_API_KEY ?? '').trim();
 export const IS_GOOGLE_MAPS_CONFIGURED =
-  Boolean(GOOGLE_MAPS_API_KEY) && GOOGLE_MAPS_API_KEY !== 'YOUR_API_KEY';
+  Boolean(GOOGLE_MAPS_API_KEY) && !GOOGLE_MAPS_API_KEY.includes('YOUR_');

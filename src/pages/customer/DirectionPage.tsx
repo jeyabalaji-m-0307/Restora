@@ -296,6 +296,11 @@ export const DirectionPage: React.FC = () => {
         }
         setMapReady(true);
         setMapError(null);
+        if (mobileView === 'map') {
+          window.setTimeout(() => {
+            maps.event.trigger?.(mapInstanceRef.current, 'resize');
+          }, 60);
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -774,7 +779,7 @@ export const DirectionPage: React.FC = () => {
                     </h2>
                     <p className="text-xs text-[var(--role-text-muted)] leading-relaxed max-w-2xl">
                       {mapError ||
-                        'Add a browser-restricted VITE_GOOGLE_MAPS_API_KEY (Maps JavaScript API & Places API enabled, restricted by HTTP referrer to https://restora-8a4b9.web.app/* and https://*.restora.in/*) in the build environment. RESTORA never substitutes synthetic or fake map graphics.'}
+                        'Add a browser-restricted VITE_GOOGLE_MAPS_API_KEY (Maps JavaScript API enabled, restricted by HTTP referrer to https://restora-8a4b9.web.app/*, https://www.restora.in/*, and http://localhost:3000/*) to .env.local and rebuild.'}
                     </p>
                   </div>
                 </div>

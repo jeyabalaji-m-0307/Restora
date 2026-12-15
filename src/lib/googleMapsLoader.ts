@@ -71,6 +71,7 @@ export interface GoogleMapsRuntimeNamespace {
   };
   event: {
     clearInstanceListeners: (instance: unknown) => void;
+    trigger?: (instance: unknown, eventName: string) => void;
   };
 }
 
@@ -140,7 +141,7 @@ export function buildVerifiedDirectionsUrl(params: {
  */
 export function loadGoogleMapsApi(apiKey: string): Promise<GoogleMapsRuntimeNamespace> {
   const trimmedKey = apiKey.trim();
-  if (!trimmedKey || trimmedKey === 'YOUR_API_KEY') {
+  if (!trimmedKey || trimmedKey === 'YOUR_API_KEY' || trimmedKey.includes('YOUR_')) {
     return Promise.reject(
       new Error('Google Maps API key (VITE_GOOGLE_MAPS_API_KEY) is not configured.')
     );
@@ -205,7 +206,7 @@ export function loadGoogleMapsApi(apiKey: string): Promise<GoogleMapsRuntimeName
     const script = document.createElement('script');
     script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(
       trimmedKey
-    )}&v=weekly&libraries=places`;
+    )}&v=weekly`;
     script.async = true;
     script.defer = true;
     script.dataset.restoraGoogleMaps = '1';
