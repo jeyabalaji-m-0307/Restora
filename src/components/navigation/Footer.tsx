@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Mail, MapPin, Phone, QrCode, Shield, Store, Users } from 'lucide-react';
+import { isDemoModeEnabled } from '../../config/environment';
 import { RestoraLogo } from '../brand/RestoraLogo';
 
 export const Footer: React.FC = () => {
@@ -114,6 +115,14 @@ export const Footer: React.FC = () => {
                   className="hover:text-[#6F4E37] dark:hover:text-white transition-colors"
                 >
                   About RESTORA
+                </Link>
+              </li>
+              <li>
+                <Link
+                  to="/connect"
+                  className="hover:text-[#6F4E37] dark:hover:text-white transition-colors font-semibold text-[#6F4E37] dark:text-[#E6E0F0]"
+                >
+                  RESTORA Connect (Demo)
                 </Link>
               </li>
             </ul>
@@ -243,7 +252,24 @@ export const Footer: React.FC = () => {
 
         <div className="pt-6 lg:pr-52 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--role-text-muted)]">
           <p>© {new Date().getFullYear()} RESTORA Hospitality Technologies. All rights reserved.</p>
-          <p>Discover. Connect. Experience. · Intelligent Hospitality Network (Frontend Preview)</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link to="/legal/privacy" className="hover:text-[#6F4E37] dark:hover:text-white">
+              Privacy Policy (DPDP)
+            </Link>
+            <span>·</span>
+            <Link to="/legal/terms" className="hover:text-[#6F4E37] dark:hover:text-white">
+              Terms &amp; Conditions
+            </Link>
+            <span>·</span>
+            <Link to="/legal/cancellation-refund" className="hover:text-[#6F4E37] dark:hover:text-white">
+              Cancellation &amp; Refund
+            </Link>
+            <span>·</span>
+            <span>
+              Discover. Connect. Experience.
+              {isDemoModeEnabled() ? ' · Preview Mode' : ' · Production Network'}
+            </span>
+          </div>
         </div>
       </div>
     </footer>

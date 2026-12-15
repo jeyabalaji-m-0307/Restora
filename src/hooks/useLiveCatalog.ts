@@ -1,0 +1,251 @@
+/**
+ * ============================================================================
+ * RESTORA LIVE CATALOG HOOK (Supabase Production + Controlled Demo Gating)
+ * (src/hooks/useLiveCatalog.ts)
+ * ============================================================================
+ * Single source of truth for approved Restaurants, verified Hotels, Menus,
+ * Reviews, and User Favorites across the Customer Portal.
+ * In production (`!isDemoModeEnabled()`), NEVER falls back to demo arrays.
+ * ============================================================================
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import { isDemoModeEnabled } from '../config/environment';
+import {
+  DEMO_INDIAN_RESTAURANTS,
+  DEMO_MENU_ITEMS,
+  DEMO_REVIEWS,
+} from '../data/indianDemoData';
+import { LUXURY_HOTELS, type LuxuryHotelRecord } from '../data/luxuryHotelsData';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { livePlatformService, type LiveHotelRow } from '../services/livePlatformService';
+import { mockPlatformService } from '../services/mockPlatformService';
+import { createRestaurantService } from '../services/restaurantService';
+import type { CustomerReview, MenuItem, Restaurant } from '../types';
+import { useAuth } from './useAuth';
+
+function mapLiveHotelToRecord(row: LiveHotelRow, linkedRestaurantIds: string[]): LuxuryHotelRecord {
+  const fallbackImg =
+    row.cover_image_url ||
+    'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=1400&q=80';
+  const gallery = (Array.isArray(row.gallery_urls) ? row.gallery_urls : [])
+    .filter(Boolean)
+    .map((src, i) => ({
+      title: `${row.name} View ${i + 1}`,
+      category: 'Architecture' as const,
+      src,
+      alt: `${row.name} in ${row.city}`,
+    }));
+
+  return {
+    id: row.id,
+    name: row.name,
+    propertyCategory: row.brand_group || 'Verified Hospitality Property',
+    country: 'India',
+    countryCode: 'IN',
+    currencyCode: 'INR',
+    timeZone: 'Asia/Kolkata',
+    entityKind: 'hotel',
+    isDemonstrationProperty: false,
+    tagline: row.description || `Luxury dining & hospitality in ${row.city}, ${row.state}.`,
+    architecturalStyle: 'Indian Heritage & Contemporary Luxury',
+    city: row.city,
+    region: row.state,
+    starRating: Number(row.star_rating ?? 5),
+    guestScore: Number(row.star_rating ?? 4.8),
+    reviewCount: 0,
+    heroImage: fallbackImg,
+    lobbyImage: gallery[0]?.src ?? fallbackImg,
+    diningHighlightImage: gallery[1]?.src ?? fallbackImg,
+    gallery: gallery.length > 0 ? gallery : [{ title: row.name, category: 'Architecture', src: fallbackImg, alt: row.name }],
+    description: row.description || `Verified partner property at ${row.address}, ${row.city}, ${row.state}.`,
+    amenities: Array.isArray(row.amenities) ? row.amenities : [],
+    guestFacilities: Array.isArray(row.amenities) ? row.amenities : [],
+    locationSummary: {
+      landmark: row.locality || row.district || row.city,
+      transferTime: row.pin_code ? `PIN ${row.pin_code}` : row.state,
+      neighborhoodNote: row.address,
+    },
+    diningExperiences: [],
+    atmosphereTags: ['heritage'],
+    seatingEnvironments: ['indoor', 'outdoor'],
+    occasions: ['Fine Dining', 'Private Celebration'],
+    featuredRestaurantIds: linkedRestaurantIds,
+    primaryVirtualRestaurantId: linkedRestaurantIds[0] ?? '',
+    address: `${row.address}, ${row.city}, ${row.state}${row.pin_code ? ` ${row.pin_code}` : ''}`,
+    conciergePhone: row.phone || 'Contact venue directly',
+    highlights: [
+      { label: 'Location', value: `${row.city}, ${row.state}` },
+      { label: 'Verification', value: row.verification_status === 'verified' ? 'Verified Partner' : row.verification_status },
+    ],
+    reviews: [],
+  };
+}
+
+export function useLiveCatalog() {
+  const { profile } = useAuth();
+  const demoAllowed = isDemoModeEnabled();
+
+  const [restaurants, setRestaurants] = useState<Restaurant[]>(() =>
+    demoAllowed ? DEMO_INDIAN_RESTAURANTS : []
+  );
+  const [hotels, setHotels] = useState<LuxuryHotelRecord[]>(() =>
+    demoAllowed ? LUXURY_HOTELS : []
+  );
+  const [menuItems, setMenuItems] = useState<MenuItem[]>(() =>
+    demoAllowed ? DEMO_MENU_ITEMS : []
+  );
+  const [reviews, setReviews] = useState<CustomerReview[]>(() =>
+    demoAllowed ? DEMO_REVIEWS : []
+  );
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
+    demoAllowed ? mockPlatformService.getFavoriteIds() : []
+  );
+  const [favoriteHotelIds, setFavoriteHotelIds] = useState<string[]>(() =>
+    demoAllowed ? mockPlatformService.getFavoriteHotelIds() : []
+  );
+  const [loading, setLoading] = useState<boolean>(!demoAllowed && isSupabaseConfigured);
+
+  const loadCatalog = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) {
+      if (demoAllowed) {
+        setRestaurants(DEMO_INDIAN_RESTAURANTS);
+        setHotels(LUXURY_HOTELS);
+        setMenuItems(DEMO_MENU_ITEMS);
+        setReviews(DEMO_REVIEWS);
+      } else {
+        setRestaurants([]);
+        setHotels([]);
+        setMenuItems([]);
+        setReviews([]);
+      }
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const restSvc = createRestaurantService(supabase);
+      const [liveRestaurantsRes, liveHotels, { data: liveMenus }, liveReviewsRes] = await Promise.all([
+        restSvc.listRestaurants({}, 80),
+        livePlatformService.fetchVerifiedHotels(),
+        supabase.from('menu_items').select('*').eq('is_available', true).limit(120),
+        restSvc.getRecentReviews(20),
+      ]);
+
+      const liveRestaurants = liveRestaurantsRes.data ?? [];
+      const liveReviews = liveReviewsRes.data ?? [];
+
+      if (!demoAllowed || liveRestaurants.length > 0) {
+        setRestaurants(liveRestaurants);
+      }
+
+      if (!demoAllowed || liveHotels.length > 0) {
+        setHotels(
+          liveHotels.map((h) =>
+            mapLiveHotelToRecord(
+              h,
+              liveRestaurants
+                .filter((r) => (r as unknown as { hotel_id?: string }).hotel_id === h.id)
+                .map((r) => r.id)
+            )
+          )
+        );
+      }
+
+      if (!demoAllowed || (liveMenus && liveMenus.length > 0)) {
+        setMenuItems((liveMenus ?? []) as MenuItem[]);
+      }
+
+      if (!demoAllowed || liveReviews.length > 0) {
+        setReviews(liveReviews);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [demoAllowed]);
+
+  useEffect(() => {
+    void loadCatalog();
+    if (!isSupabaseConfigured || !supabase || demoAllowed) return undefined;
+
+    const channel = supabase
+      .channel('restora-public-catalog')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurants' }, () => {
+        void loadCatalog();
+      })
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [demoAllowed, loadCatalog]);
+
+  useEffect(() => {
+    if (demoAllowed || !isSupabaseConfigured || !profile?.id) return;
+    void livePlatformService.fetchSavedRestaurantIds(profile.id).then((ids) => {
+      setFavoriteIds(ids);
+    });
+  }, [demoAllowed, profile?.id]);
+
+  const toggleFavorite = useCallback(
+    async (restaurantId: string): Promise<string[]> => {
+      if (demoAllowed) {
+        const next = mockPlatformService.toggleFavoriteId(restaurantId);
+        setFavoriteIds(next);
+        return next;
+      }
+      const currentlySaved = favoriteIds.includes(restaurantId);
+      const next = currentlySaved
+        ? favoriteIds.filter((id) => id !== restaurantId)
+        : [...favoriteIds, restaurantId];
+      setFavoriteIds(next);
+      if (profile?.id) {
+        await livePlatformService.toggleSavedRestaurant(profile.id, restaurantId, !currentlySaved);
+      }
+      return next;
+    },
+    [demoAllowed, favoriteIds, profile?.id]
+  );
+
+  const toggleFavoriteHotel = useCallback(
+    async (hotelId: string): Promise<string[]> => {
+      if (demoAllowed) {
+        const next = mockPlatformService.toggleFavoriteHotelId(hotelId);
+        setFavoriteHotelIds(next);
+        return next;
+      }
+      const currentlySaved = favoriteHotelIds.includes(hotelId);
+      const next = currentlySaved
+        ? favoriteHotelIds.filter((id) => id !== hotelId)
+        : [...favoriteHotelIds, hotelId];
+      setFavoriteHotelIds(next);
+      if (profile?.id && supabase) {
+        if (!currentlySaved) {
+          await supabase.from('saved_hotels').upsert({ profile_id: profile.id, hotel_id: hotelId });
+        } else {
+          await supabase
+            .from('saved_hotels')
+            .delete()
+            .eq('profile_id', profile.id)
+            .eq('hotel_id', hotelId);
+        }
+      }
+      return next;
+    },
+    [demoAllowed, favoriteHotelIds, profile?.id]
+  );
+
+  return {
+    restaurants,
+    hotels,
+    menuItems,
+    reviews,
+    favoriteIds,
+    favoriteHotelIds,
+    loading,
+    reloadCatalog: loadCatalog,
+    toggleFavorite,
+    toggleFavoriteHotel,
+  };
+}

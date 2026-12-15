@@ -37,3 +37,36 @@ export async function uploadRestaurantImage(
   const { data } = supabase.storage.from(bucket).getPublicUrl(path);
   return { publicUrl: data.publicUrl, error: null };
 }
+
+export async function uploadUserAvatar(
+  userId: string,
+  file: File
+): Promise<{ publicUrl: string | null; error: string | null }> {
+  if (!supabase) {
+    return { publicUrl: null, error: 'Supabase is not configured.' };
+  }
+  if (!ALLOWED_TYPES.has(file.type)) {
+    return { publicUrl: null, error: 'Only JPEG, PNG, and WebP images are supported.' };
+  }
+  if (file.size > MAX_BYTES) {
+    return { publicUrl: null, error: 'Avatar image must be 5 MB or smaller.' };
+  }
+
+  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+  const path = `${userId}/avatar-${Date.now()}.${ext}`;
+
+  const { error: uploadError } = await supabase.storage
+    .from('user-avatars')
+    .upload(path, file, {
+      cacheControl: '3600',
+      upsert: true,
+      contentType: file.type,
+    });
+
+  if (uploadError) {
+    return { publicUrl: null, error: uploadError.message };
+  }
+
+  const { data } = supabase.storage.from('user-avatars').getPublicUrl(path);
+  return { publicUrl: data.publicUrl, error: null };
+}

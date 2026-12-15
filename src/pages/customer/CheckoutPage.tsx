@@ -27,11 +27,14 @@ import {
   PaymentStatusBadge,
   TransactionReceiptModal,
 } from '../../components/profile/TransactionReceiptModal';
+import { isDemoModeEnabled, IS_RAZORPAY_CLIENT_CONFIGURED } from '../../config/environment';
 import { useToast } from '../../components/ui';
 import { formatINR } from '../../data/indianDemoData';
+import { useAuth } from '../../hooks/useAuth';
 import { useCustomerPayments } from '../../hooks/useCustomerPayments';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestoraEcosystem } from '../../hooks/useRestoraEcosystem';
+import { computeIndiaGstBreakdown, livePlatformService } from '../../services/livePlatformService';
 import {
   isVenueSettlementProvider,
   PAYMENT_CATEGORY_LABELS,
@@ -67,6 +70,7 @@ export const CheckoutPage: React.FC = () => {
   const { toast } = useToast();
 
   const { orders, bookings } = useOrderTracking();
+  const { isAuthenticated, profile } = useAuth();
   const { availablePoints } = useRestoraEcosystem();
   const {
     customer,
@@ -210,10 +214,168 @@ export const CheckoutPage: React.FC = () => {
 
   const activeStepIndex = completedRecord ? 4 : processing ? 3 : 2;
 
-  const handleConfirmDemoPayment = () => {
+  const handleConfirmDemoPayment = async () => {
     setCheckoutError(null);
     if (!balanceValidation.allowed && simulatedOutcome !== 'failed_demo') {
       setCheckoutError(balanceValidation.message);
+      return;
+    }
+
+    if (!isDemoModeEnabled()) {
+      if (!isAuthenticated) {
+        setCheckoutError('Please sign in to initiate a server-verified payment.');
+        return;
+      }
+      setProcessing(true);
+      const gst = computeIndiaGstBreakdown({ subtotalInr, cgstRate: 2.5, sgstRate: 2.5 });
+      const mappedMethod =
+        selectedMethod.provider.toLowerCase().includes('cash')
+          ? 'cash_at_venue'
+          : selectedMethod.provider.toLowerCase().includes('counter')
+          ? 'pay_at_counter'
+          : selectedMethod.category === 'upi'
+          ? 'upi'
+          : selectedMethod.category === 'card'
+          ? 'card'
+          : selectedMethod.category === 'netbanking'
+          ? 'netbanking'
+          : selectedMethod.category === 'wallet'
+          ? 'wallet'
+          : 'upi';
+
+      const idempotencyKey = `rst-pay-${activeBill.id}-${selectedMethod.provider}-${Math.round(finalAmountInr * 100)}`;
+      const matchingOrder = orders.find((o) => o.orderNumber === activeBill.orderId || o.id === activeBill.orderId);
+      const matchingRes = bookings.find((b) => b.bookingCode === activeBill.reservationId || b.id === activeBill.reservationId);
+
+      const initiated = await livePlatformService.initiateRazorpayPaymentOrder({
+        restaurantId: activeBill.restaurantId,
+        orderId: matchingOrder?.id,
+        reservationId: matchingRes?.id,
+        method: mappedMethod,
+        idempotencyKey,
+      });
+
+      if (initiated.gatewayUnconfigured) {
+        setProcessing(false);
+        setCheckoutError(
+          'Online Razorpay checkout is waiting for merchant credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET in Supabase Edge Function secrets). Select Cash at Restaurant / Pay at Counter or configure Razorpay keys.'
+        );
+        return;
+      }
+
+      if (initiated.error || !initiated.payment) {
+        setProcessing(false);
+        setCheckoutError(initiated.error ?? 'Could not initiate payment order.');
+        return;
+      }
+
+      if (initiated.gatewayMode === 'venue_settlement') {
+        setProcessing(false);
+        setCompletedRecord({
+          id: initiated.payment.id,
+          customerId: profile?.id ?? '',
+          customerName: profile?.full_name ?? customer.name,
+          restaurantId: activeBill.restaurantId,
+          restaurantName: activeBill.restaurantName,
+          orderId: activeBill.orderId,
+          reservationId: activeBill.reservationId,
+          tableNumber: activeBill.tableNumber,
+          items: activeBill.items,
+          subtotalInr: gst.subtotalInr,
+          taxInr: gst.cgstInr + gst.sgstInr + gst.igstInr,
+          serviceChargeInr: gst.serviceChargeInr,
+          discountInr,
+          amount: initiated.payment.total_cents / 100,
+          currency: 'INR',
+          paymentMethod: 'other',
+          provider: selectedMethod.provider,
+          status: 'pending',
+          demoTransactionReference: initiated.payment.transaction_ref,
+          createdAt: initiated.payment.created_at.slice(0, 19),
+          notes: 'Pending settlement recorded in Supabase (GST breakdown applied).',
+          isSimulated: false,
+        });
+        toast({
+          title: `Venue Settlement Queued · ${initiated.payment.transaction_ref}`,
+          description: 'Recorded in Supabase for table/counter collection.',
+          variant: 'info',
+        });
+        return;
+      }
+
+      const RzpConstructor = (window as unknown as {
+        Razorpay?: new (opts: Record<string, unknown>) => { open: () => void };
+      }).Razorpay;
+
+      if (!RzpConstructor || !IS_RAZORPAY_CLIENT_CONFIGURED || !initiated.razorpayOrderId || !initiated.razorpayKeyId) {
+        setProcessing(false);
+        setCheckoutError(
+          'Razorpay web checkout script or VITE_RAZORPAY_KEY_ID is not loaded yet. Payment order was initialized safely without faking completion.'
+        );
+        return;
+      }
+
+      const rzp = new RzpConstructor({
+        key: initiated.razorpayKeyId,
+        amount: initiated.amountPaise,
+        currency: 'INR',
+        name: 'RESTORA Hospitality',
+        description: `${activeBill.restaurantName} · ${activeBill.orderId ?? activeBill.reservationId ?? 'Order'}`,
+        order_id: initiated.razorpayOrderId,
+        prefill: {
+          name: profile?.full_name ?? customer.name,
+          email: profile?.email ?? customer.email,
+          contact: profile?.phone ?? customer.phone,
+        },
+        handler: async (resp: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          const verified = await livePlatformService.verifyRazorpayPayment({
+            razorpayOrderId: resp.razorpay_order_id,
+            razorpayPaymentId: resp.razorpay_payment_id,
+            razorpaySignature: resp.razorpay_signature,
+          });
+          setProcessing(false);
+          if (!verified.verified || !verified.payment) {
+            setCheckoutError(verified.error ?? 'Signature verification failed.');
+            return;
+          }
+          setCompletedRecord({
+            id: verified.payment.id,
+            customerId: profile?.id ?? '',
+            customerName: profile?.full_name ?? customer.name,
+            restaurantId: activeBill.restaurantId,
+            restaurantName: activeBill.restaurantName,
+            orderId: activeBill.orderId,
+            reservationId: activeBill.reservationId,
+            tableNumber: activeBill.tableNumber,
+            items: activeBill.items,
+            subtotalInr: verified.payment.subtotal_cents / 100,
+            taxInr: (verified.payment.cgst_cents + verified.payment.sgst_cents) / 100,
+            serviceChargeInr: verified.payment.service_charge_cents / 100,
+            discountInr: 0,
+            amount: verified.payment.total_cents / 100,
+            currency: 'INR',
+            paymentMethod: selectedMethod.category,
+            provider: 'Razorpay',
+            status: 'paid_demo',
+            demoTransactionReference: verified.payment.transaction_ref,
+            createdAt: verified.payment.created_at.slice(0, 19),
+            notes: verified.invoiceNumber ? `Verified GST Invoice ${verified.invoiceNumber}` : 'Verified Razorpay Payment',
+            isSimulated: false,
+          });
+          toast({
+            title: `Payment Verified · ${verified.invoiceNumber ?? verified.payment.transaction_ref}`,
+            variant: 'success',
+          });
+        },
+        modal: {
+          ondismiss: () => setProcessing(false),
+        },
+      });
+      rzp.open();
       return;
     }
 
@@ -286,8 +448,9 @@ export const CheckoutPage: React.FC = () => {
             RESTORA Payments 1.0 Checkout
           </h1>
           <p className="text-xs text-[var(--role-text-muted)]">
-            Simulated frontend payment experience · No real banking credentials or payment gateways
-            are charged.
+            {isDemoModeEnabled()
+              ? 'Simulated frontend payment experience · No real banking credentials or payment gateways are charged.'
+              : 'INR GST-compliant checkout backed by Razorpay signature verification & Supabase Edge Functions.'}
           </p>
         </div>
 

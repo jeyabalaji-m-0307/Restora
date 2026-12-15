@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
+import { isDemoModeEnabled } from '../config/environment';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { Profile, UserRole } from '../types';
 
@@ -17,19 +18,26 @@ interface AuthContextValue {
   loading: boolean;
   isAuthenticated: boolean;
   isDemoSession: boolean;
+  isDemoAvailable: boolean;
   signIn: (email: string, password: string) => Promise<AuthActionResult>;
   signUp: (fullName: string, email: string, password: string) => Promise<AuthActionResult>;
   signOut: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<AuthActionResult>;
   updatePassword: (newPassword: string) => Promise<AuthActionResult>;
   refreshProfile: () => Promise<Profile | null>;
-  /** Demo role session helper — cleanly replaced when Supabase Auth session is active */
-  demoLogin: (role: UserRole) => void;
+  updateProfileDetails: (updates: {
+    full_name?: string;
+    phone?: string | null;
+    avatar_url?: string | null;
+  }) => Promise<{ error: string | null }>;
+  /** Demo role session helper — strictly disabled in production */
+  demoLogin: (role: UserRole, overrides?: { fullName?: string; email?: string }) => void;
   switchDemoRole: (role: UserRole) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 const DEMO_ROLE_STORAGE_KEY = 'restora_demo_role';
+const DEMO_IDENTITY_STORAGE_KEY = 'restora_demo_identity';
 
 const DEMO_PROFILES: Record<UserRole, Profile> = {
   customer: {
@@ -79,6 +87,7 @@ const DEMO_PROFILES: Record<UserRole, Profile> = {
 };
 
 function readStoredDemoRole(): UserRole | null {
+  if (!isDemoModeEnabled()) return null;
   try {
     const raw = window.localStorage.getItem(DEMO_ROLE_STORAGE_KEY);
     if (
@@ -112,6 +121,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [demoRole, setDemoRole] = useState<UserRole | null>(() => readStoredDemoRole());
+  const [demoIdentity, setDemoIdentity] = useState<{ fullName?: string; email?: string } | null>(
+    () => {
+      try {
+        const raw = window.localStorage.getItem(DEMO_IDENTITY_STORAGE_KEY);
+        return raw ? (JSON.parse(raw) as { fullName?: string; email?: string }) : null;
+      } catch {
+        return null;
+      }
+    }
+  );
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
 
   const loadProfile = useCallback(async (userId: string | undefined): Promise<Profile | null> => {
@@ -161,14 +180,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [loadProfile]);
 
-  const demoLogin = useCallback((nextRole: UserRole) => {
-    setDemoRole(nextRole);
-    try {
-      window.localStorage.setItem(DEMO_ROLE_STORAGE_KEY, nextRole);
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
+  const demoLogin = useCallback(
+    (nextRole: UserRole, overrides?: { fullName?: string; email?: string }) => {
+      if (!isDemoModeEnabled()) {
+        return;
+      }
+      setDemoRole(nextRole);
+      const cleanOverrides =
+        overrides && (overrides.fullName?.trim() || overrides.email?.trim())
+          ? {
+              fullName: overrides.fullName?.trim() || undefined,
+              email: overrides.email?.trim() || undefined,
+            }
+          : null;
+      setDemoIdentity(cleanOverrides);
+      try {
+        window.localStorage.setItem(DEMO_ROLE_STORAGE_KEY, nextRole);
+        if (cleanOverrides) {
+          window.localStorage.setItem(DEMO_IDENTITY_STORAGE_KEY, JSON.stringify(cleanOverrides));
+        } else {
+          window.localStorage.removeItem(DEMO_IDENTITY_STORAGE_KEY);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    },
+    []
+  );
 
   const switchDemoRole = useCallback(
     (nextRole: UserRole) => {
@@ -247,8 +285,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = useCallback(async () => {
     setDemoRole(null);
+    setDemoIdentity(null);
     try {
       window.localStorage.removeItem(DEMO_ROLE_STORAGE_KEY);
+      window.localStorage.removeItem(DEMO_IDENTITY_STORAGE_KEY);
     } catch {
       // ignore
     }
@@ -289,12 +329,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return loadProfile(user?.id);
   }, [loadProfile, user?.id]);
 
+  const updateProfileDetails = useCallback(
+    async (updates: {
+      full_name?: string;
+      phone?: string | null;
+      avatar_url?: string | null;
+    }): Promise<{ error: string | null }> => {
+      if (!supabase || !user?.id) {
+        return { error: 'Authenticated Supabase session is required to save profile changes.' };
+      }
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          ...updates,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', user.id);
+
+      if (error) return { error: error.message };
+      await loadProfile(user.id);
+      return { error: null };
+    },
+    [loadProfile, user?.id]
+  );
+
+  const demoAllowed = isDemoModeEnabled();
   const hasLiveSession = Boolean(user && session);
-  const isDemoSession = !hasLiveSession && Boolean(demoRole);
+  const isDemoSession = demoAllowed && !hasLiveSession && Boolean(demoRole);
   const effectiveProfile = hasLiveSession
     ? profile
-    : demoRole
-    ? DEMO_PROFILES[demoRole]
+    : demoAllowed && demoRole
+    ? {
+        ...DEMO_PROFILES[demoRole],
+        full_name: demoIdentity?.fullName || DEMO_PROFILES[demoRole].full_name,
+        email: demoIdentity?.email || DEMO_PROFILES[demoRole].email,
+      }
     : null;
 
   return (
@@ -307,12 +376,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loading,
         isAuthenticated: hasLiveSession || isDemoSession,
         isDemoSession,
+        isDemoAvailable: demoAllowed,
         signIn,
         signUp,
         signOut,
         requestPasswordReset,
         updatePassword,
         refreshProfile,
+        updateProfileDetails,
         demoLogin,
         switchDemoRole,
       }}

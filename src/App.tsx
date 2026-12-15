@@ -7,7 +7,9 @@ import { OrderTrackingProvider } from './hooks/useOrderTracking';
 import { RestoraEcosystemProvider } from './hooks/useRestoraEcosystem';
 import { Restora3EcosystemProvider } from './hooks/useRestora3Ecosystem';
 import { VirtualDiningProvider } from './hooks/useVirtualDining';
+import { BookingDraftProvider } from './hooks/useBookingDraft';
 import { CustomerPaymentsProvider } from './hooks/useCustomerPayments';
+import { QrRegistryProvider } from './hooks/useQrRegistry';
 import { ThemeProvider } from './hooks/useTheme';
 import { PublicLayout } from './layouts/PublicLayout';
 import { HomePage } from './pages/HomePage';
@@ -30,11 +32,18 @@ import { WaitlistPage } from './pages/customer/WaitlistPage';
 import { PrivateDiningPage } from './pages/customer/PrivateDiningPage';
 import { ReservationsHubPage } from './pages/customer/ReservationsHubPage';
 import { PartnerPortfolioPage } from './pages/customer/PartnerPortfolioPage';
+import { RestoraConnectPage } from './pages/customer/RestoraConnectPage';
+import {
+  CancellationRefundPolicyPage,
+  PrivacyPolicyPage,
+  TermsConditionsPage,
+} from './pages/LegalCompliancePages';
 import {
   CustomerForgotPasswordPage,
   CustomerLoginPage,
   CustomerRegisterPage,
 } from './pages/CustomerAuthPages';
+import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { PortalLoginPage } from './pages/PortalLoginPage';
 import { QrMenuPage } from './pages/QrMenuPage';
 import { SetupPage } from './pages/SetupPage';
@@ -76,11 +85,13 @@ export default function App() {
         <AuthProvider>
           <LocationProvider>
             <OrderTrackingProvider>
-              <RestoraEcosystemProvider>
-                <Restora3EcosystemProvider>
-                  <VirtualDiningProvider>
-                    <CustomerPaymentsProvider>
-                      <BrowserRouter>
+              <BookingDraftProvider>
+                <QrRegistryProvider>
+                  <RestoraEcosystemProvider>
+                    <Restora3EcosystemProvider>
+                      <VirtualDiningProvider>
+                        <CustomerPaymentsProvider>
+                          <BrowserRouter>
                         <Suspense fallback={<RouteLoadingFallback />}>
                         <Routes>
                           {/* ========================================================= */}
@@ -114,11 +125,18 @@ export default function App() {
                           <Route path="/rewards" element={<RewardsPage />} />
                           <Route path="/waitlist" element={<WaitlistPage />} />
                           <Route path="/private-dining" element={<PrivateDiningPage />} />
+                          <Route path="/connect" element={<RestoraConnectPage />} />
                           <Route path="/customer/home" element={<HomePage />} />
                           <Route path="/customer/reservations" element={<ReservationsHubPage />} />
                           <Route path="/customer/favorites" element={<FavoritesPage />} />
                           <Route path="/customer/profile" element={<ProfileDashboardPage />} />
                           <Route path="/setup" element={<SetupPage />} />
+                          <Route path="/legal/privacy" element={<PrivacyPolicyPage />} />
+                          <Route path="/legal/terms" element={<TermsConditionsPage />} />
+                          <Route
+                            path="/legal/cancellation-refund"
+                            element={<CancellationRefundPolicyPage />}
+                          />
                         </Route>
 
                     {/* Customer Authentication */}
@@ -136,18 +154,14 @@ export default function App() {
                     <Route path="/admin" element={<PortalLoginPage portal="admin" />} />
                     <Route path="/admin/login" element={<PortalLoginPage portal="admin" />} />
                     <Route path="/login/admin" element={<PortalLoginPage portal="admin" />} />
-                    <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
-                    <Route path="/admin/restaurants" element={<AdminDashboardPage />} />
-                    <Route path="/admin/hotels" element={<AdminDashboardPage />} />
-                    <Route path="/admin/customers" element={<AdminDashboardPage />} />
-                    <Route path="/admin/owners" element={<AdminDashboardPage />} />
-                    <Route path="/admin/staff" element={<AdminDashboardPage />} />
-                    <Route path="/admin/approvals" element={<AdminDashboardPage />} />
-                    <Route path="/admin/reports" element={<AdminDashboardPage />} />
-                    <Route path="/admin/analytics" element={<AdminDashboardPage />} />
-                    <Route path="/admin/notifications" element={<AdminDashboardPage />} />
-                    <Route path="/admin/settings" element={<AdminDashboardPage />} />
-                    <Route path="/admin/*" element={<AdminDashboardPage />} />
+                    <Route
+                      path="/admin/*"
+                      element={
+                        <ProtectedRoute allowedRoles={['super_admin']}>
+                          <AdminDashboardPage />
+                        </ProtectedRoute>
+                      }
+                    />
 
                     {/* ========================================================= */}
                     {/* STAFF PORTAL (/staff shows dedicated login, NEVER /)      */}
@@ -155,19 +169,16 @@ export default function App() {
                     <Route path="/staff" element={<PortalLoginPage portal="staff" />} />
                     <Route path="/staff/login" element={<PortalLoginPage portal="staff" />} />
                     <Route path="/login/staff" element={<PortalLoginPage portal="staff" />} />
-                    <Route path="/staff/dashboard" element={<StaffDashboardPage />} />
-                    <Route path="/staff/tables" element={<StaffDashboardPage />} />
-                    <Route path="/staff/customers" element={<StaffDashboardPage />} />
-                    <Route path="/staff/orders" element={<StaffDashboardPage />} />
-                    <Route path="/staff/kitchen" element={<StaffDashboardPage />} />
-                    <Route path="/staff/waitlist" element={<StaffDashboardPage />} />
-                    <Route path="/staff/billing" element={<StaffDashboardPage />} />
-                    <Route path="/staff/tasks" element={<StaffDashboardPage />} />
-                    <Route path="/staff/requests" element={<StaffDashboardPage />} />
-                    <Route path="/staff/notifications" element={<StaffDashboardPage />} />
-                    <Route path="/staff/history" element={<StaffDashboardPage />} />
-                    <Route path="/staff/profile" element={<StaffDashboardPage />} />
-                    <Route path="/staff/*" element={<StaffDashboardPage />} />
+                    <Route
+                      path="/staff/*"
+                      element={
+                        <ProtectedRoute
+                          allowedRoles={['restaurant_staff', 'restaurant_owner', 'super_admin']}
+                        >
+                          <StaffDashboardPage />
+                        </ProtectedRoute>
+                      }
+                    />
 
                     {/* ========================================================= */}
                     {/* OWNER PORTAL (/owner shows dedicated login, NEVER /)      */}
@@ -175,30 +186,19 @@ export default function App() {
                     <Route path="/owner" element={<PortalLoginPage portal="owner" />} />
                     <Route path="/owner/login" element={<PortalLoginPage portal="owner" />} />
                     <Route path="/login/owner" element={<PortalLoginPage portal="owner" />} />
-                    <Route path="/owner/dashboard" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/reservations" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/waitlist" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/events" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/tables" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/floor-plan" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/virtual-studio" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/qr-manager" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/menu" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/categories" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/inventory" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/orders" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/payments" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/billing" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/staff" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/waiter-assignments" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/analytics" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/reviews" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/settings" element={<OwnerDashboardPage />} />
-                    <Route path="/owner/*" element={<OwnerDashboardPage />} />
+                    <Route
+                      path="/owner/*"
+                      element={
+                        <ProtectedRoute allowedRoles={['restaurant_owner', 'super_admin']}>
+                          <OwnerDashboardPage />
+                        </ProtectedRoute>
+                      }
+                    />
 
                     {/* ========================================================= */}
                     {/* MOBILE-FIRST QR DIGITAL MENU                              */}
                     {/* ========================================================= */}
+                    <Route path="/menu/:restaurantId/:tableId" element={<QrMenuPage />} />
                     <Route path="/menu/:token" element={<QrMenuPage />} />
 
                     {/* Access Denied & 404 */}
@@ -211,6 +211,8 @@ export default function App() {
               </VirtualDiningProvider>
                 </Restora3EcosystemProvider>
             </RestoraEcosystemProvider>
+                </QrRegistryProvider>
+              </BookingDraftProvider>
             </OrderTrackingProvider>
           </LocationProvider>
         </AuthProvider>

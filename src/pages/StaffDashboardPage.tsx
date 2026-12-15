@@ -1,5 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { isDemoModeEnabled } from '../config/environment';
+import { useAuth } from '../hooks/useAuth';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { portalService } from '../services/portalService';
 import {
   Armchair,
   Bell,
@@ -79,6 +83,8 @@ const NEXT_TRACKED_LABEL: Record<TrackedOrderStatus, string> = {
 export const StaffDashboardPage: React.FC = () => {
   const { pathname } = useLocation();
   const { toast } = useToast();
+  const { user } = useAuth();
+  const demoAllowed = isDemoModeEnabled();
   const {
     bookings,
     tables,
@@ -90,6 +96,20 @@ export const StaffDashboardPage: React.FC = () => {
     updateOrderStatus,
     updateServiceRequestStatus,
   } = useOrderTracking();
+
+  const [, setLiveAssignedVenue] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return;
+    let active = true;
+    void portalService.getStaffMembership(user.id).then((res) => {
+      if (!active || !res.data?.restaurant?.name) return;
+      setLiveAssignedVenue(res.data.restaurant.name);
+    });
+    return () => {
+      active = false;
+    };
+  }, [demoAllowed, user?.id]);
 
   const [tablesViewMode, setTablesViewMode] = useState<'floor' | 'cards' | 'seats'>('floor');
   const [selectedTableId, setSelectedTableId] = useState<string | null>(tables[0]?.id ?? null);

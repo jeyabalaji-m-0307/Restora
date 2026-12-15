@@ -38,10 +38,11 @@ import { RecommendationCard } from '../components/discovery/RecommendationCard';
 import { RestaurantCard, useToast } from '../components/ui';
 import { EditorialVisualShowcase } from '../components/visual/EditorialVisualShowcase';
 import { LuxuryPicture } from '../components/visual/LuxuryPicture';
+import { isDemoModeEnabled } from '../config/environment';
 import { CULINARY_MEDIA, CUISINE_MEDIA, HERO_SLIDES, RESTAURANT_MEDIA } from '../config/media';
-import { DEMO_MENU_ITEMS, DEMO_REVIEWS, formatINR } from '../data/indianDemoData';
-import { LUXURY_HOTELS } from '../data/luxuryHotelsData';
+import { formatINR } from '../data/indianDemoData';
 import { getUniqueEditorialCollection } from '../services/visualSystem/visualCatalogueRules';
+import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
 import {
   buildNearbyDiscovery,
@@ -265,37 +266,41 @@ export const HomePage: React.FC = () => {
   const [guests, setGuests] = useState('2');
   const [searchText, setSearchText] = useState('');
   const [menuShowcaseTab, setMenuShowcaseTab] = useState<'all' | 'veg' | 'signature'>('all');
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
-    mockPlatformService.getFavoriteIds()
-  );
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterError, setNewsletterError] = useState<string | null>(null);
   const [newsletterSubscribed, setNewsletterSubscribed] = useState(false);
-  const [nearbyCity, setNearbyCity] = useState('Udaipur');
+  const [nearbyCity, setNearbyCity] = useState('Chennai');
   const [activeCollectionId, setActiveCollectionId] = useState(CURATED_DINING_COLLECTIONS[0].id);
 
   const { tasteProfile } = useRestora3Ecosystem();
-  const restaurants = useMemo(() => mockPlatformService.getApprovedRestaurants(), []);
+  const {
+    restaurants,
+    hotels,
+    menuItems,
+    reviews,
+    favoriteIds,
+    toggleFavorite,
+  } = useLiveCatalog();
   const featured = useMemo(() => restaurants.slice(0, 3), [restaurants]);
   const personalizedRecommendations = useMemo(
-    () => buildPersonalizedRecommendations(LUXURY_HOTELS, restaurants, tasteProfile, 3),
-    [restaurants, tasteProfile]
+    () => buildPersonalizedRecommendations(hotels, restaurants, tasteProfile, 3),
+    [hotels, restaurants, tasteProfile]
   );
   const nearbyDiscovery = useMemo(
-    () => buildNearbyDiscovery(nearbyCity, LUXURY_HOTELS, restaurants),
-    [nearbyCity, restaurants]
+    () => buildNearbyDiscovery(nearbyCity, hotels, restaurants),
+    [hotels, nearbyCity, restaurants]
   );
   const curatedCollectionItems = useMemo(
-    () => getCuratedCollectionItems(activeCollectionId, LUXURY_HOTELS, restaurants).slice(0, 3),
-    [activeCollectionId, restaurants]
+    () => getCuratedCollectionItems(activeCollectionId, hotels, restaurants).slice(0, 3),
+    [activeCollectionId, hotels, restaurants]
   );
   const specialOccasionCards = useMemo(
-    () => buildSpecialOccasionCards(LUXURY_HOTELS, restaurants),
-    [restaurants]
+    () => buildSpecialOccasionCards(hotels, restaurants),
+    [hotels, restaurants]
   );
 
   const showcasedDishes = useMemo(() => {
-    const available = DEMO_MENU_ITEMS.filter((item) => item.is_available);
+    const available = menuItems.filter((item) => item.is_available);
     if (menuShowcaseTab === 'veg') {
       return available.filter((d) => d.dietary === 'veg').slice(0, 4);
     }
@@ -303,7 +308,7 @@ export const HomePage: React.FC = () => {
       return available.filter((d) => d.is_featured).slice(0, 4);
     }
     return available.slice(0, 4);
-  }, [menuShowcaseTab]);
+  }, [menuItems, menuShowcaseTab]);
 
   const heroSuggestions = useMemo<SearchSuggestionItem[]>(() => {
     const restItems: SearchSuggestionItem[] = restaurants.map((r) => ({
@@ -333,9 +338,8 @@ export const HomePage: React.FC = () => {
 
   const activeSlide = HERO_SLIDES[slideIndex] ?? HERO_SLIDES[0];
 
-  const handleToggleFavorite = (restaurantId: string) => {
-    const next = mockPlatformService.toggleFavoriteId(restaurantId);
-    setFavoriteIds(next);
+  const handleToggleFavorite = async (restaurantId: string) => {
+    const next = await toggleFavorite(restaurantId);
     toast({
       title: next.includes(restaurantId) ? 'Saved to Favorites' : 'Removed from Favorites',
       variant: 'info',
@@ -592,20 +596,31 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {LUXURY_HOTELS.map((hotel) => {
-              const associated = restaurants.filter((r) =>
-                hotel.featuredRestaurantIds.includes(r.id)
-              );
-              return (
-                <LuxuryHotelCard
-                  key={hotel.id}
-                  hotel={hotel}
-                  associatedRestaurants={associated}
-                />
-              );
-            })}
-          </div>
+          {hotels.length === 0 ? (
+            <GlassCard className="p-8 text-center space-y-2">
+              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                No verified partner hotels published in Supabase yet
+              </p>
+              <p className="text-xs text-[var(--role-text-muted)]">
+                Hospitality operators can register properties in the Owner Command Centre for Super Admin verification.
+              </p>
+            </GlassCard>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {hotels.map((hotel) => {
+                const associated = restaurants.filter((r) =>
+                  hotel.featuredRestaurantIds.includes(r.id)
+                );
+                return (
+                  <LuxuryHotelCard
+                    key={hotel.id}
+                    hotel={hotel}
+                    associatedRestaurants={associated}
+                  />
+                );
+              })}
+            </div>
+          )}
         </section>
       </ScrollReveal>
 
@@ -1327,7 +1342,7 @@ export const HomePage: React.FC = () => {
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div className="space-y-1.5">
               <p className="text-xs font-bold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0]">
-                Sample Diner Voices (Demo)
+                {isDemoModeEnabled() ? 'Sample Diner Voices (Demo)' : 'Verified Guest Reviews'}
               </p>
               <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
                 Loved by Diners Across India
@@ -1335,12 +1350,22 @@ export const HomePage: React.FC = () => {
             </div>
             <div className="inline-flex items-center gap-2 text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0]">
               <Star className="h-4 w-4 fill-[#6F4E37] text-[#6F4E37] dark:fill-[#E6E0F0] dark:text-[#E6E0F0]" />
-              <span>4.9 average guest rating across partner venues</span>
+              <span>Real guest feedback from Supabase verified reviews</span>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {DEMO_REVIEWS.slice(0, 3).map((review) => (
+          {reviews.length === 0 ? (
+            <GlassCard className="p-8 text-center">
+              <p className="text-sm font-semibold text-[#2C1E15] dark:text-[#F4F1F8]">
+                No verified diner reviews submitted yet.
+              </p>
+              <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                Reviews appear here only from confirmed guest visits in Supabase.
+              </p>
+            </GlassCard>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {reviews.slice(0, 3).map((review) => (
               <GlassCard key={review.id} interactive className="p-6 flex flex-col justify-between gap-5">
                 <div className="space-y-3">
                   <div className="flex items-center gap-1 text-[#6F4E37] dark:text-[#E6E0F0]">
@@ -1369,12 +1394,13 @@ export const HomePage: React.FC = () => {
                   </div>
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6F4E37] dark:text-[#E6E0F0]">
                     <ChefHat className="h-3.5 w-3.5" />
-                    Sample Guest Review
+                    {isDemoModeEnabled() ? 'Sample Guest Review' : 'Verified Diner'}
                   </span>
                 </div>
               </GlassCard>
             ))}
           </div>
+          )}
         </section>
       </ScrollReveal>
 

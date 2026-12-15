@@ -77,12 +77,15 @@ import {
 } from '../../components/profile/TransactionReceiptModal';
 import { useToast } from '../../components/ui';
 import { LuxuryPicture } from '../../components/visual/LuxuryPicture';
+import { isDemoModeEnabled } from '../../config/environment';
 import { CULINARY_MEDIA, LUXURY_HOTEL_MEDIA } from '../../config/media';
 import { formatINR } from '../../data/indianDemoData';
 import { useAuth } from '../../hooks/useAuth';
 import { useCustomerPayments } from '../../hooks/useCustomerPayments';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestoraEcosystem } from '../../hooks/useRestoraEcosystem';
+import { livePlatformService } from '../../services/livePlatformService';
+import { uploadUserAvatar } from '../../services/storageService';
 import {
   DEFAULT_CONTACT_PREFERENCES,
   filterAndSortPayments,
@@ -190,7 +193,7 @@ export const ProfileDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const prefersReducedMotion = useReducedMotion();
   const { toast } = useToast();
-  const { isAuthenticated, signOut } = useAuth();
+  const { isAuthenticated, user, signOut } = useAuth();
   const { bookings } = useOrderTracking();
   const { availablePoints, lifetimeEarnedPoints, tierProgress } = useRestoraEcosystem();
   const {
@@ -301,7 +304,7 @@ export const ProfileDashboardPage: React.FC = () => {
     navigate(id === 'overview' ? '/profile' : `/profile/${id}`, { replace: true });
   };
 
-  const handleInlinePhotoPick = (file: File | undefined | null) => {
+  const handleInlinePhotoPick = async (file: File | undefined | null) => {
     if (!file) return;
     const result = validateProfilePhotoFile({
       name: file.name,
@@ -313,6 +316,22 @@ export const ProfileDashboardPage: React.FC = () => {
       return;
     }
     setInlinePhotoError(null);
+
+    if (!isDemoModeEnabled() && user?.id) {
+      const uploaded = await uploadUserAvatar(user.id, file);
+      if (uploaded.error || !uploaded.publicUrl) {
+        setInlinePhotoError(uploaded.error ?? 'Avatar upload failed.');
+        return;
+      }
+      setInlinePreview(uploaded.publicUrl);
+      updateProfilePhoto(uploaded.publicUrl);
+      toast({
+        title: 'Avatar uploaded to Supabase Storage',
+        variant: 'success',
+      });
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -1696,6 +1715,82 @@ export const ProfileDashboardPage: React.FC = () => {
                       <CrystalSecondaryButton size="sm" onClick={() => navigate('/staff/billing')}>
                         View Staff Billing Desk
                       </CrystalSecondaryButton>
+                    </div>
+                  </GlassCard>
+
+                  <GlassCard variant="strong" className="p-6 space-y-4">
+                    <div>
+                      <h2 className="text-lg font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                        DPDP Act Data Rights &amp; Legal Policies
+                      </h2>
+                      <p className="text-xs text-[var(--role-text-muted)]">
+                        Export your RESTORA JSON profile/booking archive or request personal data erasure under Indian DPDP Act principles.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <CrystalSecondaryButton
+                        size="sm"
+                        onClick={async () => {
+                          const res = await livePlatformService.exportCustomerData();
+                          if (res.error || !res.data) {
+                            toast({
+                              title: 'Export requires live sign-in',
+                              description: res.error ?? 'Sign in via Supabase Auth to export your records.',
+                              variant: 'error',
+                            });
+                            return;
+                          }
+                          const blob = new Blob([JSON.stringify(res.data, null, 2)], {
+                            type: 'application/json',
+                          });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `restora-data-export-${new Date().toISOString().slice(0, 10)}.json`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                          toast({ title: 'RESTORA data archive downloaded', variant: 'success' });
+                        }}
+                      >
+                        Export My Data (JSON)
+                      </CrystalSecondaryButton>
+                      <CrystalSecondaryButton
+                        size="sm"
+                        onClick={async () => {
+                          const res = await livePlatformService.requestCustomerDeletion(
+                            'Customer self-service DPDP erasure request from Profile Settings.'
+                          );
+                          if (res.error) {
+                            toast({ title: 'Could not submit request', description: res.error, variant: 'error' });
+                            return;
+                          }
+                          toast({
+                            title: 'Data Deletion Request Logged',
+                            description: res.note ?? 'Submitted to compliance queue.',
+                            variant: 'info',
+                          });
+                        }}
+                      >
+                        Request Data Deletion
+                      </CrystalSecondaryButton>
+                      <Link
+                        to="/legal/privacy"
+                        className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline px-2"
+                      >
+                        Privacy Policy
+                      </Link>
+                      <Link
+                        to="/legal/terms"
+                        className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline px-2"
+                      >
+                        Terms &amp; Conditions
+                      </Link>
+                      <Link
+                        to="/legal/cancellation-refund"
+                        className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline px-2"
+                      >
+                        Refund Policy
+                      </Link>
                     </div>
                   </GlassCard>
                 </div>

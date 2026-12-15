@@ -30,9 +30,10 @@ import { GlobalNetworkDiscoverySection } from '../../components/discovery/Global
 import { LuxuryHotelCard } from '../../components/discovery/LuxuryHotelCard';
 import { RecommendationCard } from '../../components/discovery/RecommendationCard';
 import { RestaurantCard, useToast } from '../../components/ui';
+import { isDemoModeEnabled } from '../../config/environment';
 import { CULINARY_MEDIA, CUISINE_MEDIA } from '../../config/media';
 import { formatINR } from '../../data/indianDemoData';
-import { LUXURY_HOTELS } from '../../data/luxuryHotelsData';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useRestora3Ecosystem } from '../../hooks/useRestora3Ecosystem';
 import { useVirtualDining } from '../../hooks/useVirtualDining';
 import {
@@ -118,11 +119,9 @@ export const ExploreHubPage: React.FC = () => {
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCity, setSelectedCity] = useState('All Cities');
-  const [nearbyCity, setNearbyCity] = useState('Udaipur');
+  const [nearbyCity, setNearbyCity] = useState('Chennai');
   const [activeCollectionId, setActiveCollectionId] = useState(CURATED_DINING_COLLECTIONS[0].id);
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
-    mockPlatformService.getFavoriteIds()
-  );
+  const { restaurants, hotels, favoriteIds, toggleFavorite } = useLiveCatalog();
 
   // RESTORA Intelligence Occasion Planner state
   const [occasion, setOccasion] = useState<OccasionKind>('romantic_anniversary');
@@ -138,16 +137,14 @@ export const ExploreHubPage: React.FC = () => {
     }
   }, [searchParams]);
 
-  const restaurants = useMemo(() => mockPlatformService.getApprovedRestaurants(), []);
-
   const destinations = useMemo(
-    () => buildHospitalityDestinations(LUXURY_HOTELS, restaurants, layouts),
-    [layouts, restaurants]
+    () => buildHospitalityDestinations(hotels, restaurants, layouts),
+    [hotels, layouts, restaurants]
   );
 
   const networkMetrics = useMemo(
-    () => computeNetworkOverviewMetrics(LUXURY_HOTELS, restaurants, layouts),
-    [layouts, restaurants]
+    () => computeNetworkOverviewMetrics(hotels, restaurants, layouts),
+    [hotels, layouts, restaurants]
   );
 
   const cityOptions = useMemo<LiquidSelectOption[]>(() => {
@@ -169,8 +166,8 @@ export const ExploreHubPage: React.FC = () => {
   }, [destinations]);
 
   const filteredHotels = useMemo(
-    () => filterDiscoveryCatalog(LUXURY_HOTELS, searchQuery, selectedCity),
-    [searchQuery, selectedCity]
+    () => filterDiscoveryCatalog(hotels, searchQuery, selectedCity),
+    [hotels, searchQuery, selectedCity]
   );
 
   const filteredRestaurants = useMemo(
@@ -190,6 +187,7 @@ export const ExploreHubPage: React.FC = () => {
   }, [destinations, searchQuery, selectedCity]);
 
   const filteredExperiences = useMemo(() => {
+    if (!isDemoModeEnabled()) return [];
     const q = searchQuery.trim().toLowerCase();
     return EXCLUSIVE_EXPERIENCES.filter((exp) => {
       if (selectedCity !== 'All Cities' && exp.city.toLowerCase() !== selectedCity.toLowerCase()) {
@@ -201,23 +199,23 @@ export const ExploreHubPage: React.FC = () => {
   }, [searchQuery, selectedCity]);
 
   const personalizedRecommendations = useMemo(
-    () => buildPersonalizedRecommendations(LUXURY_HOTELS, restaurants, tasteProfile, 6),
-    [restaurants, tasteProfile]
+    () => buildPersonalizedRecommendations(hotels, restaurants, tasteProfile, 6),
+    [hotels, restaurants, tasteProfile]
   );
 
   const nearbyDiscovery = useMemo(
-    () => buildNearbyDiscovery(nearbyCity, LUXURY_HOTELS, restaurants),
-    [nearbyCity, restaurants]
+    () => buildNearbyDiscovery(nearbyCity, hotels, restaurants),
+    [hotels, nearbyCity, restaurants]
   );
 
   const curatedCollectionItems = useMemo(
-    () => getCuratedCollectionItems(activeCollectionId, LUXURY_HOTELS, restaurants),
-    [activeCollectionId, restaurants]
+    () => getCuratedCollectionItems(activeCollectionId, hotels, restaurants),
+    [activeCollectionId, hotels, restaurants]
   );
 
   const specialOccasionCards = useMemo(
-    () => buildSpecialOccasionCards(LUXURY_HOTELS, restaurants),
-    [restaurants]
+    () => buildSpecialOccasionCards(hotels, restaurants),
+    [hotels, restaurants]
   );
 
   const occasionPlan = useMemo(
@@ -230,11 +228,11 @@ export const ExploreHubPage: React.FC = () => {
           budgetTier: plannerBudget,
           preferVirtualPreview,
         },
-        LUXURY_HOTELS,
+        hotels,
         restaurants,
         layouts
       ),
-    [layouts, occasion, plannerBudget, plannerCity, plannerGuests, preferVirtualPreview, restaurants]
+    [hotels, layouts, occasion, plannerBudget, plannerCity, plannerGuests, preferVirtualPreview, restaurants]
   );
 
   const handleTabChange = (nextTab: string) => {
@@ -248,9 +246,8 @@ export const ExploreHubPage: React.FC = () => {
     }
   };
 
-  const handleToggleFavorite = (restaurantId: string) => {
-    const next = mockPlatformService.toggleFavoriteId(restaurantId);
-    setFavoriteIds(next);
+  const handleToggleFavorite = async (restaurantId: string) => {
+    const next = await toggleFavorite(restaurantId);
     toast({
       title: next.includes(restaurantId) ? 'Saved to Favorites' : 'Removed from Favorites',
       variant: 'info',
@@ -1059,7 +1056,7 @@ export const ExploreHubPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              {LUXURY_HOTELS.map((hotel) => {
+              {hotels.map((hotel) => {
                 const linked = getHotelLinkedRestaurants(hotel, restaurants, layouts);
                 const primary = linked[0];
                 if (!primary) return null;

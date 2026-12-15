@@ -1,15 +1,14 @@
-import React, { useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   BarChart3,
   BookOpen,
   Box,
   Building2,
   CalendarCheck,
+  ChefHat,
   ClipboardList,
   Clock,
-  Copy,
   CreditCard,
   FolderKanban,
   LayoutDashboard,
@@ -21,11 +20,9 @@ import {
   Plus,
   QrCode,
   Receipt,
-  RefreshCw,
   Settings,
   ShieldAlert,
   Sparkles,
-  Star,
   Tag,
   UserCheck,
   Users,
@@ -56,11 +53,13 @@ import { OwnerCommandOverview } from '../components/operations/OwnerCommandOverv
 import { OwnerPaymentsDashboard } from '../components/operations/OwnerPaymentsDashboard';
 import { OwnerReviewsPanel } from '../components/operations/OwnerReviewsPanel';
 import { OwnerVirtualStudio } from '../components/operations/OwnerVirtualStudio';
+import { QrManagerPanel } from '../components/operations/QrManagerPanel';
 import { SmartBillingCenter } from '../components/operations/SmartBillingCenter';
 import { StaffCommandCenter } from '../components/operations/StaffCommandCenter';
 import { SustainabilityWasteTracker } from '../components/operations/SustainabilityWasteTracker';
 import { WaitlistManagementPanel } from '../components/operations/WaitlistManagementPanel';
 import { FloorPlanCanvas } from '../components/tables/FloorPlanCanvas';
+import { isDemoModeEnabled } from '../config/environment';
 import { useToast } from '../components/ui';
 import {
   DEMO_MENU_CATEGORIES,
@@ -70,18 +69,25 @@ import {
   type FloorTableCategory,
   type FloorTableStatus,
 } from '../data/indianDemoData';
+import { useAuth } from '../hooks/useAuth';
 import { useCustomerPayments } from '../hooks/useCustomerPayments';
 import { useOrderTracking } from '../hooks/useOrderTracking';
 import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
 import { useRestoraEcosystem } from '../hooks/useRestoraEcosystem';
 import { RoleShellLayout, type RoleNavItem } from '../layouts/RoleShellLayout';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { FLOOR_STATUS_LABELS, TABLE_CATEGORY_LABELS } from '../lib/tableGeometry';
-import type { MenuItem } from '../types';
+import { livePlatformService, type LiveHolidayRow } from '../services/livePlatformService';
+import { portalService } from '../services/portalService';
+import type { MenuItem, Restaurant } from '../types';
+import { KitchenOrders } from './staff/KitchenOrders';
 import { OrdersManagement } from './owner/OrdersManagement';
 
 export const OwnerDashboardPage: React.FC = () => {
   const { pathname } = useLocation();
   const { toast } = useToast();
+  const { user } = useAuth();
+  const demoAllowed = isDemoModeEnabled();
   const {
     bookings: reservations,
     tables,
@@ -100,9 +106,55 @@ export const OwnerDashboardPage: React.FC = () => {
   const openIncidentCount = incidents.filter((i) => i.status !== 'resolved').length;
 
   const [selectedTableId, setSelectedTableId] = useState<string | null>(tables[0]?.id ?? null);
-  const [menuItems, setMenuItems] = useState<MenuItem[]>(DEMO_MENU_ITEMS);
-  const [categories, setCategories] = useState(DEMO_MENU_CATEGORIES);
-  const [staff] = useState(DEMO_STAFF);
+  const [ownerRestaurants, setOwnerRestaurants] = useState<Restaurant[]>([]);
+  const [activeRestaurantId, setActiveRestaurantId] = useState<string | null>(null);
+  const [menuItems, setMenuItems] = useState<MenuItem[]>(() => (demoAllowed ? DEMO_MENU_ITEMS : []));
+  const [categories, setCategories] = useState(() => (demoAllowed ? DEMO_MENU_CATEGORIES : []));
+  const [staff, setStaff] = useState(() => (demoAllowed ? DEMO_STAFF : []));
+  const [holidays, setHolidays] = useState<LiveHolidayRow[]>([]);
+  const [gstin, setGstin] = useState('');
+  const [fssaiNumber, setFssaiNumber] = useState('');
+  const [newHolidayDate, setNewHolidayDate] = useState('');
+  const [newHolidayTitle, setNewHolidayTitle] = useState('');
+
+  useEffect(() => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return;
+    let active = true;
+
+    void portalService.getOwnerRestaurants(user.id).then(async ({ data: owned }) => {
+      if (!active || owned.length === 0) return;
+      setOwnerRestaurants(owned);
+      const firstId = owned[0].id;
+      setActiveRestaurantId(firstId);
+      const rawVenue = owned[0] as unknown as { gstin?: string | null; fssai_license?: string | null };
+      if (rawVenue.gstin) setGstin(rawVenue.gstin);
+      if (rawVenue.fssai_license) setFssaiNumber(rawVenue.fssai_license);
+
+      const [menuRes, staffRes, holidayRows] = await Promise.all([
+        portalService.getRestaurantMenu(firstId),
+        portalService.getRestaurantStaff(firstId),
+        livePlatformService.fetchRestaurantHolidays(firstId),
+      ]);
+      if (!active) return;
+      setCategories(menuRes.categories);
+      setMenuItems(menuRes.items);
+      setHolidays(holidayRows);
+      setStaff(
+        staffRes.data.map((s) => ({
+          id: s.id,
+          fullName: s.profile?.full_name ?? 'Staff Specialist',
+          email: s.profile?.email ?? '',
+          role: s.staff_role === 'kitchen' ? 'kitchen' : s.staff_role === 'host' ? 'host' : 'waiter',
+          shift: s.is_active ? 'Active Shift' : 'Inactive',
+          phone: s.profile?.phone ?? '',
+        }))
+      );
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [demoAllowed, user?.id]);
 
   // Add dish modal state
   const [addDishOpen, setAddDishOpen] = useState(false);
@@ -140,6 +192,7 @@ export const OwnerDashboardPage: React.FC = () => {
     { label: 'Food Categories', to: '/owner/categories', icon: <FolderKanban className="h-4 w-4" /> },
     { label: 'Smart Inventory', to: '/owner/inventory', icon: <Package className="h-4 w-4" />, badge: lowInventoryCount || undefined },
     { label: 'Orders', to: '/owner/orders', icon: <ClipboardList className="h-4 w-4" />, badge: orders.length },
+    { label: 'Kitchen Display (KDS)', to: '/owner/kitchen', icon: <ChefHat className="h-4 w-4" /> },
     { label: 'Payments', to: '/owner/payments', icon: <CreditCard className="h-4 w-4" />, badge: payments.length },
     { label: 'Smart Billing', to: '/owner/billing', icon: <Receipt className="h-4 w-4" /> },
     { label: 'Offers & Promos', to: '/owner/offers', icon: <Tag className="h-4 w-4" /> },
@@ -166,6 +219,7 @@ export const OwnerDashboardPage: React.FC = () => {
     if (pathname.startsWith('/owner/categories')) return 'categories';
     if (pathname.startsWith('/owner/inventory')) return 'inventory';
     if (pathname.startsWith('/owner/orders')) return 'orders';
+    if (pathname.startsWith('/owner/kitchen')) return 'kitchen';
     if (pathname.startsWith('/owner/payments')) return 'payments';
     if (pathname.startsWith('/owner/billing')) return 'billing';
     if (pathname.startsWith('/owner/offers')) return 'offers';
@@ -204,13 +258,41 @@ export const OwnerDashboardPage: React.FC = () => {
     toast({ title: `Assigned ${waiterName}`, variant: 'success' });
   };
 
-  const handleAddDish = (e: React.FormEvent) => {
+  const handleAddDish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDishName.trim()) return;
     const priceInr = Math.max(100, Number(newDishPrice) || 500);
+    const targetRestId = activeRestaurantId || ownerRestaurants[0]?.id;
+
+    if (!demoAllowed && isSupabaseConfigured && supabase && targetRestId) {
+      const { error } = await portalService.upsertMenuItem({
+        restaurant_id: targetRestId,
+        category_id: newDishCategory || '',
+        name: newDishName.trim(),
+        description: 'Added from Owner Command Centre.',
+        price_cents: priceInr * 100,
+        currency: 'INR',
+        dietary: newDishDietary,
+        allergens: [],
+        is_available: true,
+        is_featured: true,
+        sort_order: menuItems.length + 1,
+      });
+      if (error) {
+        toast({ title: 'Could not save dish in Supabase', description: error, variant: 'error' });
+        return;
+      }
+      const refreshed = await portalService.getRestaurantMenu(targetRestId);
+      setMenuItems(refreshed.items);
+      setNewDishName('');
+      setAddDishOpen(false);
+      toast({ title: 'Dish saved to Supabase Menu', variant: 'success' });
+      return;
+    }
+
     const created: MenuItem = {
       id: `dish-${Date.now()}`,
-      restaurant_id: 'demo-rest-surya-mahal',
+      restaurant_id: targetRestId || 'demo-rest-surya-mahal',
       category_id: newDishCategory || categories[0]?.id || 'cat-mains',
       name: newDishName.trim(),
       description: 'Chef seasonal addition created in the owner portal.',
@@ -452,52 +534,7 @@ export const OwnerDashboardPage: React.FC = () => {
       {section === 'virtual-studio' && <OwnerVirtualStudio />}
 
       {/* QR CODE MANAGER */}
-      {section === 'qr-manager' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {tables.map((t) => {
-            const url = `${window.location.origin}/menu/${t.qrToken}`;
-            return (
-              <GlassCard key={t.id} variant="strong" className="p-5 flex flex-col items-center text-center space-y-3">
-                <div>
-                  <p className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0]">{t.section}</p>
-                  <h3 className="text-base font-extrabold">{t.tableNumber} · {t.name}</h3>
-                </div>
-                <div className="p-3 rounded-2xl bg-white border border-[#6F4E37]/15">
-                  <QRCodeSVG value={url} size={128} fgColor="#3B281B" bgColor="#FFFFFF" />
-                </div>
-                <p className="font-mono text-[11px] text-[var(--role-text-muted)] truncate max-w-full">
-                  /menu/{t.qrToken}
-                </p>
-                <div className="w-full grid grid-cols-2 gap-2">
-                  <CrystalSecondaryButton
-                    size="sm"
-                    leftIcon={<Copy className="h-3.5 w-3.5" />}
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(url);
-                      toast({ title: `Copied QR link for ${t.tableNumber}`, variant: 'info' });
-                    }}
-                  >
-                    Copy
-                  </CrystalSecondaryButton>
-                  <CrystalSecondaryButton
-                    size="sm"
-                    leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-                    onClick={() => handleRotateQr(t.id)}
-                  >
-                    Rotate
-                  </CrystalSecondaryButton>
-                </div>
-                <Link
-                  to={`/menu/${t.qrToken}`}
-                  className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
-                >
-                  Preview Live QR Menu →
-                </Link>
-              </GlassCard>
-            );
-          })}
-        </div>
-      )}
+      {section === 'qr-manager' && <QrManagerPanel mode="owner" />}
 
       {/* DIGITAL MENU */}
       {section === 'menu' && (
@@ -602,6 +639,9 @@ export const OwnerDashboardPage: React.FC = () => {
 
       {/* ORDERS (Dedicated Owner Orders Management Module) */}
       {section === 'orders' && <OrdersManagement />}
+
+      {/* KITCHEN DISPLAY SYSTEM (OWNER ACCESS) */}
+      {section === 'kitchen' && <KitchenOrders />}
 
       {/* PAYMENTS ANALYTICS & DEMO REFUND DASHBOARD */}
       {section === 'payments' && <OwnerPaymentsDashboard />}
@@ -712,8 +752,112 @@ export const OwnerDashboardPage: React.FC = () => {
                 { value: '120', label: '120 mins', description: 'Tasting menu' },
               ]}
             />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+              <GlassInput
+                label="GSTIN (15-Character Indian Tax ID)"
+                value={gstin}
+                onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                placeholder="e.g. 33AABCU9603R1ZM"
+              />
+              <GlassInput
+                label="FSSAI License Number (14 Digits)"
+                value={fssaiNumber}
+                onChange={(e) => setFssaiNumber(e.target.value)}
+                placeholder="e.g. 12423008001234"
+              />
+            </div>
+
+            {activeRestaurantId && (
+              <div className="space-y-3 pt-3 border-t border-[#6F4E37]/12 dark:border-white/10">
+                <p className="text-xs font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                  Scheduled Holidays &amp; Closure Dates ({holidays.length})
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="date"
+                    value={newHolidayDate}
+                    onChange={(e) => setNewHolidayDate(e.target.value)}
+                    className="rounded-xl border border-[#6F4E37]/20 bg-white/80 dark:bg-white/10 px-3 py-2 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={newHolidayTitle}
+                    onChange={(e) => setNewHolidayTitle(e.target.value)}
+                    placeholder="Holiday reason (e.g. Diwali Maintenance)"
+                    className="flex-1 min-w-[180px] rounded-xl border border-[#6F4E37]/20 bg-white/80 dark:bg-white/10 px-3 py-2 text-xs"
+                  />
+                  <CrystalSecondaryButton
+                    size="sm"
+                    onClick={async () => {
+                      if (!newHolidayDate || !newHolidayTitle.trim()) return;
+                      const res = await livePlatformService.addRestaurantHoliday({
+                        restaurant_id: activeRestaurantId,
+                        holiday_date: newHolidayDate,
+                        title: newHolidayTitle.trim(),
+                        is_full_day_closed: true,
+                      });
+                      if (!res.error) {
+                        const rows = await livePlatformService.fetchRestaurantHolidays(activeRestaurantId);
+                        setHolidays(rows);
+                        setNewHolidayDate('');
+                        setNewHolidayTitle('');
+                        toast({ title: 'Holiday closure added', variant: 'success' });
+                      }
+                    }}
+                  >
+                    Add Holiday
+                  </CrystalSecondaryButton>
+                </div>
+                {holidays.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {holidays.map((h) => (
+                      <span
+                        key={h.id}
+                        className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#E6E0F0]/70 dark:bg-white/10 text-xs font-semibold"
+                      >
+                        {h.holiday_date} · {h.title}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await livePlatformService.deleteRestaurantHoliday(h.id);
+                            setHolidays((prev) => prev.filter((x) => x.id !== h.id));
+                          }}
+                          className="text-[#9E3A33] font-bold cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <CrystalPrimaryButton
-              onClick={() => toast({ title: 'Venue settings saved (Preview)', variant: 'success' })}
+              onClick={async () => {
+                if (!demoAllowed && supabase && activeRestaurantId) {
+                  const res = await portalService.updateRestaurantProfile(activeRestaurantId, {
+                    is_accepting_reservations: acceptOnlineBookings,
+                    default_booking_duration_minutes: Number(defaultDuration) || 90,
+                  });
+                  if (gstin.trim() || fssaiNumber.trim()) {
+                    await supabase
+                      .from('restaurants')
+                      .update({
+                        gstin: gstin.trim() || null,
+                        fssai_license: fssaiNumber.trim() || null,
+                      })
+                      .eq('id', activeRestaurantId);
+                  }
+                  if (res.error) {
+                    toast({ title: 'Could not save settings', description: res.error, variant: 'error' });
+                    return;
+                  }
+                  toast({ title: 'Venue settings & tax compliance saved to Supabase', variant: 'success' });
+                  return;
+                }
+                toast({ title: 'Venue settings saved (Preview)', variant: 'success' });
+              }}
             >
               Save Changes
             </CrystalPrimaryButton>

@@ -1,23 +1,31 @@
-import React, { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
   Bell,
+  CalendarCheck,
   Check,
   CheckCircle2,
   Clock,
   Droplets,
   Flame,
+  Info,
+  Lock,
+  MapPin,
   Mic,
   MicOff,
   Minus,
+  Phone,
   Plus,
+  QrCode,
   Receipt,
+  ShieldAlert,
   ShoppingBag,
   Sparkles,
   Star,
+  UserPlus,
   Utensils,
 } from 'lucide-react';
 import { RestoraLogo } from '../components/brand/RestoraLogo';
@@ -29,16 +37,27 @@ import {
   LiquidGlassSelectionChip,
   LiquidGlassTabs,
 } from '../components/crystal';
+import { OrderProgressCard } from '../components/orders/OrderStatusCard';
 import { useToast } from '../components/ui';
+import { isDemoModeEnabled } from '../config/environment';
 import {
-  DEMO_FLOOR_TABLES,
   DEMO_INDIAN_RESTAURANTS,
   DEMO_MENU_CATEGORIES,
   DEMO_MENU_ITEMS,
   formatINR,
 } from '../data/indianDemoData';
+import { useAuth } from '../hooks/useAuth';
+import { useBookingDraft, type DraftFoodLine } from '../hooks/useBookingDraft';
+import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useOrderTracking } from '../hooks/useOrderTracking';
-import type { MenuItem } from '../types';
+import { useQrRegistry } from '../hooks/useQrRegistry';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { createQrMenuService } from '../services/qrMenuService';
+import {
+  formatRestoraTableIdentifier,
+  resolveTableQrSession,
+} from '../services/qr/qrRegistryService';
+import type { MenuItem, QrMenuPayload } from '../types';
 
 type SpiceLevel = 'Mild' | 'Medium' | 'Fiery';
 
@@ -137,23 +156,89 @@ function getDishDetails(dish: MenuItem): DishEnrichment {
 }
 
 export const QrMenuPage: React.FC = () => {
-  const { token } = useParams<{ token: string }>();
+  const { restaurantId, tableId, token: paramToken } = useParams<{
+    restaurantId?: string;
+    tableId?: string;
+    token?: string;
+  }>();
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
   const prefersReduced = useReducedMotion();
-  const { bookings, placeFoodOrder, sendAssistanceRequest } = useOrderTracking();
+  const { isAuthenticated, profile } = useAuth();
+  const { restaurants: liveCatalogRestaurants } = useLiveCatalog();
+  const { records: qrRecords, recordScan } = useQrRegistry();
+  const { getQrCart, setQrCartItems, clearQrCart } = useBookingDraft();
+  const { bookings, tables, orders, placeFoodOrder, sendAssistanceRequest } = useOrderTracking();
 
-  const table = useMemo(
-    () => DEMO_FLOOR_TABLES.find((t) => t.qrToken === token) ?? DEMO_FLOOR_TABLES[0],
-    [token]
+  const resolvedToken = searchParams.get('token') ?? paramToken ?? null;
+  const demoAllowed = isDemoModeEnabled();
+  const [liveRpcMenu, setLiveRpcMenu] = useState<QrMenuPayload | null>(null);
+  const [, setLiveMenuLoading] = useState<boolean>(
+    !demoAllowed && Boolean(resolvedToken) && isSupabaseConfigured
   );
+
+  useEffect(() => {
+    if (demoAllowed || !resolvedToken || !isSupabaseConfigured || !supabase) {
+      setLiveMenuLoading(false);
+      return;
+    }
+    let active = true;
+    setLiveMenuLoading(true);
+    void createQrMenuService(supabase)
+      .resolveMenuByToken(resolvedToken)
+      .then((res) => {
+        if (!active) return;
+        if (res.data) {
+          setLiveRpcMenu(res.data);
+        }
+        setLiveMenuLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [demoAllowed, resolvedToken]);
+
+  const resolution = useMemo(
+    () =>
+      resolveTableQrSession({
+        registry: qrRecords,
+        restaurants: demoAllowed ? DEMO_INDIAN_RESTAURANTS : liveCatalogRestaurants,
+        tables,
+        reservations: bookings,
+        restaurantId,
+        tableId,
+        token: resolvedToken,
+      }),
+    [bookings, demoAllowed, liveCatalogRestaurants, qrRecords, resolvedToken, restaurantId, tableId, tables]
+  );
+
+  const liveMenuItemsList = useMemo<MenuItem[]>(() => {
+    if (demoAllowed) return DEMO_MENU_ITEMS;
+    if (!liveRpcMenu) return [];
+    const list: MenuItem[] = [...(liveRpcMenu.uncategorized_items ?? [])];
+    for (const cat of liveRpcMenu.categories ?? []) {
+      for (const it of cat.items ?? []) {
+        list.push(it);
+      }
+    }
+    return list;
+  }, [demoAllowed, liveRpcMenu]);
+
+  useEffect(() => {
+    if (resolution.ok) {
+      recordScan(resolution.record.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolution.ok ? resolution.record.id : 'invalid']);
 
   const [activeCategory, setActiveCategory] = useState('all');
   const [dietaryFilter, setDietaryFilter] = useState<'all' | 'veg' | 'vegan' | 'non_veg'>('all');
-  const [cartLines, setCartLines] = useState<CustomizedCartLine[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [orderPlacedCode, setOrderPlacedCode] = useState<string | null>(null);
   const [orderPlacedId, setOrderPlacedId] = useState<string | null>(null);
+  const [staffSessionConfirmed, setStaffSessionConfirmed] = useState(false);
 
   // Interactive 3D Preview & Customization Modal state
   const [previewDish, setPreviewDish] = useState<MenuItem | null>(null);
@@ -163,6 +248,51 @@ export const QrMenuPage: React.FC = () => {
   const [modalQty, setModalQty] = useState(1);
   const [voiceActive, setVoiceActive] = useState(false);
   const [lastVoiceTranscript, setLastVoiceTranscript] = useState<string | null>(null);
+
+  const tableKey = resolution.ok
+    ? `${resolution.restaurant.id}:${resolution.table.id}`
+    : 'unassigned';
+  const storedQrCart = getQrCart(tableKey);
+
+  // Hydrate CustomizedCartLine from persistent DraftFoodLine store
+  const cartLines = useMemo<CustomizedCartLine[]>(() => {
+    return storedQrCart.items
+      .map((line) => {
+        const dish = DEMO_MENU_ITEMS.find((d) => d.id === line.dishId) ?? DEMO_MENU_ITEMS[0];
+        const meta = getDishDetails(dish);
+        const addonLabels = (line.customizations ?? '').split(',').filter(Boolean);
+        const addons = meta.addons.filter((a) => addonLabels.includes(a.label));
+        return {
+          lineKey: line.lineKey,
+          dish,
+          qty: line.quantity,
+          spiceLevel: line.spiceLevel ?? meta.defaultSpice,
+          addons,
+          specialInstructions: '',
+          unitTotalInr: line.unitPriceInr,
+        };
+      })
+      .filter((l) => l.qty > 0);
+  }, [storedQrCart.items]);
+
+  const setCartLines = (updater: (prev: CustomizedCartLine[]) => CustomizedCartLine[]) => {
+    const nextLines = updater(cartLines);
+    const serialized: DraftFoodLine[] = nextLines.map((l) => ({
+      lineKey: l.lineKey,
+      dishId: l.dish.id,
+      name:
+        l.addons.length > 0
+          ? `${l.dish.name} (+${l.addons.map((a) => a.label).join(', ')})`
+          : l.dish.name,
+      unitPriceInr: l.unitTotalInr,
+      quantity: l.qty,
+      dietary: l.dish.dietary,
+      thumbnailUrl: l.dish.image_url ?? undefined,
+      spiceLevel: l.spiceLevel,
+      customizations: l.addons.map((a) => a.label).join(','),
+    }));
+    setQrCartItems(tableKey, serialized);
+  };
 
   const chefPairings = useMemo(
     () => [
@@ -185,12 +315,13 @@ export const QrMenuPage: React.FC = () => {
   );
 
   const visibleItems = useMemo(() => {
-    return DEMO_MENU_ITEMS.filter((item) => {
+    const source = demoAllowed ? DEMO_MENU_ITEMS : liveMenuItemsList;
+    return source.filter((item) => {
       if (activeCategory !== 'all' && item.category_id !== activeCategory) return false;
       if (dietaryFilter !== 'all' && item.dietary !== dietaryFilter) return false;
       return true;
     });
-  }, [activeCategory, dietaryFilter]);
+  }, [activeCategory, demoAllowed, dietaryFilter, liveMenuItemsList]);
 
   const dishQtyMap = useMemo(() => {
     const map: Record<string, number> = {};
@@ -357,41 +488,153 @@ export const QrMenuPage: React.FC = () => {
     );
   };
 
-  const triggerService = (
-    type: 'call_waiter' | 'request_water' | 'request_bill',
+  if (!resolution.ok) {
+    return (
+      <div
+        data-testid="qr-error-page"
+        className="min-h-screen bg-[var(--role-bg)] text-[var(--role-text)] flex items-center justify-center p-4 sm:p-8"
+      >
+        <GlassCard variant="strong" className="w-full max-w-lg p-7 sm:p-9 text-center space-y-5">
+          <div className="flex justify-center">
+            <RestoraLogo size="md" />
+          </div>
+          <div className="mx-auto h-14 w-14 rounded-2xl bg-red-500/12 border border-red-500/25 flex items-center justify-center">
+            <ShieldAlert className="h-7 w-7 text-[#DC2626]" />
+          </div>
+          <div className="space-y-2">
+            <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0]">
+              QR Validation Error · {resolution.reason.replace(/_/g, ' ')}
+            </p>
+            <h1 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+              {resolution.title}
+            </h1>
+            <p className="text-xs sm:text-sm text-[var(--role-text-muted)] leading-relaxed">
+              {resolution.message}
+            </p>
+            {(resolution.restaurantName || resolution.tableNumber) && (
+              <p className="text-xs font-semibold text-[#6F4E37] dark:text-[#E6E0F0] pt-1">
+                {resolution.restaurantName}
+                {resolution.tableNumber ? ` · Table ${resolution.tableNumber}` : ''}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Link
+              to="/restaurants"
+              className="h-10 px-5 rounded-2xl crystal-mocha-surface text-xs font-bold text-white inline-flex items-center justify-center"
+            >
+              Explore Active Restaurants
+            </Link>
+            <Link
+              to="/"
+              className="h-10 px-5 rounded-2xl crystal-glass text-xs font-bold text-[#4A3323] dark:text-[#E6E0F0] inline-flex items-center justify-center"
+            >
+              RESTORA Home
+            </Link>
+          </div>
+        </GlassCard>
+      </div>
+    );
+  }
+
+  const { restaurant, table, record, activeReservation } = resolution;
+  const hasValidTableSession = Boolean(activeReservation) || staffSessionConfirmed;
+  const currentQrUrl = `${location.pathname}${location.search}`;
+  const tableOrders = orders.filter(
+    (o) => o.restaurantId === restaurant.id && o.tableNumber === table.tableNumber
+  );
+
+  const triggerService = async (
+    type: 'call_waiter' | 'request_water' | 'request_bill' | 'request_assistance',
     label: string
   ) => {
+    if (!demoAllowed && isSupabaseConfigured && supabase) {
+      const qrSvc = createQrMenuService(supabase);
+      const { error } = await qrSvc.submitServiceRequest({
+        token: resolvedToken ?? record.token,
+        requestType: type,
+        notes: `${label} requested via Table ${table.tableNumber} QR`,
+      });
+      if (error) {
+        toast({ title: 'Could not send request', description: error, variant: 'error' });
+        return;
+      }
+      toast({
+        title: `${label} sent to floor team`,
+        description: `${restaurant.name} · Table ${table.tableNumber}`,
+        variant: 'success',
+      });
+      return;
+    }
     sendAssistanceRequest({
       type,
       label,
-      reservationId: bookings[0]?.id ?? 'res-1',
-      restaurantName: 'Surya Mahal Lake Courtyard',
+      reservationId: activeReservation?.id ?? `res-qr-${table.tableNumber}`,
+      restaurantName: restaurant.name,
       tableNumber: table.tableNumber,
       section: table.section,
       assignedStaffName: table.assignedWaiter,
     });
     toast({
       title: `${label} sent to ${table.assignedWaiter}`,
-      description: `Table ${table.tableNumber} (${table.section}) · Simulated table service`,
+      description: `${restaurant.name} · Table ${table.tableNumber} (${table.section})`,
       variant: 'success',
     });
   };
 
-  const handleSubmitOrder = () => {
+  const handleSubmitOrder = async () => {
     if (cartLines.length === 0) return;
-    const surya = DEMO_INDIAN_RESTAURANTS[0];
-    const matchingBooking =
-      bookings.find((b) => b.tableNumber === table.tableNumber) ?? bookings[0];
+    if (!isAuthenticated) {
+      toast({
+        title: 'Sign in required to submit order',
+        description: 'Your QR table cart is saved and will resume right after sign-in.',
+        variant: 'info',
+      });
+      navigate(`/login?next=${encodeURIComponent(currentQrUrl)}`);
+      return;
+    }
+
+    if (!demoAllowed && isSupabaseConfigured && supabase) {
+      const qrSvc = createQrMenuService(supabase);
+      const { data: liveOrder, error: ordErr } = await qrSvc.submitQrOrder({
+        token: resolvedToken ?? record.token,
+        guestName: activeReservation?.guestName ?? profile?.full_name ?? 'RESTORA Table Guest',
+        items: cartLines.map((line) => ({
+          menu_item_id: line.dish.id,
+          quantity: line.qty,
+          notes: [`Spice: ${line.spiceLevel}`, line.specialInstructions].filter(Boolean).join(' · '),
+        })),
+      });
+      if (ordErr || !liveOrder) {
+        toast({
+          title: 'Order could not be placed in Supabase',
+          description: ordErr ?? 'Please ask your floor staff to confirm your active table session.',
+          variant: 'error',
+        });
+        return;
+      }
+      setOrderPlacedCode(liveOrder.order_number);
+      setOrderPlacedId(liveOrder.order_id);
+      clearQrCart(tableKey);
+      toast({
+        title: `Order ${liveOrder.order_number} Saved`,
+        description: 'Transmitted live to Staff Portal & Kitchen Display System via Supabase Realtime.',
+        variant: 'success',
+      });
+      return;
+    }
+
     const created = placeFoodOrder({
-      reservationId: matchingBooking?.id ?? `res-qr-${table.tableNumber}`,
-      bookingCode: matchingBooking?.bookingCode ?? `QR-${table.tableNumber}`,
-      restaurantId: surya.id,
-      restaurantName: surya.name,
-      restaurantCoverUrl: surya.cover_image_url ?? undefined,
+      reservationId: activeReservation?.id ?? `res-qr-${restaurant.id}-${table.tableNumber}`,
+      bookingCode: activeReservation?.bookingCode ?? `QR-${table.tableNumber}`,
+      restaurantId: restaurant.id,
+      restaurantName: restaurant.name,
+      restaurantCoverUrl: restaurant.cover_image_url ?? undefined,
       tableNumber: table.tableNumber,
       section: table.section,
-      customerName: matchingBooking?.guestName ?? 'Ananya Sharma',
-      guestCount: matchingBooking?.partySize ?? table.capacity,
+      customerName:
+        activeReservation?.guestName ?? profile?.full_name ?? 'RESTORA Table Guest',
+      guestCount: activeReservation?.partySize ?? table.capacity,
       items: cartLines.map((line) => ({
         dishId: line.dish.id,
         name:
@@ -412,11 +655,11 @@ export const QrMenuPage: React.FC = () => {
     });
     setOrderPlacedCode(created.orderNumber);
     setOrderPlacedId(created.id);
-    setCartLines([]);
+    clearQrCart(tableKey);
     toast({
       title: `Order ${created.orderNumber} Placed`,
       description:
-        'Your order has been sent to the simulated table kitchen flow. Waiting for staff confirmation.',
+        'Sent to Staff Portal & Kitchen Display System (KDS) for this table.',
       variant: 'success',
     });
   };
@@ -438,18 +681,18 @@ export const QrMenuPage: React.FC = () => {
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link
-              to="/"
-              aria-label="Back to RESTORA"
+              to={`/restaurant/${restaurant.id}`}
+              aria-label={`Back to ${restaurant.name}`}
               className="h-9 w-9 rounded-xl crystal-glass inline-flex items-center justify-center shrink-0"
             >
               <ArrowLeft className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0]" />
             </Link>
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0] truncate">
-                Surya Mahal Lake Courtyard
+                {restaurant.name} · {record.branchName}
               </p>
               <h1 className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] truncate">
-                Table {table.tableNumber} · Interactive 3D Digital Menu
+                Table {table.tableNumber} · Digital Menu
               </h1>
             </div>
           </div>
@@ -464,27 +707,29 @@ export const QrMenuPage: React.FC = () => {
         {/* Editorial Restaurant Photography Banner */}
         <div className="relative rounded-3xl overflow-hidden border border-white/25 shadow-lg">
           <img
-            src={DEMO_INDIAN_RESTAURANTS[0].cover_image_url ?? ''}
-            alt="Surya Mahal Lake Courtyard"
+            src={restaurant.cover_image_url ?? DEMO_INDIAN_RESTAURANTS[0].cover_image_url ?? ''}
+            alt={restaurant.name}
             className="absolute inset-0 h-full w-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#1E130D]/92 via-[#241811]/72 to-[#241811]/55" />
           <div className="relative z-10 p-5 sm:p-6 text-[#F7F6F4] space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <RestoraLogo size="sm" light />
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 text-[11px] font-semibold text-[#E6E0F0]">
-                <Sparkles className="h-3.5 w-3.5" />
-                3D Visual Menu
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/15 backdrop-blur-md border border-white/20 text-[11px] font-semibold text-[#E6E0F0]">
+                <QrCode className="h-3.5 w-3.5" />
+                <span>{formatRestoraTableIdentifier(restaurant.name, table.tableNumber)}</span>
               </span>
             </div>
             <div>
               <h2 className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
-                Surya Mahal Lake Courtyard
+                {restaurant.name}
               </h2>
-              <p className="text-xs text-[#E5E4E2]/90 leading-relaxed mt-0.5 max-w-xl">
-                Seated at Table {table.tableNumber} ({table.section}) · Hosted by{' '}
-                {table.assignedWaiter}. Inspect dish photography, allergens, spice profiles, and
-                custom pairings before sending your order to the kitchen.
+              <p className="text-xs text-[#E5E4E2]/90 leading-relaxed mt-0.5 max-w-2xl">
+                {restaurant.cuisine} · {restaurant.neighborhood || restaurant.city} · Seated at{' '}
+                <strong>
+                  Table {table.tableNumber} ({table.section})
+                </strong>{' '}
+                · Hosted by {table.assignedWaiter}.
               </p>
             </div>
 
@@ -535,6 +780,88 @@ export const QrMenuPage: React.FC = () => {
             )}
           </div>
         </div>
+
+        {/* Table Session & Booking Connection Banner */}
+        <GlassCard variant="strong" className="p-4 sm:p-5 space-y-3">
+          {activeReservation ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <CalendarCheck className="h-5 w-5 text-emerald-700 dark:text-emerald-300 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-xs font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                    Active Table Reservation Linked · {activeReservation.bookingCode}
+                  </p>
+                  <p className="text-[11px] text-[var(--role-text-muted)]">
+                    {activeReservation.guestName} · {activeReservation.partySize} guests ·{' '}
+                    {activeReservation.date} at {activeReservation.time}
+                  </p>
+                </div>
+              </div>
+              <span className="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                Table Session Verified
+              </span>
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Info className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0 mt-0.5" />
+                <div className="text-xs">
+                  <p className="font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                    {staffSessionConfirmed
+                      ? 'Walk-In Table Session Requested (Demo)'
+                      : 'Menu Browsing Mode — No Active Reservation Linked'}
+                  </p>
+                  <p className="text-[11px] text-[var(--role-text-muted)] mt-0.5">
+                    Explore the full menu and add items freely. Submitting a table order requires a
+                    valid table session or staff confirmation.
+                  </p>
+                </div>
+              </div>
+              {!staffSessionConfirmed && (
+                <CrystalSecondaryButton
+                  size="sm"
+                  onClick={() => {
+                    setStaffSessionConfirmed(true);
+                    triggerService(
+                      'request_assistance',
+                      'Table Session Activation Request'
+                    );
+                  }}
+                >
+                  Request Staff Table Session
+                </CrystalSecondaryButton>
+              )}
+            </div>
+          )}
+
+          {/* Restaurant Hours, Contact & Policy Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-[#6F4E37]/12 dark:border-white/10 text-[11px] text-[var(--role-text-muted)]">
+            <p className="flex items-center gap-1.5">
+              <MapPin className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0" />
+              <span className="truncate">{restaurant.address}</span>
+            </p>
+            <p className="flex items-center gap-1.5">
+              <Phone className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0" />
+              <span>{restaurant.phone || '+91 22 4890 2200'} · Daily 12:00 – 23:30</span>
+            </p>
+            <p className="flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0" />
+              <span>5% GST · Allergen &amp; dietary notes supported</span>
+            </p>
+          </div>
+        </GlassCard>
+
+        {/* Live Orders for this Table */}
+        {tableOrders.length > 0 && (
+          <div className="space-y-3">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0]">
+              Live Order Tracking · Table {table.tableNumber}
+            </p>
+            {tableOrders.slice(0, 2).map((ord) => (
+              <OrderProgressCard key={ord.id} order={ord} />
+            ))}
+          </div>
+        )}
 
         {/* Chef Recommended Combinations & Pairings */}
         <GlassCard variant="strong" className="p-4 space-y-3" data-testid="chef-pairings-strip">
@@ -1009,8 +1336,12 @@ export const QrMenuPage: React.FC = () => {
       <GlassModal
         open={cartOpen}
         onClose={() => setCartOpen(false)}
-        title={orderPlacedCode ? 'Order Sent to Kitchen (Preview)' : `Table ${table.tableNumber} Order`}
-        subtitle="Surya Mahal Lake Courtyard"
+        title={
+          orderPlacedCode
+            ? 'Order Sent to Kitchen (Demo)'
+            : `Table ${table.tableNumber} Order`
+        }
+        subtitle={`${restaurant.name} · ${record.branchName}`}
       >
         {orderPlacedCode ? (
           <div className="space-y-4 text-center py-4">
@@ -1102,13 +1433,51 @@ export const QrMenuPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 pt-2">
-              <CrystalSecondaryButton onClick={() => setCartOpen(false)}>
-                Add More
-              </CrystalSecondaryButton>
-              <CrystalPrimaryButton onClick={handleSubmitOrder}>
-                Place Preview Order
-              </CrystalPrimaryButton>
+            <div className="space-y-3 pt-2">
+              {!hasValidTableSession && (
+                <p className="text-[11px] rounded-xl p-2.5 bg-amber-500/12 text-amber-800 dark:text-amber-200 border border-amber-500/25">
+                  Note: No active reservation is linked to Table {table.tableNumber}. Request staff
+                  table confirmation or sign in to submit this demo order.
+                </p>
+              )}
+
+              {!isAuthenticated ? (
+                <div className="rounded-2xl p-3.5 bg-[#E6E0F0]/70 dark:bg-white/8 border border-[#6F4E37]/20 space-y-2.5">
+                  <p className="text-xs font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] flex items-center gap-1.5">
+                    <Lock className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
+                    <span>Sign in required to submit order</span>
+                  </p>
+                  <p className="text-[11px] text-[var(--role-text-muted)]">
+                    Your {totalCount} selected item(s) for Table {table.tableNumber} are saved and
+                    will stay in your cart after sign-in.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      to={`/login?next=${encodeURIComponent(currentQrUrl)}`}
+                      className="h-9 px-3 rounded-2xl crystal-mocha-surface text-xs font-bold text-white inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>Sign In</span>
+                    </Link>
+                    <Link
+                      to={`/register?next=${encodeURIComponent(currentQrUrl)}`}
+                      className="h-9 px-3 rounded-2xl crystal-glass text-xs font-bold text-[#4A3323] dark:text-[#E6E0F0] inline-flex items-center justify-center gap-1.5"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      <span>Register</span>
+                    </Link>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <CrystalSecondaryButton onClick={() => setCartOpen(false)}>
+                    Add More
+                  </CrystalSecondaryButton>
+                  <CrystalPrimaryButton onClick={handleSubmitOrder}>
+                    Submit Demo Order
+                  </CrystalPrimaryButton>
+                </div>
+              )}
             </div>
           </div>
         )}

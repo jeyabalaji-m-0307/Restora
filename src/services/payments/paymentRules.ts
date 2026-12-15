@@ -102,7 +102,7 @@ export interface DemoPaymentRecord {
   demoTransactionReference: string;
   createdAt: string; // ISO YYYY-MM-DDTHH:mm:ss
   notes?: string;
-  isSimulated: true;
+  isSimulated: boolean;
 }
 
 export type GiftCardDesignId =

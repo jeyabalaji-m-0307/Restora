@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { isDemoModeEnabled } from '../config/environment';
 import {
   DEMO_FLOOR_TABLES,
   DEMO_SERVICE_REQUESTS,
@@ -9,6 +10,9 @@ import {
   type FloorTableCategory,
   type FloorTableStatus,
 } from '../data/indianDemoData';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { createReservationService } from '../services/reservationService';
+import { useAuth } from './useAuth';
 import { mockPlatformService } from '../services/mockPlatformService';
 import {
   buildGeneralNotification,
@@ -96,6 +100,7 @@ interface OrderTrackingContextValue {
 const OrderTrackingContext = createContext<OrderTrackingContextValue | null>(null);
 
 function loadStoredOrders(): TrackedFoodOrder[] {
+  if (!isDemoModeEnabled()) return [];
   try {
     const raw = window.localStorage.getItem(ORDERS_STORAGE_KEY);
     if (raw) {
@@ -109,6 +114,7 @@ function loadStoredOrders(): TrackedFoodOrder[] {
 }
 
 function loadStoredTables(): DemoFloorTable[] {
+  if (!isDemoModeEnabled()) return [];
   try {
     const raw = window.localStorage.getItem(TABLES_STORAGE_KEY);
     if (raw) {
@@ -132,6 +138,7 @@ function loadStoredTables(): DemoFloorTable[] {
 }
 
 function loadStoredNotifications(seedOrders: TrackedFoodOrder[]): CustomerNotificationItem[] {
+  if (!isDemoModeEnabled()) return [];
   try {
     const raw = window.localStorage.getItem(NOTIFS_STORAGE_KEY);
     if (raw) {
@@ -145,6 +152,7 @@ function loadStoredNotifications(seedOrders: TrackedFoodOrder[]): CustomerNotifi
 }
 
 function loadStoredServiceRequests(): DemoServiceRequest[] {
+  if (!isDemoModeEnabled()) return [];
   try {
     const raw = window.localStorage.getItem(REQUESTS_STORAGE_KEY);
     if (raw) {
@@ -157,51 +165,293 @@ function loadStoredServiceRequests(): DemoServiceRequest[] {
   return DEMO_SERVICE_REQUESTS;
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
+
+function mapDbOrderStatus(dbStatus: string): TrackedOrderStatus {
+  switch (dbStatus) {
+    case 'accepted':
+    case 'confirmed':
+      return 'accepted_by_staff';
+    case 'kot_sent':
+      return 'kot_sent';
+    case 'preparing':
+      return 'preparing';
+    case 'ready':
+      return 'ready_to_serve';
+    case 'served':
+    case 'completed':
+      return 'served';
+    default:
+      return 'order_placed';
+  }
+}
+
+function mapUiToDbOrderStatus(uiStatus: TrackedOrderStatus): string {
+  switch (uiStatus) {
+    case 'accepted_by_staff':
+      return 'accepted';
+    case 'kot_sent':
+      return 'kot_sent';
+    case 'preparing':
+      return 'preparing';
+    case 'ready_to_serve':
+      return 'ready';
+    case 'served':
+      return 'served';
+    default:
+      return 'pending';
+  }
+}
+
 export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, profile } = useAuth();
+  const demoAllowed = isDemoModeEnabled();
+
   const [bookings, setBookings] = useState<DemoReservation[]>(() =>
-    mockPlatformService.getDemoBookings()
+    demoAllowed ? mockPlatformService.getDemoBookings() : []
   );
   const [tables, setTables] = useState<DemoFloorTable[]>(() => loadStoredTables());
   const [orders, setOrders] = useState<TrackedFoodOrder[]>(() => loadStoredOrders());
   const [notifications, setNotifications] = useState<CustomerNotificationItem[]>(() =>
-    loadStoredNotifications(loadStoredOrders())
+    loadStoredNotifications(demoAllowed ? loadStoredOrders() : [])
   );
   const [serviceRequests, setServiceRequests] = useState<DemoServiceRequest[]>(() =>
     loadStoredServiceRequests()
   );
   const [activeStaffId, setActiveStaffId] = useState<string>(DEMO_STAFF[0]?.id ?? 'st-1');
 
+  const syncLiveOperationsFromSupabase = useCallback(async () => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return;
+    const role = profile?.role ?? 'customer';
+    const isOperator =
+      role === 'restaurant_staff' || role === 'restaurant_owner' || role === 'super_admin';
+
+    const resQuery = isOperator
+      ? supabase
+          .from('reservations')
+          .select('*, restaurants(name, city, cover_image_url), restaurant_tables(table_number, section, capacity)')
+          .order('reservation_date', { ascending: false })
+          .limit(60)
+      : supabase
+          .from('reservations')
+          .select('*, restaurants(name, city, cover_image_url), restaurant_tables(table_number, section, capacity)')
+          .eq('customer_profile_id', user.id)
+          .order('reservation_date', { ascending: false })
+          .limit(60);
+
+    const ordQuery = isOperator
+      ? supabase
+          .from('orders')
+          .select('*, restaurants(name), restaurant_tables(table_number, section), order_items(*)')
+          .order('created_at', { ascending: false })
+          .limit(60)
+      : supabase
+          .from('orders')
+          .select('*, restaurants(name), restaurant_tables(table_number, section), order_items(*)')
+          .eq('customer_profile_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(60);
+
+    const notifQuery = supabase
+      .from('notifications')
+      .select('*')
+      .eq('recipient_profile_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(40);
+
+    const reqQuery = isOperator
+      ? supabase
+          .from('service_requests')
+          .select('*, restaurant_tables(table_number, section)')
+          .order('created_at', { ascending: false })
+          .limit(40)
+      : Promise.resolve({ data: [] as Array<Record<string, unknown>> });
+
+    const [{ data: resRows }, { data: ordRows }, { data: notifRows }, { data: reqRows }] =
+      await Promise.all([resQuery, ordQuery, notifQuery, reqQuery]);
+
+    if (Array.isArray(resRows)) {
+      setBookings(
+        resRows.map((r) => {
+          const rest = (r.restaurants ?? {}) as { name?: string; city?: string; cover_image_url?: string };
+          const tbl = (r.restaurant_tables ?? {}) as { table_number?: string; section?: string };
+          return {
+            id: String(r.id),
+            bookingCode: String(r.confirmation_code ?? r.booking_code ?? ''),
+            restaurantId: String(r.restaurant_id),
+            restaurantName: rest.name ?? 'Verified Restaurant',
+            restaurantImage: rest.cover_image_url ?? '',
+            city: rest.city ?? '',
+            guestName: String(r.guest_name ?? r.customer_name ?? profile?.full_name ?? 'Guest'),
+            guestEmail: String(r.guest_email ?? r.customer_email ?? user.email ?? ''),
+            guestPhone: String(r.guest_phone ?? r.customer_phone ?? ''),
+            date: String(r.reservation_date ?? ''),
+            time: String(r.start_time ?? r.reservation_time ?? '').slice(0, 5),
+            partySize: Number(r.party_size ?? 2),
+            tableNumber: tbl.table_number ?? 'TBD',
+            seatNumbers: Array.isArray(r.seat_ids) ? (r.seat_ids as string[]) : [],
+            section: tbl.section ?? 'Main Dining',
+            seatingPreference: '',
+            specialRequests: r.special_requests ? String(r.special_requests) : undefined,
+            status: (r.status as DemoReservation['status']) ?? 'confirmed',
+            qrToken: String(r.confirmation_code ?? r.booking_code ?? ''),
+            createdAt: String(r.created_at ?? ''),
+          };
+        })
+      );
+    }
+
+    if (Array.isArray(ordRows)) {
+      setOrders(
+        ordRows.map((o) => {
+          const rest = (o.restaurants ?? {}) as { name?: string };
+          const tbl = (o.restaurant_tables ?? {}) as { table_number?: string; section?: string };
+          const itemsRaw = (o.order_items ?? []) as Array<Record<string, unknown>>;
+          const mappedStatus = mapDbOrderStatus(String(o.status ?? 'pending'));
+          return {
+            id: String(o.id),
+            orderNumber: String(o.order_number ?? o.id),
+            restaurantId: String(o.restaurant_id),
+            restaurantName: rest.name ?? 'Verified Restaurant',
+            reservationId: o.reservation_id ? String(o.reservation_id) : undefined,
+            tableNumber: tbl.table_number ?? 'Walk-in',
+            section: tbl.section ?? 'Dining Hall',
+            customerName: profile?.full_name ?? 'Customer',
+            customerEmail: user.email ?? '',
+            items: itemsRaw.map((it) => ({
+              id: String(it.id),
+              name: String(it.item_name ?? 'Item'),
+              quantity: Number(it.quantity ?? 1),
+              unitPriceInr: Number(it.unit_price_cents ?? 0) / 100,
+              prepStatus:
+                mappedStatus === 'ready_to_serve' || mappedStatus === 'served'
+                  ? 'ready'
+                  : mappedStatus === 'preparing'
+                  ? 'preparing'
+                  : 'queued',
+            })),
+            subtotalInr: Number(o.subtotal_cents ?? 0) / 100,
+            taxInr: Number(o.tax_cents ?? 0) / 100,
+            serviceChargeInr: Number(o.service_charge_cents ?? 0) / 100,
+            totalInr: Number(o.total_cents ?? 0) / 100,
+            status: mappedStatus,
+            kotStatus:
+              o.kot_number && mappedStatus === 'kot_sent'
+                ? 'received'
+                : o.kot_number
+                ? 'generated'
+                : 'not_generated',
+            kotNumber: o.kot_number ? String(o.kot_number) : undefined,
+            placedAt: String(o.created_at ?? new Date().toISOString()),
+            timeline: [],
+            isDemoData: false,
+          } as unknown as TrackedFoodOrder;
+        })
+      );
+    }
+
+    if (Array.isArray(notifRows)) {
+      setNotifications(
+        notifRows.map((n) => ({
+          id: String(n.id),
+          category: 'order_placed',
+          title: String(n.title ?? 'Update'),
+          description: String(n.body ?? n.message ?? ''),
+          restaurantName: 'RESTORA',
+          timestamp: String(n.created_at ?? new Date().toISOString()),
+          read: Boolean(n.is_read),
+        }))
+      );
+    }
+
+    if (Array.isArray(reqRows)) {
+      setServiceRequests(
+        reqRows.map((sr) => {
+          const tbl = (sr.restaurant_tables ?? {}) as { table_number?: string; section?: string };
+          return {
+            id: String(sr.id),
+            tableNumber: tbl.table_number ?? 'T01',
+            section: tbl.section ?? 'Dining',
+            type: (sr.request_type as DemoServiceRequest['type']) ?? 'call_waiter',
+            status: (sr.status as DemoServiceRequest['status']) ?? 'open',
+            assignedWaiter: 'Assigned Staff',
+            createdAgo: new Date(String(sr.created_at ?? Date.now())).toLocaleTimeString('en-IN', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            note: String(sr.notes ?? ''),
+          };
+        })
+      );
+    }
+  }, [demoAllowed, profile?.full_name, profile?.role, user?.email, user?.id]);
+
   useEffect(() => {
+    if (!demoAllowed && user?.id && isSupabaseConfigured && supabase) {
+      void syncLiveOperationsFromSupabase();
+      const channel = supabase
+        .channel(`restora-live-ops-${user.id}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, () => {
+          void syncLiveOperationsFromSupabase();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
+          void syncLiveOperationsFromSupabase();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_requests' }, () => {
+          void syncLiveOperationsFromSupabase();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => {
+          void syncLiveOperationsFromSupabase();
+        })
+        .subscribe();
+
+      return () => {
+        void supabase?.removeChannel(channel);
+      };
+    } else if (!demoAllowed && !user?.id) {
+      setBookings([]);
+      setOrders([]);
+      setNotifications([]);
+      setServiceRequests([]);
+    }
+    return undefined;
+  }, [demoAllowed, syncLiveOperationsFromSupabase, user?.id]);
+
+  useEffect(() => {
+    if (!demoAllowed) return;
     try {
       window.localStorage.setItem(TABLES_STORAGE_KEY, JSON.stringify(tables));
     } catch {
       // ignore storage quota errors
     }
-  }, [tables]);
+  }, [demoAllowed, tables]);
 
   useEffect(() => {
+    if (!demoAllowed) return;
     try {
       window.localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
     } catch {
       // ignore storage quota errors
     }
-  }, [orders]);
+  }, [demoAllowed, orders]);
 
   useEffect(() => {
+    if (!demoAllowed) return;
     try {
       window.localStorage.setItem(NOTIFS_STORAGE_KEY, JSON.stringify(notifications));
     } catch {
       // ignore
     }
-  }, [notifications]);
+  }, [demoAllowed, notifications]);
 
   useEffect(() => {
+    if (!demoAllowed) return;
     try {
       window.localStorage.setItem(REQUESTS_STORAGE_KEY, JSON.stringify(serviceRequests));
     } catch {
       // ignore
     }
-  }, [serviceRequests]);
+  }, [demoAllowed, serviceRequests]);
 
   const activeStaff = useMemo<AssignedStaffInfo>(() => {
     const found = DEMO_STAFF.find((s) => s.id === activeStaffId) ?? DEMO_STAFF[0];
@@ -379,6 +629,12 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const cancelBooking = useCallback(
     (reservationId: string) => {
+      if (!demoAllowed && supabase && UUID_REGEX.test(reservationId)) {
+        const svc = createReservationService(supabase);
+        void svc.cancelReservation(reservationId, 'Cancelled by customer').then(() => {
+          void syncLiveOperationsFromSupabase();
+        });
+      }
       const target = bookings.find((b) => b.id === reservationId);
       const stamp = new Date().toLocaleTimeString('en-IN', {
         hour: '2-digit',
@@ -417,7 +673,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         ]);
       }
     },
-    [bookings, updateBookingStatus]
+    [bookings, demoAllowed, syncLiveOperationsFromSupabase, updateBookingStatus]
   );
 
   const getOrderForReservation = useCallback(
@@ -446,6 +702,15 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const updateOrderStatus = useCallback(
     (orderId: string, nextStatus: TrackedOrderStatus, staffOverride?: AssignedStaffInfo) => {
+      if (!demoAllowed && supabase && UUID_REGEX.test(orderId)) {
+        void supabase
+          .rpc('advance_order_kot_status', {
+            p_order_id: orderId,
+            p_next_status: mapUiToDbOrderStatus(nextStatus),
+          })
+          .then(() => syncLiveOperationsFromSupabase());
+      }
+
       const nowIso = new Date().toISOString();
       let updatedOrder: TrackedFoodOrder | null = null;
 
@@ -469,11 +734,26 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         ]);
       }
     },
-    [activeStaff]
+    [activeStaff, demoAllowed, syncLiveOperationsFromSupabase]
   );
 
   const updateKotStatus = useCallback(
     (orderId: string, kotStatus: Exclude<KotReceiptStatus, 'not_generated' | 'generated'>) => {
+      if (!demoAllowed && supabase && UUID_REGEX.test(orderId)) {
+        const mapped =
+          kotStatus === 'preparing'
+            ? 'preparing'
+            : kotStatus === 'ready_to_serve' || kotStatus === 'completed'
+            ? 'ready'
+            : 'kot_sent';
+        void supabase
+          .rpc('advance_order_kot_status', {
+            p_order_id: orderId,
+            p_next_status: mapped,
+          })
+          .then(() => syncLiveOperationsFromSupabase());
+      }
+
       const nowIso = new Date().toISOString();
       let updatedOrder: TrackedFoodOrder | null = null;
       let statusChanged = false;
@@ -514,7 +794,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
     },
-    []
+    [demoAllowed, syncLiveOperationsFromSupabase]
   );
 
   const cycleItemPrepStatus = useCallback((orderId: string, itemId: string) => {
@@ -525,15 +805,27 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
     );
   }, []);
 
-  const markNotificationRead = useCallback((notificationId: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
-    );
-  }, []);
+  const markNotificationRead = useCallback(
+    (notificationId: string) => {
+      if (!demoAllowed && supabase && UUID_REGEX.test(notificationId)) {
+        void supabase.from('notifications').update({ is_read: true }).eq('id', notificationId);
+      }
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
+      );
+    },
+    [demoAllowed]
+  );
 
   const markAllNotificationsRead = useCallback(() => {
+    if (!demoAllowed && supabase && user?.id) {
+      void supabase
+        .from('notifications')
+        .update({ is_read: true })
+        .eq('recipient_profile_id', user.id);
+    }
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-  }, []);
+  }, [demoAllowed, user?.id]);
 
   const clearNotification = useCallback((notificationId: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
@@ -593,11 +885,14 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const updateServiceRequestStatus = useCallback(
     (requestId: string, status: DemoServiceRequest['status']) => {
+      if (!demoAllowed && supabase && UUID_REGEX.test(requestId)) {
+        void supabase.from('service_requests').update({ status }).eq('id', requestId);
+      }
       setServiceRequests((prev) =>
         prev.map((r) => (r.id === requestId ? { ...r, status } : r))
       );
     },
-    []
+    [demoAllowed]
   );
 
   const value = useMemo<OrderTrackingContextValue>(

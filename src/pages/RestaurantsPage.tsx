@@ -34,9 +34,13 @@ import {
   type SearchSuggestionItem,
 } from '../components/crystal';
 import { RestaurantCard, useToast } from '../components/ui';
+import {
+  INDIAN_DISCOVERY_LOCATIONS,
+  searchIndianLocations,
+} from '../data/indianLocationsData';
+import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
 import { filterRestaurants } from '../lib/restaurantFilters';
-import { mockPlatformService } from '../services/mockPlatformService';
 import {
   buildRestaurantComparison,
   computeTasteMatchScore,
@@ -55,13 +59,21 @@ const CUISINE_OPTIONS: LiquidSelectOption[] = [
 
 const CITY_OPTIONS: LiquidSelectOption[] = [
   { value: 'All Cities', label: 'All Locations', icon: <MapPin className="h-3.5 w-3.5" /> },
-  { value: 'Udaipur', label: 'Udaipur', badge: 'Lakefront' },
-  { value: 'Jaipur', label: 'Jaipur', badge: 'Rooftop' },
+  { value: 'Chennai', label: 'Chennai', description: 'Tamil Nadu' },
+  { value: 'Coimbatore', label: 'Coimbatore', description: 'Tamil Nadu' },
+  { value: 'Madurai', label: 'Madurai', description: 'Tamil Nadu' },
+  { value: 'Tiruchirappalli', label: 'Tiruchirappalli', description: 'Tamil Nadu' },
+  { value: 'Tirunelveli', label: 'Tirunelveli', description: 'Tamil Nadu' },
+  { value: 'Thoothukudi', label: 'Thoothukudi', description: 'Tamil Nadu' },
+  { value: 'Bengaluru', label: 'Bengaluru', description: 'Karnataka' },
+  { value: 'Kochi', label: 'Kochi', description: 'Kerala' },
+  { value: 'Hyderabad', label: 'Hyderabad', description: 'Telangana' },
+  { value: 'Mumbai', label: 'Mumbai', description: 'Maharashtra' },
   { value: 'Goa', label: 'Goa', badge: 'Beachside' },
-  { value: 'Chennai', label: 'Chennai' },
-  { value: 'Delhi', label: 'Delhi' },
-  { value: 'Mumbai', label: 'Mumbai' },
-  { value: 'Kochi', label: 'Kochi' },
+  { value: 'Delhi', label: 'New Delhi', description: 'Delhi NCR' },
+  { value: 'Jaipur', label: 'Jaipur', badge: 'Rooftop' },
+  { value: 'Kolkata', label: 'Kolkata', description: 'West Bengal' },
+  { value: 'Udaipur', label: 'Udaipur', badge: 'Lakefront' },
 ];
 
 const RATING_OPTIONS: LiquidSelectOption[] = [
@@ -122,17 +134,19 @@ export const RestaurantsPage: React.FC = () => {
     return initial;
   });
   const [sortBy, setSortBy] = useState<'popular' | 'rating' | 'price_low' | 'price_high'>('popular');
+  const {
+    restaurants: allApproved,
+    hotels: allHotels,
+    favoriteIds,
+    loading: catalogLoading,
+    toggleFavorite,
+  } = useLiveCatalog();
   const [loading, setLoading] = useState(true);
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
-    mockPlatformService.getFavoriteIds()
-  );
 
   useEffect(() => {
-    const t = window.setTimeout(() => setLoading(false), 220);
+    const t = window.setTimeout(() => setLoading(false), 180);
     return () => window.clearTimeout(t);
   }, []);
-
-  const allApproved = useMemo(() => mockPlatformService.getApprovedRestaurants(), []);
 
   const tastePicks = useMemo(() => {
     return allApproved
@@ -182,17 +196,27 @@ export const RestaurantsPage: React.FC = () => {
       category: 'restaurant',
       value: r.name,
     }));
-    const locSugs: SearchSuggestionItem[] = ['Udaipur', 'Jaipur', 'Goa', 'Mumbai', 'Delhi'].map(
-      (c) => ({
-        id: `loc-${c}`,
-        label: c,
-        subtitle: 'Destination city',
-        category: 'location',
-        value: c,
-      })
-    );
-    return [...venueSugs, ...locSugs];
-  }, [allApproved]);
+    const hotelSugs: SearchSuggestionItem[] = allHotels.map((h) => ({
+      id: `sh-${h.id}`,
+      label: h.name,
+      subtitle: `${h.propertyCategory} · ${h.city}`,
+      category: 'restaurant',
+      value: h.name,
+    }));
+    const locSugs: SearchSuggestionItem[] = INDIAN_DISCOVERY_LOCATIONS.map((loc) => ({
+      id: `loc-${loc.id}`,
+      label: `${loc.city}, ${loc.state}`,
+      subtitle: `${loc.localities.slice(0, 2).join(', ')} · PIN ${loc.pinCodes[0]}`,
+      category: 'location',
+      value: loc.city === 'New Delhi' ? 'Delhi' : loc.city,
+    }));
+    return [...venueSugs, ...hotelSugs, ...locSugs];
+  }, [allApproved, allHotels]);
+
+  const matchingIndianLocations = useMemo(
+    () => searchIndianLocations(query || (location === 'All Cities' ? '' : location)),
+    [location, query]
+  );
 
   const vegetarianOnly = selectedFeatures.includes('veg');
   const availableOnly = selectedFeatures.includes('available');
@@ -260,9 +284,8 @@ export const RestaurantsPage: React.FC = () => {
     });
   };
 
-  const handleToggleFavorite = (restaurantId: string) => {
-    const next = mockPlatformService.toggleFavoriteId(restaurantId);
-    setFavoriteIds(next);
+  const handleToggleFavorite = async (restaurantId: string) => {
+    const next = await toggleFavorite(restaurantId);
     toast({
       title: next.includes(restaurantId) ? 'Saved to Favorites' : 'Removed from Favorites',
       variant: 'info',
@@ -291,7 +314,7 @@ export const RestaurantsPage: React.FC = () => {
             value={query}
             onChange={setQuery}
             suggestions={searchSuggestions}
-            placeholder="Search by venue, cuisine, or city..."
+            placeholder="Search by State, City, Locality, PIN code, Hotel or Restaurant..."
             onSelectSuggestion={(item) => {
               if (item.category === 'location') {
                 setLocation(item.value);
@@ -301,6 +324,11 @@ export const RestaurantsPage: React.FC = () => {
                 if (match) {
                   recordRestaurantView(match.id);
                   navigate(`/restaurant/${match.id}`);
+                  return;
+                }
+                const hotelMatch = allHotels.find((h) => h.name === item.label);
+                if (hotelMatch) {
+                  navigate(`/hotels/${hotelMatch.id}`);
                 }
               }
             }}
@@ -322,6 +350,59 @@ export const RestaurantsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Indian City, Locality & PIN Code Discovery Directory */}
+      <GlassCard variant="strong" className="p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0]">
+              Indian Location Discovery · State, City, Locality &amp; PIN Code
+            </p>
+            <h2 className="text-base font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+              14 Featured Indian Cities (Demo Coordinates &amp; Directions Ready)
+            </h2>
+          </div>
+          {location !== 'All Cities' && (
+            <CrystalSecondaryButton size="sm" onClick={() => setLocation('All Cities')}>
+              Show All Cities
+            </CrystalSecondaryButton>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {matchingIndianLocations.map((loc) => {
+            const filterVal = loc.city === 'New Delhi' ? 'Delhi' : loc.city;
+            const isSelected = location.toLowerCase() === filterVal.toLowerCase();
+            return (
+              <button
+                key={loc.id}
+                type="button"
+                onClick={() => {
+                  if (loc.featuredVenueId) {
+                    navigate(`/restaurant/${loc.featuredVenueId}?tab=maps`);
+                  } else {
+                    setLocation(filterVal);
+                  }
+                }}
+                className={`px-3 py-2 rounded-2xl border text-left transition-all cursor-pointer ${
+                  isSelected
+                    ? 'crystal-mocha-surface text-white border-white/25'
+                    : 'bg-white/70 dark:bg-white/6 border-[#6F4E37]/14 hover:border-[#6F4E37]/40 text-[#2C1E15] dark:text-[#F4F1F8]'
+                }`}
+              >
+                <p className="text-xs font-extrabold">{loc.city}</p>
+                <p
+                  className={`text-[10px] ${
+                    isSelected ? 'text-[#E6E0F0]' : 'text-[var(--role-text-muted)]'
+                  }`}
+                >
+                  {loc.state} · {loc.localities[0]} · {loc.pinCodes[0]}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </GlassCard>
 
       {/* Personalized AI Taste Profile Strip */}
       <GlassCard
