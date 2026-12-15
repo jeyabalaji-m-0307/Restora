@@ -272,7 +272,7 @@ export const HomePage: React.FC = () => {
   const [nearbyCity, setNearbyCity] = useState('Chennai');
   const [activeCollectionId, setActiveCollectionId] = useState(CURATED_DINING_COLLECTIONS[0].id);
 
-  const { tasteProfile } = useRestora3Ecosystem();
+  const { tasteProfile, platformOffers } = useRestora3Ecosystem();
   const {
     restaurants,
     hotels,
@@ -1124,14 +1124,57 @@ export const HomePage: React.FC = () => {
           </div>
 
           {!isDemoModeEnabled() ? (
-            <GlassCard className="p-8 text-center">
-              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
-                Active restaurant dining privileges will appear here
-              </p>
-              <p className="text-xs text-[var(--role-text-muted)] mt-1">
-                Explore live offers published by verified partner restaurants inside Offers.
-              </p>
-            </GlassCard>
+            platformOffers.filter((o) => o.status === 'active').length === 0 ? (
+              <GlassCard className="p-8 text-center">
+                <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                  Active restaurant dining privileges will appear here
+                </p>
+                <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                  Offers created in Owner Command Centre or Admin Network Centre sync here live.
+                </p>
+              </GlassCard>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {platformOffers
+                  .filter((o) => o.status === 'active')
+                  .slice(0, 3)
+                  .map((offer) => (
+                    <GlassCard
+                      key={offer.id}
+                      variant="lavender"
+                      interactive
+                      className="p-6 flex flex-col justify-between gap-5"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl crystal-mocha-surface text-white text-xs font-bold">
+                            <Tag className="h-3.5 w-3.5" />
+                            {offer.discountLabel}
+                          </span>
+                          <span className="text-xs font-mono font-bold text-[#6F4E37] dark:text-[#E6E0F0]">
+                            {offer.code}
+                          </span>
+                        </div>
+                        <h3 className="text-lg font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                          {offer.title}
+                        </h3>
+                        <p className="text-xs font-semibold text-[#6F4E37] dark:text-[#E6E0F0]">
+                          {offer.restaurantScope}
+                        </p>
+                      </div>
+                      <div className="pt-3 border-t border-[#6F4E37]/12 dark:border-white/10 flex items-center justify-between gap-3">
+                        <span className="text-xs text-[var(--role-text-muted)] inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5" />
+                          {offer.validUntil}
+                        </span>
+                        <Link to="/offers">
+                          <CrystalPrimaryButton size="sm">View Offer</CrystalPrimaryButton>
+                        </Link>
+                      </div>
+                    </GlassCard>
+                  ))}
+              </div>
+            )
           ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {SPECIAL_OFFERS.map((offer) => (

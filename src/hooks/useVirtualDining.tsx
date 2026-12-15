@@ -1,5 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react';
+import { isDemoModeEnabled } from '../config/environment';
 import { DEMO_INDIAN_RESTAURANTS } from '../data/indianDemoData';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { dynamicBackendSync, isUuid } from '../services/dynamicBackendSync';
+import { useAuth } from './useAuth';
 import {
   generateSeatsForFurniture,
   getCatalogSpec,
@@ -416,8 +420,12 @@ interface VirtualDiningContextValue {
 const VirtualDiningContext = createContext<VirtualDiningContextValue | null>(null);
 
 export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const demoAllowed = isDemoModeEnabled();
+  const { user } = useAuth();
+  const vdChannelSuffix = useId().replace(/:/g, '');
   const [sessionId] = useState<string>(() => getOrCreateTabSessionId());
   const [layouts, setLayouts] = useState<Record<string, VirtualVenueLayout>>(() => {
+    if (!demoAllowed) return {};
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
@@ -451,59 +459,153 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const [seatLocksByVenue, setSeatLocksByVenue] = useState<
     Record<string, Record<string, SeatHoldLock>>
-  >(() => readStoredSeatLocks());
+  >(() => (demoAllowed ? readStoredSeatLocks() : {}));
   const [selectedSeatIdsByVenue, setSelectedSeatIdsByVenue] = useState<Record<string, string[]>>({});
   const [hoveredSeatId, setHoveredSeatId] = useState<string | null>(null);
   const [historyPast, setHistoryPast] = useState<Record<string, VirtualVenueLayout[]>>({});
   const [historyFuture, setHistoryFuture] = useState<Record<string, VirtualVenueLayout[]>>({});
 
+  const syncVirtualFromSupabase = useCallback(async () => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase) return;
+    const [layoutRows, lockRows] = await Promise.all([
+      dynamicBackendSync.fetchVirtualLayouts(),
+      dynamicBackendSync.fetchVirtualSeatLocks(),
+    ]);
+
+    if (layoutRows.length > 0) {
+      setLayouts((prev) => {
+        const next = { ...prev };
+        for (const row of layoutRows) {
+          const rid = String(row.restaurant_id);
+          next[rid] = {
+            restaurantId: rid,
+            restaurantName: 'RESTORA Partner Venue',
+            hotelName: 'RESTORA Hospitality',
+            city: 'India',
+            digitalTwinNote: 'Synced live with Owner Virtual Environment Studio',
+            lightingPreset: String(row.lighting_preset ?? 'golden_twilight') as LightingPreset,
+            roomWidth: 20,
+            roomDepth: 18,
+            zones: DEFAULT_ZONES,
+            furniture: (Array.isArray(row.furniture) ? row.furniture : []) as VirtualFurnitureItem[],
+            customEnvironmentImages: (Array.isArray(row.environment_images)
+              ? row.environment_images
+              : []) as string[],
+            floorPlanReferenceName:
+              row.floor_plan_reference && typeof row.floor_plan_reference === 'object'
+                ? String((row.floor_plan_reference as { fileName?: string }).fileName ?? '')
+                : undefined,
+            digitalTwinStatus:
+              String(row.digital_twin_status ?? 'owner_customized') as VirtualVenueLayout['digitalTwinStatus'],
+            updatedAt: String(row.updated_at ?? new Date().toISOString()).slice(0, 10),
+          };
+        }
+        return next;
+      });
+    }
+
+    const mappedLocks: Record<string, Record<string, SeatHoldLock>> = {};
+    for (const row of lockRows) {
+      const rid = String(row.restaurant_id);
+      const sid = String(row.seat_id);
+      if (!mappedLocks[rid]) mappedLocks[rid] = {};
+      mappedLocks[rid][sid] = {
+        seatId: sid,
+        seatCode: sid,
+        holderSessionId: String(row.holder_session_id),
+        holderLabel: 'Active Guest Session',
+        lockedAt: new Date(String(row.created_at ?? Date.now())).getTime(),
+        expiresAt: new Date(String(row.expires_at ?? Date.now())).getTime(),
+      };
+    }
+    setSeatLocksByVenue(mappedLocks);
+  }, [demoAllowed]);
+
   useEffect(() => {
+    if (!demoAllowed) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(layouts));
     } catch {
       // ignore quota errors
     }
-  }, [layouts]);
+  }, [demoAllowed, layouts]);
 
   // Persist and synchronize cross-tab seat locks so two tabs cannot pick the same seat
   const persistSeatLocks = useCallback(
     (next: Record<string, Record<string, SeatHoldLock>>) => {
+      if (!demoAllowed) return;
       try {
         localStorage.setItem(SEAT_LOCKS_STORAGE_KEY, JSON.stringify(next));
       } catch {
         // ignore quota errors
       }
     },
-    []
+    [demoAllowed]
   );
 
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === SEAT_LOCKS_STORAGE_KEY) {
-        setSeatLocksByVenue(readStoredSeatLocks());
-      } else if (e.key === STORAGE_KEY && e.newValue) {
-        try {
-          const parsed = JSON.parse(e.newValue) as Record<string, VirtualVenueLayout>;
-          setLayouts((prev) => ({ ...prev, ...parsed }));
-        } catch {
-          // ignore malformed sync
+    if (demoAllowed) {
+      const onStorage = (e: StorageEvent) => {
+        if (e.key === SEAT_LOCKS_STORAGE_KEY) {
+          setSeatLocksByVenue(readStoredSeatLocks());
+        } else if (e.key === STORAGE_KEY && e.newValue) {
+          try {
+            const parsed = JSON.parse(e.newValue) as Record<string, VirtualVenueLayout>;
+            setLayouts((prev) => ({ ...prev, ...parsed }));
+          } catch {
+            // ignore malformed sync
+          }
         }
-      }
+      };
+      window.addEventListener('storage', onStorage);
+      return () => window.removeEventListener('storage', onStorage);
+    }
+
+    if (!isSupabaseConfigured || !supabase) return undefined;
+    void syncVirtualFromSupabase();
+
+    const channel = supabase
+      .channel(`restora-virtual-${vdChannelSuffix}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'virtual_dining_layouts' }, () => {
+        void syncVirtualFromSupabase();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'virtual_seat_locks' }, () => {
+        void syncVirtualFromSupabase();
+      })
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
     };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  }, [demoAllowed, syncVirtualFromSupabase, vdChannelSuffix]);
 
   const getLayout = useCallback(
     (restaurantId?: string): VirtualVenueLayout => {
       if (restaurantId && layouts[restaurantId]) return layouts[restaurantId];
+      if (!demoAllowed && restaurantId) {
+        return {
+          restaurantId,
+          restaurantName: 'RESTORA Partner Venue',
+          hotelName: 'RESTORA Hospitality',
+          city: 'India',
+          digitalTwinNote: 'Ready for architectural furniture & seat configuration',
+          lightingPreset: 'golden_twilight',
+          roomWidth: 20,
+          roomDepth: 18,
+          zones: DEFAULT_ZONES,
+          furniture: [],
+          customEnvironmentImages: [],
+          digitalTwinStatus: 'owner_customized',
+          updatedAt: new Date().toISOString().slice(0, 10),
+        };
+      }
       return (
         layouts['demo-rest-surya-mahal'] ??
         Object.values(layouts)[0] ??
         buildInitialLayouts()['demo-rest-surya-mahal']
       );
     },
-    [layouts]
+    [demoAllowed, layouts]
   );
 
   const commitLayoutMutation = useCallback(
@@ -515,6 +617,18 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
           digitalTwinStatus: 'owner_customized' as const,
           updatedAt: new Date().toISOString().slice(0, 10),
         };
+        if (!demoAllowed && isUuid(restaurantId)) {
+          void dynamicBackendSync.upsertVirtualLayout({
+            restaurant_id: restaurantId,
+            lighting_preset: next.lightingPreset,
+            furniture: next.furniture,
+            environment_images: next.customEnvironmentImages,
+            floor_plan_reference: next.floorPlanReferenceName
+              ? { fileName: next.floorPlanReferenceName }
+              : null,
+            digital_twin_status: next.digitalTwinStatus,
+          });
+        }
         setHistoryPast((hp) => ({
           ...hp,
           [restaurantId]: [...(hp[restaurantId] ?? []).slice(-19), current],
@@ -523,7 +637,7 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
         return { ...prevMap, [restaurantId]: next };
       });
     },
-    [getLayout]
+    [demoAllowed, getLayout]
   );
 
   const getSeatLocks = useCallback(
@@ -643,7 +757,20 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
         [restaurantId]: res.nextSelectedIds,
       }));
 
-      // Acquire or release local demo session lock for this seat
+      // Acquire or release session lock for this seat (persisted in Supabase in production)
+      if (!demoAllowed && isUuid(restaurantId)) {
+        if (selectedNow) {
+          void dynamicBackendSync.upsertSeatLock({
+            restaurant_id: restaurantId,
+            seat_id: seatId,
+            held_by: user?.id ?? null,
+            holder_session_id: sessionId,
+            expires_at: new Date(Date.now() + SEAT_HOLD_TTL_MS).toISOString(),
+          });
+        } else {
+          void dynamicBackendSync.deleteSeatLock(restaurantId, seatId);
+        }
+      }
       const now = Date.now();
       setSeatLocksByVenue((prev) => {
         const nextVenueLocks = pruneExpiredSeatLocks(
@@ -672,7 +799,7 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
         selectedNow,
       };
     },
-    [getLayout, persistSeatLocks, seatLocksByVenue, selectedSeatIdsByVenue, sessionId]
+    [demoAllowed, getLayout, persistSeatLocks, seatLocksByVenue, selectedSeatIdsByVenue, sessionId, user?.id]
   );
 
   const clearSelectedSeats = useCallback(
@@ -714,13 +841,29 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
             };
           }),
         }));
+        const nextLayout = {
+          ...current,
+          furniture: updatedFurniture,
+          updatedAt: new Date().toISOString().slice(0, 10),
+        };
+        if (!demoAllowed && isUuid(restaurantId)) {
+          void dynamicBackendSync.upsertVirtualLayout({
+            restaurant_id: restaurantId,
+            lighting_preset: nextLayout.lightingPreset,
+            furniture: nextLayout.furniture,
+            environment_images: nextLayout.customEnvironmentImages,
+            floor_plan_reference: nextLayout.floorPlanReferenceName
+              ? { fileName: nextLayout.floorPlanReferenceName }
+              : null,
+            digital_twin_status: nextLayout.digitalTwinStatus,
+          });
+          for (const sid of selected) {
+            void dynamicBackendSync.deleteSeatLock(restaurantId, sid);
+          }
+        }
         return {
           ...prevMap,
-          [restaurantId]: {
-            ...current,
-            furniture: updatedFurniture,
-            updatedAt: new Date().toISOString().slice(0, 10),
-          },
+          [restaurantId]: nextLayout,
         };
       });
 

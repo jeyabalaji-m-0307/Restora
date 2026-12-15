@@ -35,6 +35,7 @@ import { CULINARY_MEDIA, LUXURY_HOTEL_MEDIA } from '../config/media';
 import { useAuth } from '../hooks/useAuth';
 import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useOrderTracking } from '../hooks/useOrderTracking';
+import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
 import { useRestoraEcosystem } from '../hooks/useRestoraEcosystem';
 import { RESTORA_5_MODULES } from '../services/hospitalityNetwork/hospitalityNetworkRules';
 import {
@@ -252,12 +253,27 @@ export const OffersPage: React.FC = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { restaurants } = useLiveCatalog();
+  const { platformOffers } = useRestora3Ecosystem();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [cityFilter, setCityFilter] = useState('all');
 
   const liveOffers = useMemo(() => {
     if (isDemoModeEnabled()) return SPECIAL_OFFERS;
-    return restaurants
+    const fromPlatform = platformOffers
+      .filter((o) => o.status === 'active')
+      .map((o) => ({
+        id: o.id,
+        restaurantId: restaurants[0]?.id ?? '',
+        restaurantName: o.restaurantScope || 'RESTORA Partner Network',
+        city: 'All India',
+        title: o.title,
+        subtitle: `Promo code ${o.code} valid across ${o.restaurantScope}.`,
+        discountLabel: o.discountLabel,
+        code: o.code,
+        validUntil: o.validUntil,
+        image: LUXURY_HOTEL_MEDIA.botanical_garden_dining.src,
+      }));
+    const fromRestaurants = restaurants
       .filter((r) => Boolean(r.special_offer_label))
       .map((r) => ({
         id: `offer-${r.id}`,
@@ -271,7 +287,8 @@ export const OffersPage: React.FC = () => {
         validUntil: 'Active Venue Offer',
         image: r.cover_image_url || LUXURY_HOTEL_MEDIA.botanical_garden_dining.src,
       }));
-  }, [restaurants]);
+    return [...fromPlatform, ...fromRestaurants];
+  }, [platformOffers, restaurants]);
 
   const filteredOffers = useMemo(
     () =>
@@ -342,6 +359,17 @@ export const OffersPage: React.FC = () => {
         </LuxuryPicture>
       </section>
 
+      {filteredOffers.length === 0 ? (
+        <GlassCard className="p-10 text-center space-y-3">
+          <Tag className="h-8 w-8 text-[#6F4E37] dark:text-[#E6E0F0] mx-auto" />
+          <p className="text-base font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+            No active dining offers yet
+          </p>
+          <p className="text-xs text-[var(--role-text-muted)] max-w-md mx-auto">
+            Offers published in the Owner Command Centre or Admin Network Centre appear here automatically in real time.
+          </p>
+        </GlassCard>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {filteredOffers.map((offer) => (
           <GlassCard key={offer.id} variant="strong" interactive className="overflow-hidden flex flex-col">
@@ -386,7 +414,13 @@ export const OffersPage: React.FC = () => {
                 </button>
                 <CrystalPrimaryButton
                   size="sm"
-                  onClick={() => navigate(`/restaurant/${offer.restaurantId}#reserve`)}
+                  onClick={() =>
+                    navigate(
+                      offer.restaurantId
+                        ? `/restaurant/${offer.restaurantId}#reserve`
+                        : '/restaurants'
+                    )
+                  }
                   rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
                 >
                   Reserve with Offer
@@ -396,6 +430,7 @@ export const OffersPage: React.FC = () => {
           </GlassCard>
         ))}
       </div>
+      )}
     </div>
   );
 };
