@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -25,10 +25,16 @@ import {
 } from '../crystal';
 import { RestoraLogo } from '../brand/RestoraLogo';
 import { useToast } from '../ui';
+import { isDemoModeEnabled } from '../../config/environment';
 import { buildQrMenuUrl } from '../../config/portals';
-import { DEMO_INDIAN_RESTAURANTS } from '../../data/indianDemoData';
+import { DEMO_INDIAN_RESTAURANTS, type DemoFloorTable } from '../../data/indianDemoData';
+import { useAuth } from '../../hooks/useAuth';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useQrRegistry } from '../../hooks/useQrRegistry';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { portalService } from '../../services/portalService';
+import type { Restaurant } from '../../types';
 import {
   formatRestoraTableIdentifier,
   getBranchesForRestaurant,
@@ -59,24 +65,85 @@ const STATUS_BADGE: Record<QrRecordStatus, { label: string; className: string }>
 
 export const QrManagerPanel: React.FC<QrManagerPanelProps> = ({
   mode,
-  defaultRestaurantId = 'demo-rest-surya-mahal',
+  defaultRestaurantId,
 }) => {
   const { toast } = useToast();
+  const demoAllowed = isDemoModeEnabled();
+  const { user } = useAuth();
+  const { restaurants: liveCatalogRestaurants } = useLiveCatalog();
   const { tables } = useOrderTracking();
   const { records, regenerateToken, setQrStatus, bulkGenerateForRestaurant } = useQrRegistry();
+  const [ownerOrAdminRestaurants, setOwnerOrAdminRestaurants] = useState<Restaurant[]>([]);
+  const [liveVenueTables, setLiveVenueTables] = useState<DemoFloorTable[]>([]);
+
+  useEffect(() => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase) return;
+    let active = true;
+    if (mode === 'admin') {
+      void portalService.getAdminOverview().then((res) => {
+        if (active && res.data) setOwnerOrAdminRestaurants(res.data.restaurants);
+      });
+    } else if (user?.id) {
+      void portalService.getOwnerRestaurants(user.id).then((res) => {
+        if (active) setOwnerOrAdminRestaurants(res.data);
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [demoAllowed, mode, user?.id]);
 
   const availableRestaurants = useMemo(() => {
-    if (mode === 'admin') return DEMO_INDIAN_RESTAURANTS;
-    // Owner can manage their flagship venue and any linked venues in demo mode
-    return DEMO_INDIAN_RESTAURANTS.filter((r) => r.status === 'approved');
-  }, [mode]);
+    if (demoAllowed) {
+      if (mode === 'admin') return DEMO_INDIAN_RESTAURANTS;
+      return DEMO_INDIAN_RESTAURANTS.filter((r) => r.status === 'approved');
+    }
+    return ownerOrAdminRestaurants.length > 0 ? ownerOrAdminRestaurants : liveCatalogRestaurants;
+  }, [demoAllowed, liveCatalogRestaurants, mode, ownerOrAdminRestaurants]);
 
   const [selectedRestaurantId, setSelectedRestaurantId] = useState(
     () =>
-      availableRestaurants.find((r) => r.id === defaultRestaurantId)?.id ??
+      defaultRestaurantId ??
       availableRestaurants[0]?.id ??
-      'demo-rest-surya-mahal'
+      (demoAllowed ? 'demo-rest-surya-mahal' : '')
   );
+
+  useEffect(() => {
+    if (!selectedRestaurantId && availableRestaurants[0]?.id) {
+      setSelectedRestaurantId(availableRestaurants[0].id);
+    }
+  }, [availableRestaurants, selectedRestaurantId]);
+
+  useEffect(() => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase || !selectedRestaurantId) return;
+    let active = true;
+    void portalService.getRestaurantTables(selectedRestaurantId).then((res) => {
+      if (!active) return;
+      setLiveVenueTables(
+        (res.data ?? []).map((t, idx) => ({
+          id: t.id,
+          tableNumber: t.table_number,
+          name: t.label ?? `Table ${t.table_number}`,
+          section: (t.section === 'Courtyard' || t.section === 'Garden' || t.section === 'Rooftop'
+            ? t.section
+            : 'AC Hall') as DemoFloorTable['section'],
+          capacity: t.capacity,
+          minPartySize: t.min_party_size ?? 1,
+          status: t.status === 'inactive' ? 'unavailable' : t.status,
+          x: 16 + (idx % 4) * 22,
+          y: 22 + Math.floor(idx / 4) * 26,
+          shape: (t.capacity >= 6 ? 'rectangular' : 'round') as DemoFloorTable['shape'],
+          tableCategory: t.capacity >= 6 ? 'six_seater' : t.capacity <= 2 ? 'two_seater' : 'four_seater',
+          assignedWaiter: t.assigned_staff_name ?? 'Floor Host',
+          seatingNotes: `${t.section} · Seats ${t.capacity}`,
+          qrToken: t.qr_code?.token ?? t.id,
+        }))
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [demoAllowed, selectedRestaurantId]);
 
   const selectedRestaurant = useMemo(
     () =>
@@ -84,8 +151,10 @@ export const QrManagerPanel: React.FC<QrManagerPanelProps> = ({
     [availableRestaurants, selectedRestaurantId]
   );
 
+  const effectiveTables = !demoAllowed && liveVenueTables.length > 0 ? liveVenueTables : tables;
+
   const branches = useMemo(
-    () => getBranchesForRestaurant(selectedRestaurant),
+    () => (selectedRestaurant ? getBranchesForRestaurant(selectedRestaurant) : []),
     [selectedRestaurant]
   );
   const [selectedBranchId, setSelectedBranchId] = useState(branches[0]?.id ?? '');
@@ -104,9 +173,10 @@ export const QrManagerPanel: React.FC<QrManagerPanelProps> = ({
   const qrSvgContainerRef = useRef<HTMLDivElement | null>(null);
 
   const scopedRecords = useMemo(() => {
-    // Match records for selected restaurant & branch; if branch hasn't been generated yet, show main branch records
+    if (!selectedRestaurant) return [];
+    const branchId = activeBranch?.id ?? selectedRestaurant.id;
     const byBranch = records.filter(
-      (r) => r.restaurantId === selectedRestaurant.id && r.branchId === activeBranch.id
+      (r) => r.restaurantId === selectedRestaurant.id && r.branchId === branchId
     );
     const base =
       byBranch.length > 0
@@ -127,12 +197,26 @@ export const QrManagerPanel: React.FC<QrManagerPanelProps> = ({
       }
       return true;
     });
-  }, [activeBranch.id, records, searchQuery, sectionFilter, selectedRestaurant.id, statusFilter]);
+  }, [activeBranch?.id, records, searchQuery, sectionFilter, selectedRestaurant, statusFilter]);
 
   const sections = useMemo(
-    () => ['All', ...Array.from(new Set(tables.map((t) => t.section)))],
-    [tables]
+    () => ['All', ...Array.from(new Set(effectiveTables.map((t) => t.section)))],
+    [effectiveTables]
   );
+
+  if (!selectedRestaurant || !activeBranch) {
+    return (
+      <GlassCard variant="strong" className="p-8 text-center space-y-2">
+        <QrCode className="h-8 w-8 text-[#6F4E37] dark:text-[#E6E0F0] mx-auto" />
+        <p className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+          No Registered Restaurants Found for QR Management
+        </p>
+        <p className="text-xs text-[var(--role-text-muted)]">
+          Register and approve a restaurant first, add its dining tables, and generate unique table QR codes here.
+        </p>
+      </GlassCard>
+    );
+  }
 
   const getCanonicalUrl = (rec: TableQrRecord) =>
     buildQrMenuUrl({
@@ -147,10 +231,10 @@ export const QrManagerPanel: React.FC<QrManagerPanelProps> = ({
     )}?token=${encodeURIComponent(rec.token)}`;
 
   const handleBulkGenerate = () => {
-    const generated = bulkGenerateForRestaurant(selectedRestaurant, activeBranch.id, tables);
+    const generated = bulkGenerateForRestaurant(selectedRestaurant, activeBranch.id, effectiveTables);
     toast({
       title: `Bulk generated ${generated.length} table QR codes`,
-      description: `${selectedRestaurant.name} (${activeBranch.name}) · Unique demo tokens refreshed.`,
+      description: `${selectedRestaurant.name} (${activeBranch.name}) · Unique tokens persisted.`,
       variant: 'success',
     });
   };

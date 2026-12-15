@@ -1,6 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { isDemoModeEnabled } from '../config/environment';
 import { RESTAURANT_MEDIA } from '../config/media';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { dynamicBackendSync, isUuid, resolveOperatorRestaurantId } from '../services/dynamicBackendSync';
+import { useAuth } from './useAuth';
 import {
   calculateBillTotals,
   canRedeemReward,
@@ -1024,15 +1027,231 @@ function recalculateBillParticipants(bill: SmartBill, equalCountOverride?: numbe
 export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
+  const demoAllowed = isDemoModeEnabled();
+  const { user, profile } = useAuth();
+  const ecoChannelSuffix = useId().replace(/:/g, '');
   const [state, setState] = useState<PersistedEcosystemState>(() => getInitialEcosystemState());
 
+  const syncEcosystemFromSupabase = useCallback(async () => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return;
+
+    const [
+      { loyalty },
+      waitlistRows,
+      { items: invRows, logs: stockRows },
+      { staff: staffRows, tasks: taskRows },
+      billRows,
+      eventRows,
+    ] = await Promise.all([
+      dynamicBackendSync.fetchLoyaltyAndGiftCards(user.id),
+      dynamicBackendSync.fetchWaitlist(),
+      dynamicBackendSync.fetchInventoryAndLogs(),
+      dynamicBackendSync.fetchStaffAndTasks(),
+      dynamicBackendSync.fetchBills(),
+      dynamicBackendSync.fetchPrivateEvents(),
+    ]);
+
+    const earned = loyalty
+      .filter((l) => Number(l.points_delta) > 0)
+      .reduce((s, l) => s + Number(l.points_delta), 0);
+    const spent = loyalty
+      .filter((l) => Number(l.points_delta) < 0)
+      .reduce((s, l) => s + Math.abs(Number(l.points_delta)), 0);
+    const unlockedVouchers = REWARD_CATALOG.filter((rc) =>
+      loyalty.some((l) => l.voucher_code && String(l.voucher_code) === rc.code)
+    ).map((r) => r.id);
+
+    setState((prev) => ({
+      ...prev,
+      availablePoints: Math.max(0, earned - spent),
+      lifetimeEarnedPoints: earned,
+      redeemedPoints: spent,
+      unlockedVoucherIds: unlockedVouchers,
+      rewardHistory: loyalty.map((l) => ({
+        id: String(l.id),
+        type: (String(l.entry_type ?? 'earned') as RewardHistoryEntry['type']),
+        title: String(l.title ?? 'Points Activity'),
+        pointsDelta: Number(l.points_delta ?? 0),
+        date: new Date(String(l.created_at ?? Date.now())).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }),
+        venue: l.venue_name ? String(l.venue_name) : undefined,
+        voucherCode: l.voucher_code ? String(l.voucher_code) : undefined,
+      })),
+      waitlistEntries: waitlistRows.map((w, idx) => ({
+        id: String(w.id),
+        restaurantId: String(w.restaurant_id),
+        restaurantName: String(w.restaurant_name),
+        customerId: String(w.customer_profile_id ?? ''),
+        guestName: String(w.guest_name),
+        guestPhone: String(w.guest_phone),
+        partySize: Number(w.party_size ?? 2),
+        preferredSeating: String(w.preferred_seating ?? 'First Available Table'),
+        queuePosition: w.status === 'cancelled' || w.status === 'table_available' ? 0 : idx + 1,
+        estimatedWaitMinutes:
+          w.status === 'table_available'
+            ? 0
+            : w.status === 'almost_ready'
+            ? 5
+            : computeEstimatedWaitMinutes(idx + 1, Number(w.party_size ?? 2)),
+        status: String(w.status ?? 'joined') as WaitlistStatus,
+        joinedAt: new Date(String(w.created_at ?? Date.now())).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }),
+        requestedDate: w.requested_date ? String(w.requested_date) : undefined,
+        requestedTime: w.requested_time ? String(w.requested_time) : undefined,
+        alternativeTimes: Array.isArray(w.alternative_times)
+          ? (w.alternative_times as string[])
+          : undefined,
+        notes: w.notes ? String(w.notes) : undefined,
+      })),
+      inventoryItems: invRows.map((inv) => ({
+        id: String(inv.id),
+        name: String(inv.name),
+        category: String(inv.category) as InventoryItem['category'],
+        quantity: Number(inv.quantity ?? 0),
+        unit: String(inv.unit ?? 'kg') as InventoryItem['unit'],
+        minimumStock: Number(inv.minimum_stock ?? 5),
+        purchasePriceInr: Number(inv.purchase_price_inr ?? 0),
+        supplier: String(inv.supplier ?? 'Unassigned'),
+        lastUpdated: new Date(String(inv.updated_at ?? Date.now())).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        status: String(inv.status ?? 'in_stock') as InventoryStatus,
+      })),
+      stockLogs: stockRows.map((sm) => ({
+        id: String(sm.id),
+        itemId: String(sm.inventory_item_id),
+        itemName: String(sm.item_name),
+        type: String(sm.movement_type ?? 'stock_in') as StockMovementRecord['type'],
+        quantityDelta: Number(sm.quantity_delta ?? 0),
+        unit: String(sm.unit ?? 'kg'),
+        note: String(sm.note ?? ''),
+        timestamp: new Date(String(sm.created_at ?? Date.now())).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      })),
+      staffDirectory: staffRows.map((st) => {
+        const prof = (st.profiles ?? {}) as { full_name?: string; email?: string; phone?: string };
+        return {
+          id: String(st.id),
+          name: String(st.display_name ?? prof.full_name ?? 'Staff Member'),
+          role: String(st.display_role ?? 'Waiter') as StaffCommandRole,
+          email: String(st.email ?? prof.email ?? ''),
+          phone: String(st.phone ?? prof.phone ?? ''),
+          shift: String(st.shift ?? '12:00 - 21:00'),
+          shiftDays: Array.isArray(st.shift_days) ? (st.shift_days as string[]) : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+          attendanceStatus: String(st.attendance_status ?? 'Present') as AttendanceStatus,
+          workloadPercent: Number(st.workload_percent ?? 60),
+          performanceScore: Number(st.performance_score ?? 94),
+          assignedZone: String(st.assigned_zone ?? 'Main Hall'),
+        };
+      }),
+      staffTasks: taskRows.map((tk) => ({
+        id: String(tk.id),
+        staffId: String(tk.staff_id ?? ''),
+        staffName: String(tk.staff_name ?? 'Staff'),
+        title: String(tk.title),
+        area: String(tk.area ?? 'Main Hall'),
+        priority: String(tk.priority ?? 'Normal') as StaffTask['priority'],
+        dueTime: String(tk.due_time ?? '20:00'),
+        status: String(tk.status ?? 'pending') as StaffTask['status'],
+      })),
+      bills: billRows.map((b) => ({
+        id: String(b.id),
+        billNumber: String(b.bill_number),
+        orderId: b.order_id ? String(b.order_id) : undefined,
+        restaurantName: String(b.restaurant_name),
+        tableNumber: String(b.table_number),
+        section: String(b.section),
+        createdAt: new Date(String(b.created_at ?? Date.now())).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        items: (Array.isArray(b.items) ? b.items : []) as BillLineItem[],
+        taxRate: Number(b.tax_rate ?? 0.05),
+        serviceChargeRate: Number(b.service_charge_rate ?? 0.05),
+        discountInr: Number(b.discount_inr ?? 0),
+        splitMode: String(b.split_mode ?? 'full') as SplitBillMode,
+        participants: (Array.isArray(b.participants) ? b.participants : []) as BillParticipant[],
+        paymentStatus: String(b.payment_status ?? 'pending') as BillPaymentStatus,
+        isCancelled: Boolean(b.is_cancelled),
+      })),
+      eventBookings: eventRows.map((ev) => ({
+        id: String(ev.id),
+        referenceCode: `EVT-${String(ev.id).slice(0, 6).toUpperCase()}`,
+        restaurantId: String(ev.restaurant_id),
+        restaurantName: String(ev.restaurant_name),
+        occasion: String(ev.occasion) as EventOccasion,
+        guestName: String(ev.guest_name),
+        guestEmail: String(ev.guest_email),
+        guestCount: Number(ev.party_size ?? 10),
+        date: String(ev.event_date),
+        time: String(ev.event_time),
+        seatingPreference: String(ev.seating_preference),
+        decorationPreference: String(ev.decoration_preference),
+        specialRequirements: String(ev.special_requirements ?? ''),
+        estimatedPackageInr: Number(ev.estimated_package_inr ?? 0),
+        status: (String(ev.status) === 'requested'
+          ? 'pending'
+          : String(ev.status)) as PrivateEventBooking['status'],
+        createdAt: new Date(String(ev.created_at ?? Date.now())).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }),
+      })),
+    }));
+  }, [demoAllowed, user?.id]);
+
   useEffect(() => {
+    if (!demoAllowed) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // ignore storage quota errors
     }
-  }, [state]);
+  }, [demoAllowed, state]);
+
+  useEffect(() => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return undefined;
+    void syncEcosystemFromSupabase();
+
+    const channel = supabase
+      .channel(`restora-ecosystem-${user.id}-${ecoChannelSuffix}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'waitlist_entries' }, () => {
+        void syncEcosystemFromSupabase();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_items' }, () => {
+        void syncEcosystemFromSupabase();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_tasks' }, () => {
+        void syncEcosystemFromSupabase();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'private_dining_events' }, () => {
+        void syncEcosystemFromSupabase();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'billing_invoices' }, () => {
+        void syncEcosystemFromSupabase();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_staff' }, () => {
+        void syncEcosystemFromSupabase();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'loyalty_ledger' }, () => {
+        void syncEcosystemFromSupabase();
+      })
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [demoAllowed, ecoChannelSuffix, syncEcosystemFromSupabase, user?.id]);
 
   const tierProgress = useMemo(
     () => computeMembershipTier(state.lifetimeEarnedPoints),
@@ -1060,6 +1279,17 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
         month: 'short',
         year: 'numeric',
       });
+      if (!demoAllowed && user?.id) {
+        void dynamicBackendSync
+          .insertLoyaltyEntry({
+            user_id: user.id,
+            entry_type: 'redeemed',
+            title: item.title,
+            points_delta: -item.pointsCost,
+            voucher_code: item.code,
+          })
+          .then(() => syncEcosystemFromSupabase());
+      }
       setState((prev) => ({
         ...prev,
         availablePoints: prev.availablePoints - item.pointsCost,
@@ -1079,33 +1309,47 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       }));
       return { ok: true, message: `${item.title} redeemed!`, voucherCode: item.code };
     },
-    [state.availablePoints]
+    [demoAllowed, state.availablePoints, syncEcosystemFromSupabase, user?.id]
   );
 
-  const awardPoints = useCallback((points: number, title: string, venue?: string) => {
-    const safePts = Math.max(10, Math.round(points));
-    const todayLabel = new Date().toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-    setState((prev) => ({
-      ...prev,
-      availablePoints: prev.availablePoints + safePts,
-      lifetimeEarnedPoints: prev.lifetimeEarnedPoints + safePts,
-      rewardHistory: [
-        {
-          id: `rh-${Date.now()}`,
-          type: 'earned',
-          title,
-          pointsDelta: safePts,
-          date: todayLabel,
-          venue,
-        },
-        ...prev.rewardHistory,
-      ],
-    }));
-  }, []);
+  const awardPoints = useCallback(
+    (points: number, title: string, venue?: string) => {
+      const safePts = Math.max(10, Math.round(points));
+      if (!demoAllowed && user?.id) {
+        void dynamicBackendSync
+          .insertLoyaltyEntry({
+            user_id: user.id,
+            entry_type: 'earned',
+            title,
+            points_delta: safePts,
+            venue_name: venue,
+          })
+          .then(() => syncEcosystemFromSupabase());
+      }
+      const todayLabel = new Date().toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+      setState((prev) => ({
+        ...prev,
+        availablePoints: prev.availablePoints + safePts,
+        lifetimeEarnedPoints: prev.lifetimeEarnedPoints + safePts,
+        rewardHistory: [
+          {
+            id: `rh-${Date.now()}`,
+            type: 'earned',
+            title,
+            pointsDelta: safePts,
+            date: todayLabel,
+            venue,
+          },
+          ...prev.rewardHistory,
+        ],
+      }));
+    },
+    [demoAllowed, syncEcosystemFromSupabase, user?.id]
+  );
 
   const simulateBookingPointsEarn = useCallback(
     (venueName = 'Surya Mahal Lake Courtyard', basePoints = 350) => {
@@ -1137,6 +1381,17 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
         month: 'short',
         year: 'numeric',
       });
+      if (!demoAllowed && user?.id) {
+        void dynamicBackendSync
+          .insertLoyaltyEntry({
+            user_id: user.id,
+            entry_type: 'redeemed',
+            title,
+            points_delta: -safePts,
+            venue_name: venue,
+          })
+          .then(() => syncEcosystemFromSupabase());
+      }
       setState((prev) => ({
         ...prev,
         availablePoints: Math.max(0, prev.availablePoints - safePts),
@@ -1155,7 +1410,7 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       }));
       return true;
     },
-    [state.availablePoints]
+    [demoAllowed, state.availablePoints, syncEcosystemFromSupabase, user?.id]
   );
 
   // --- SMART WAITLIST ---
@@ -1172,6 +1427,23 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       alternativeTimes?: string[];
       notes?: string;
     }): WaitlistEntry => {
+      if (!demoAllowed && isUuid(input.restaurantId)) {
+        void dynamicBackendSync
+          .insertWaitlist({
+            restaurant_id: input.restaurantId,
+            customer_profile_id: user?.id ?? null,
+            restaurant_name: input.restaurantName,
+            guest_name: input.guestName,
+            guest_phone: input.guestPhone,
+            party_size: input.partySize,
+            preferred_seating: input.preferredSeating,
+            requested_date: input.requestedDate,
+            requested_time: input.requestedTime,
+            alternative_times: input.alternativeTimes,
+            notes: input.notes,
+          })
+          .then(() => syncEcosystemFromSupabase());
+      }
       const activeForVenue = state.waitlistEntries.filter(
         (w) =>
           w.restaurantId === input.restaurantId &&
@@ -1188,7 +1460,7 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
         id: `wl-${Date.now()}`,
         restaurantId: input.restaurantId,
         restaurantName: input.restaurantName,
-        customerId: 'cust-1',
+        customerId: user?.id ?? 'cust-1',
         guestName: input.guestName,
         guestPhone: input.guestPhone,
         partySize: input.partySize,
@@ -1208,7 +1480,7 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       }));
       return entry;
     },
-    [state.waitlistEntries]
+    [demoAllowed, state.waitlistEntries, syncEcosystemFromSupabase, user?.id]
   );
 
   const advanceWaitlistStatus = useCallback(
@@ -1220,6 +1492,9 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
           if (entry.id !== entryId) return entry;
           const nextStatus = getNextWaitlistStatus(entry.status);
           if (!nextStatus) return entry;
+          if (!demoAllowed && isUuid(entryId)) {
+            void dynamicBackendSync.updateWaitlistStatus(entryId, nextStatus);
+          }
           const nextPosition =
             nextStatus === 'table_available'
               ? 0
@@ -1241,39 +1516,70 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       }));
       return updated;
     },
-    []
+    [demoAllowed]
   );
 
-  const markWaitlistTableAvailable = useCallback((entryId: string) => {
-    setState((prev) => ({
-      ...prev,
-      waitlistEntries: prev.waitlistEntries.map((entry) =>
-        entry.id === entryId
-          ? { ...entry, status: 'table_available', queuePosition: 0, estimatedWaitMinutes: 0 }
-          : entry
-      ),
-    }));
-  }, []);
+  const markWaitlistTableAvailable = useCallback(
+    (entryId: string) => {
+      if (!demoAllowed && isUuid(entryId)) {
+        void dynamicBackendSync.updateWaitlistStatus(entryId, 'table_available');
+      }
+      setState((prev) => ({
+        ...prev,
+        waitlistEntries: prev.waitlistEntries.map((entry) =>
+          entry.id === entryId
+            ? { ...entry, status: 'table_available', queuePosition: 0, estimatedWaitMinutes: 0 }
+            : entry
+        ),
+      }));
+    },
+    [demoAllowed]
+  );
 
-  const cancelWaitlistEntry = useCallback((entryId: string) => {
-    setState((prev) => ({
-      ...prev,
-      waitlistEntries: prev.waitlistEntries.map((entry) =>
-        entry.id === entryId
-          ? { ...entry, status: 'cancelled', queuePosition: 0, estimatedWaitMinutes: 0 }
-          : entry
-      ),
-    }));
-  }, []);
+  const cancelWaitlistEntry = useCallback(
+    (entryId: string) => {
+      if (!demoAllowed && isUuid(entryId)) {
+        void dynamicBackendSync.updateWaitlistStatus(entryId, 'cancelled');
+      }
+      setState((prev) => ({
+        ...prev,
+        waitlistEntries: prev.waitlistEntries.map((entry) =>
+          entry.id === entryId
+            ? { ...entry, status: 'cancelled', queuePosition: 0, estimatedWaitMinutes: 0 }
+            : entry
+        ),
+      }));
+    },
+    [demoAllowed]
+  );
 
   // --- SMART INVENTORY ---
   const addInventoryItem = useCallback(
     (input: Omit<InventoryItem, 'id' | 'lastUpdated' | 'status'>): InventoryItem => {
+      const derivedStatus = deriveInventoryStatus(input.quantity, input.minimumStock);
+      if (!demoAllowed) {
+        void resolveOperatorRestaurantId(user?.id, profile?.role).then(async (restId) => {
+          if (!restId) return;
+          await dynamicBackendSync.insertInventoryItem({
+            restaurant_id: restId,
+            name: input.name,
+            category: input.category,
+            quantity: input.quantity,
+            unit: input.unit,
+            minimum_stock: input.minimumStock,
+            purchase_price_inr: input.purchasePriceInr,
+            supplier: input.supplier,
+            status: derivedStatus,
+            created_by: user?.id ?? null,
+          });
+          await syncEcosystemFromSupabase();
+        });
+      }
       const created: InventoryItem = {
         ...input,
         id: `inv-${Date.now()}`,
         lastUpdated: 'Just now',
-        status: deriveInventoryStatus(input.quantity, input.minimumStock),
+        status: derivedStatus,
       };
       setState((prev) => ({
         ...prev,
@@ -1294,35 +1600,55 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       }));
       return created;
     },
-    []
+    [demoAllowed, profile?.role, syncEcosystemFromSupabase, user?.id]
   );
 
   const updateInventoryItem = useCallback(
     (id: string, patch: Partial<Omit<InventoryItem, 'id' | 'status'>>) => {
+      const existing = state.inventoryItems.find((i) => i.id === id);
+      const nextQty = patch.quantity ?? existing?.quantity ?? 0;
+      const nextMin = patch.minimumStock ?? existing?.minimumStock ?? 5;
+      const nextStatus = deriveInventoryStatus(nextQty, nextMin);
+      if (!demoAllowed && isUuid(id)) {
+        void dynamicBackendSync.updateInventoryItemRow(id, {
+          ...(patch.name !== undefined ? { name: patch.name } : {}),
+          ...(patch.category !== undefined ? { category: patch.category } : {}),
+          ...(patch.quantity !== undefined ? { quantity: patch.quantity } : {}),
+          ...(patch.unit !== undefined ? { unit: patch.unit } : {}),
+          ...(patch.minimumStock !== undefined ? { minimum_stock: patch.minimumStock } : {}),
+          ...(patch.purchasePriceInr !== undefined ? { purchase_price_inr: patch.purchasePriceInr } : {}),
+          ...(patch.supplier !== undefined ? { supplier: patch.supplier } : {}),
+          status: nextStatus,
+        });
+      }
       setState((prev) => ({
         ...prev,
         inventoryItems: prev.inventoryItems.map((item) => {
           if (item.id !== id) return item;
-          const nextQty = patch.quantity ?? item.quantity;
-          const nextMin = patch.minimumStock ?? item.minimumStock;
           return {
             ...item,
             ...patch,
             lastUpdated: 'Just now',
-            status: deriveInventoryStatus(nextQty, nextMin),
+            status: deriveInventoryStatus(patch.quantity ?? item.quantity, patch.minimumStock ?? item.minimumStock),
           };
         }),
       }));
     },
-    []
+    [demoAllowed, state.inventoryItems]
   );
 
-  const deleteInventoryItem = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      inventoryItems: prev.inventoryItems.filter((item) => item.id !== id),
-    }));
-  }, []);
+  const deleteInventoryItem = useCallback(
+    (id: string) => {
+      if (!demoAllowed && isUuid(id)) {
+        void dynamicBackendSync.deleteInventoryItemRow(id);
+      }
+      setState((prev) => ({
+        ...prev,
+        inventoryItems: prev.inventoryItems.filter((item) => item.id !== id),
+      }));
+    },
+    [demoAllowed]
+  );
 
   const adjustInventoryStock = useCallback(
     (
@@ -1336,6 +1662,28 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       const signed = type === 'stock_in' ? Math.abs(delta) : -Math.abs(delta);
       const nextQty = Math.max(0, existing.quantity + signed);
       const nextStatus = deriveInventoryStatus(nextQty, existing.minimumStock);
+      if (!demoAllowed && isUuid(id)) {
+        void (async () => {
+          await dynamicBackendSync.updateInventoryItemRow(id, {
+            quantity: nextQty,
+            status: nextStatus,
+          });
+          const restId = await resolveOperatorRestaurantId(user?.id, profile?.role);
+          if (restId) {
+            await dynamicBackendSync.insertStockMovement({
+              restaurant_id: restId,
+              inventory_item_id: id,
+              item_name: existing.name,
+              movement_type: type,
+              quantity_delta: signed,
+              unit: existing.unit,
+              note: note.trim() || (type === 'stock_in' ? 'Restock received' : 'Kitchen usage'),
+              created_by: user?.id ?? null,
+            });
+          }
+          await syncEcosystemFromSupabase();
+        })();
+      }
       setState((prev) => ({
         ...prev,
         inventoryItems: prev.inventoryItems.map((item) =>
@@ -1359,12 +1707,22 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       }));
       return { status: nextStatus, itemName: existing.name };
     },
-    [state.inventoryItems]
+    [demoAllowed, profile?.role, state.inventoryItems, syncEcosystemFromSupabase, user?.id]
   );
 
   // --- STAFF COMMAND CENTER ---
   const updateStaffMember = useCallback(
     (id: string, patch: Partial<Omit<StaffProfile, 'id'>>) => {
+      if (!demoAllowed && isUuid(id)) {
+        void dynamicBackendSync.updateStaffRow(id, {
+          ...(patch.role !== undefined ? { display_role: patch.role } : {}),
+          ...(patch.shift !== undefined ? { shift: patch.shift } : {}),
+          ...(patch.assignedZone !== undefined ? { assigned_zone: patch.assignedZone } : {}),
+          ...(patch.attendanceStatus !== undefined ? { attendance_status: patch.attendanceStatus } : {}),
+          ...(patch.workloadPercent !== undefined ? { workload_percent: patch.workloadPercent } : {}),
+          ...(patch.performanceScore !== undefined ? { performance_score: patch.performanceScore } : {}),
+        });
+      }
       setState((prev) => ({
         ...prev,
         staffDirectory: prev.staffDirectory.map((member) =>
@@ -1372,11 +1730,26 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
         ),
       }));
     },
-    []
+    [demoAllowed]
   );
 
   const assignStaffTask = useCallback(
     (input: Omit<StaffTask, 'id' | 'status'>): StaffTask => {
+      if (!demoAllowed) {
+        void resolveOperatorRestaurantId(user?.id, profile?.role).then(async (restId) => {
+          if (!restId) return;
+          await dynamicBackendSync.insertStaffTask({
+            restaurant_id: restId,
+            staff_id: isUuid(input.staffId) ? input.staffId : null,
+            staff_name: input.staffName,
+            title: input.title,
+            area: input.area,
+            priority: input.priority,
+            due_time: input.dueTime,
+          });
+          await syncEcosystemFromSupabase();
+        });
+      }
       const created: StaffTask = {
         ...input,
         id: `tsk-${Date.now()}`,
@@ -1388,11 +1761,14 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       }));
       return created;
     },
-    []
+    [demoAllowed, profile?.role, syncEcosystemFromSupabase, user?.id]
   );
 
   const updateStaffTaskStatus = useCallback(
     (taskId: string, status: StaffTask['status']) => {
+      if (!demoAllowed && isUuid(taskId)) {
+        void dynamicBackendSync.updateStaffTaskStatusRow(taskId, status);
+      }
       setState((prev) => ({
         ...prev,
         staffTasks: prev.staffTasks.map((t) =>
@@ -1400,22 +1776,41 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
         ),
       }));
     },
-    []
+    [demoAllowed]
   );
 
   // --- SMART BILLING ---
+  const persistBillUpdate = useCallback(
+    (bill: SmartBill) => {
+      if (!demoAllowed && isUuid(bill.id)) {
+        void dynamicBackendSync.updateBillRow(bill.id, {
+          items: bill.items,
+          tax_rate: bill.taxRate,
+          service_charge_rate: bill.serviceChargeRate,
+          discount_inr: bill.discountInr,
+          split_mode: bill.splitMode,
+          participants: bill.participants,
+          payment_status: bill.paymentStatus,
+          is_cancelled: Boolean(bill.isCancelled),
+        });
+      }
+    },
+    [demoAllowed]
+  );
+
   const updateBillSplitMode = useCallback(
     (billId: string, mode: SplitBillMode, equalCount?: number) => {
       setState((prev) => ({
         ...prev,
-        bills: prev.bills.map((bill) =>
-          bill.id === billId
-            ? recalculateBillParticipants({ ...bill, splitMode: mode }, equalCount)
-            : bill
-        ),
+        bills: prev.bills.map((bill) => {
+          if (bill.id !== billId) return bill;
+          const next = recalculateBillParticipants({ ...bill, splitMode: mode }, equalCount);
+          persistBillUpdate(next);
+          return next;
+        }),
       }));
     },
-    []
+    [persistBillUpdate]
   );
 
   const assignBillItemToParticipant = useCallback(
@@ -1427,11 +1822,13 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
           const nextItems = bill.items.map((item) =>
             item.id === itemId ? { ...item, assignedTo: participantId } : item
           );
-          return recalculateBillParticipants({ ...bill, items: nextItems });
+          const next = recalculateBillParticipants({ ...bill, items: nextItems });
+          persistBillUpdate(next);
+          return next;
         }),
       }));
     },
-    []
+    [persistBillUpdate]
   );
 
   const updateCustomParticipantAmounts = useCallback(
@@ -1444,16 +1841,18 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
             ...p,
             amountInr: Math.max(0, Math.round(amountsById[p.id] ?? p.amountInr)),
           }));
-          return {
+          const next = {
             ...bill,
-            splitMode: 'custom',
+            splitMode: 'custom' as const,
             participants: nextParticipants,
             paymentStatus: deriveBillPaymentStatus(nextParticipants, bill.isCancelled),
           };
+          persistBillUpdate(next);
+          return next;
         }),
       }));
     },
-    []
+    [persistBillUpdate]
   );
 
   const toggleParticipantPaid = useCallback(
@@ -1471,15 +1870,17 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
               ? { ...p, paid: !p.paid, paymentMethod: !p.paid ? method : undefined }
               : p
           );
-          return {
+          const next = {
             ...bill,
             participants: nextParticipants,
             paymentStatus: deriveBillPaymentStatus(nextParticipants, bill.isCancelled),
           };
+          persistBillUpdate(next);
+          return next;
         }),
       }));
     },
-    []
+    [persistBillUpdate]
   );
 
   const updateBillDiscountAndCharges = useCallback(
@@ -1491,16 +1892,18 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
         ...prev,
         bills: prev.bills.map((bill) => {
           if (bill.id !== billId) return bill;
-          return recalculateBillParticipants({
+          const next = recalculateBillParticipants({
             ...bill,
             discountInr: patch.discountInr ?? bill.discountInr,
             serviceChargeRate: patch.serviceChargeRate ?? bill.serviceChargeRate,
             isCancelled: patch.isCancelled ?? bill.isCancelled,
           });
+          persistBillUpdate(next);
+          return next;
         }),
       }));
     },
-    []
+    [persistBillUpdate]
   );
 
   const createBillFromOrder = useCallback(
@@ -1532,13 +1935,34 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
         paymentStatus: 'pending',
       };
       const calculated = recalculateBillParticipants(baseBill, 2);
+      if (!demoAllowed) {
+        void resolveOperatorRestaurantId(user?.id, profile?.role).then(async (restId) => {
+          if (!restId) return;
+          await dynamicBackendSync.insertBill({
+            restaurant_id: restId,
+            order_id: isUuid(input.orderId) ? input.orderId : null,
+            bill_number: calculated.billNumber,
+            restaurant_name: calculated.restaurantName,
+            table_number: calculated.tableNumber,
+            section: calculated.section,
+            items: calculated.items,
+            tax_rate: calculated.taxRate,
+            service_charge_rate: calculated.serviceChargeRate,
+            discount_inr: calculated.discountInr,
+            split_mode: calculated.splitMode,
+            participants: calculated.participants,
+            payment_status: calculated.paymentStatus,
+          });
+          await syncEcosystemFromSupabase();
+        });
+      }
       setState((prev) => ({
         ...prev,
         bills: [calculated, ...prev.bills],
       }));
       return calculated;
     },
-    []
+    [demoAllowed, profile?.role, syncEcosystemFromSupabase, user?.id]
   );
 
   // --- PRIVATE DINING & EVENTS ---
@@ -1546,6 +1970,26 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
     (
       input: Omit<PrivateEventBooking, 'id' | 'referenceCode' | 'status' | 'createdAt'>
     ): PrivateEventBooking => {
+      if (!demoAllowed && isUuid(input.restaurantId)) {
+        void dynamicBackendSync
+          .insertPrivateEvent({
+            restaurant_id: input.restaurantId,
+            customer_profile_id: user?.id ?? null,
+            restaurant_name: input.restaurantName,
+            occasion: input.occasion,
+            guest_name: input.guestName,
+            guest_email: input.guestEmail,
+            party_size: input.guestCount,
+            event_date: input.date,
+            event_time: input.time,
+            seating_preference: input.seatingPreference,
+            decoration_preference: input.decorationPreference,
+            special_requirements: input.specialRequirements,
+            estimated_package_inr: input.estimatedPackageInr,
+            status: 'requested',
+          })
+          .then(() => syncEcosystemFromSupabase());
+      }
       const created: PrivateEventBooking = {
         ...input,
         id: `evt-${Date.now()}`,
@@ -1563,11 +2007,15 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       }));
       return created;
     },
-    []
+    [demoAllowed, syncEcosystemFromSupabase, user?.id]
   );
 
   const updateEventBookingStatus = useCallback(
     (eventId: string, status: PrivateEventBooking['status']) => {
+      if (!demoAllowed && isUuid(eventId)) {
+        const dbStatus = status === 'pending' ? 'requested' : status;
+        void dynamicBackendSync.updatePrivateEventStatus(eventId, dbStatus);
+      }
       setState((prev) => ({
         ...prev,
         eventBookings: prev.eventBookings.map((e) =>
@@ -1575,7 +2023,7 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
         ),
       }));
     },
-    []
+    [demoAllowed]
   );
 
   // --- VERIFIED DINING REVIEWS ---

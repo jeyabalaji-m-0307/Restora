@@ -9,7 +9,7 @@
  * ============================================================================
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { isDemoModeEnabled } from '../config/environment';
 import {
   DEMO_INDIAN_RESTAURANTS,
@@ -85,6 +85,7 @@ function mapLiveHotelToRecord(row: LiveHotelRow, linkedRestaurantIds: string[]):
 export function useLiveCatalog() {
   const { profile } = useAuth();
   const demoAllowed = isDemoModeEnabled();
+  const catalogChannelSuffix = useId().replace(/:/g, '');
 
   const [restaurants, setRestaurants] = useState<Restaurant[]>(() =>
     demoAllowed ? DEMO_INDIAN_RESTAURANTS : []
@@ -170,7 +171,7 @@ export function useLiveCatalog() {
     if (!isSupabaseConfigured || !supabase || demoAllowed) return undefined;
 
     const channel = supabase
-      .channel('restora-public-catalog')
+      .channel(`restora-public-catalog-${catalogChannelSuffix}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurants' }, () => {
         void loadCatalog();
       })
@@ -179,7 +180,7 @@ export function useLiveCatalog() {
     return () => {
       void supabase?.removeChannel(channel);
     };
-  }, [demoAllowed, loadCatalog]);
+  }, [catalogChannelSuffix, demoAllowed, loadCatalog]);
 
   useEffect(() => {
     if (demoAllowed || !isSupabaseConfigured || !profile?.id) return;

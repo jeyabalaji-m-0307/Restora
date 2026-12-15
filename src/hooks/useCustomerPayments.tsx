@@ -3,11 +3,13 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useState,
 } from 'react';
 import { isDemoModeEnabled } from '../config/environment';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { dynamicBackendSync, isUuid } from '../services/dynamicBackendSync';
 import { livePlatformService } from '../services/livePlatformService';
 import { useAuth } from './useAuth';
 import { useRestoraEcosystem } from './useRestoraEcosystem';
@@ -509,6 +511,7 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
   const { user, profile, updateProfileDetails } = useAuth();
   const { availablePoints, tierProgress, awardPoints, spendRewardPoints } = useRestoraEcosystem();
   const demoAllowed = isDemoModeEnabled();
+  const payChannelSuffix = useId().replace(/:/g, '');
   const [state, setState] = useState<PersistedProfilePaymentsState>(() => loadInitialState());
 
   useEffect(() => {
@@ -536,10 +539,11 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
     }
 
     let cancelled = false;
-    void (async () => {
-      const [prefs, livePayments] = await Promise.all([
+    const syncCustomerFinance = async () => {
+      const [prefs, livePayments, { giftCards: dbGiftCards }] = await Promise.all([
         livePlatformService.fetchCustomerPreferences(profile.id),
         livePlatformService.fetchCustomerPayments(profile.id),
+        dynamicBackendSync.fetchLoyaltyAndGiftCards(profile.id),
       ]);
       if (cancelled) return;
 
@@ -569,6 +573,19 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
             seasonalOffers: prefs?.consent_marketing ?? false,
           },
         },
+        giftCards: dbGiftCards.map((gc) => ({
+          id: String(gc.id),
+          code: String(gc.code),
+          label: 'RESTORA Privilege Gift Card',
+          balanceInr: Number(gc.balance_inr ?? 0),
+          initialAmountInr: Number(gc.initial_amount_inr ?? 0),
+          expiresAt: '31 Dec 2028',
+          issuedBy: 'RESTORA Digital Concierge',
+          designId: 'heritage-mocha',
+          recipientName: String(gc.recipient_name ?? profile.full_name),
+          personalMessage: String(gc.personal_message ?? ''),
+          purchasedAt: String(gc.created_at ?? '').slice(0, 10),
+        })),
         payments: livePayments.map((p) => ({
           id: p.id,
           customerId: p.customer_profile_id,
@@ -600,12 +617,27 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
           isSimulated: p.gateway === 'venue_settlement',
         })),
       }));
-    })();
+    };
+
+    void syncCustomerFinance();
+
+    const channel = supabase
+      ? supabase
+          .channel(`restora-finance-${profile.id}-${payChannelSuffix}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'payments', filter: `customer_profile_id=eq.${profile.id}` }, () => {
+            void syncCustomerFinance();
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'gift_cards', filter: `owner_user_id=eq.${profile.id}` }, () => {
+            void syncCustomerFinance();
+          })
+          .subscribe()
+      : null;
 
     return () => {
       cancelled = true;
+      if (channel && supabase) void supabase.removeChannel(channel);
     };
-  }, [demoAllowed, profile, user]);
+  }, [demoAllowed, payChannelSuffix, profile, user]);
 
   const customer = useMemo<CustomerProfileData>(
     () => ({
@@ -859,6 +891,16 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
         isSimulated: true,
       };
 
+      if (!demoAllowed && profile?.id) {
+        void dynamicBackendSync.insertGiftCard({
+          code: card.code,
+          owner_user_id: profile.id,
+          recipient_name: card.recipientName ?? profile.full_name ?? 'RESTORA Guest',
+          initial_amount_inr: card.initialAmountInr,
+          balance_inr: card.balanceInr,
+          personal_message: card.personalMessage,
+        });
+      }
       setState((prev) => ({
         ...prev,
         giftCards: [card, ...prev.giftCards],
@@ -874,7 +916,7 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
 
       return { ok: true, card, historyEntry, demoReference };
     },
-    [awardPoints, state.customer.id, state.customer.name]
+    [awardPoints, demoAllowed, profile?.id, state.customer.id, state.customer.name]
   );
 
   const redeemDemoGiftCard = useCallback(
@@ -890,10 +932,14 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
       const res = redeemGiftCardBalance(
         target,
         input.amountInr,
-        `Simulated redemption at ${input.venueName ?? 'Surya Mahal Lake Courtyard'}`
+        `Redemption at ${input.venueName ?? 'Partner Venue'}`
       );
       if (!res.ok) {
         return { ok: false, message: res.error };
+      }
+
+      if (!demoAllowed && isUuid(target.id)) {
+        void dynamicBackendSync.updateGiftCardBalance(target.id, res.updatedCard.balanceInr);
       }
 
       setState((prev) => ({
@@ -904,11 +950,11 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
 
       return {
         ok: true,
-        message: `Redeemed ₹${Math.round(input.amountInr).toLocaleString('en-IN')} from ${target.code} (Demo). Remaining balance: ₹${res.updatedCard.balanceInr.toLocaleString('en-IN')}.`,
+        message: `Redeemed ₹${Math.round(input.amountInr).toLocaleString('en-IN')} from ${target.code}. Remaining balance: ₹${res.updatedCard.balanceInr.toLocaleString('en-IN')}.`,
         remainingBalanceInr: res.updatedCard.balanceInr,
       };
     },
-    [state.giftCards]
+    [demoAllowed, state.giftCards]
   );
 
   const processDemoPayment = useCallback(

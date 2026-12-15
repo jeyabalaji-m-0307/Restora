@@ -173,7 +173,9 @@ export const QrMenuPage: React.FC = () => {
   const { bookings, tables, orders, placeFoodOrder, sendAssistanceRequest } = useOrderTracking();
 
   const resolvedToken = searchParams.get('token') ?? paramToken ?? null;
+  const isBareMenuDirectory = !restaurantId && !tableId && !resolvedToken;
   const demoAllowed = isDemoModeEnabled();
+  const [manualTokenInput, setManualTokenInput] = useState('');
   const [liveRpcMenu, setLiveRpcMenu] = useState<QrMenuPayload | null>(null);
   const [, setLiveMenuLoading] = useState<boolean>(
     !demoAllowed && Boolean(resolvedToken) && isSupabaseConfigured
@@ -485,6 +487,88 @@ export const QrMenuPage: React.FC = () => {
         .filter((l) => l.qty > 0)
     );
   };
+
+  if (isBareMenuDirectory) {
+    return (
+      <div className="min-h-screen bg-[var(--role-bg)] text-[var(--role-text)] flex items-center justify-center p-4 sm:p-8">
+        <GlassCard variant="strong" className="w-full max-w-2xl p-7 sm:p-9 space-y-6">
+          <div className="flex items-center justify-between gap-3">
+            <RestoraLogo size="md" />
+            <Link
+              to="/"
+              className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+            >
+              ← Back to Home
+            </Link>
+          </div>
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0]">
+              Contactless Table Dining
+            </p>
+            <h1 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+              Open a Table QR Digital Menu
+            </h1>
+            <p className="text-xs text-[var(--role-text-muted)]">
+              Scan a RESTORA table QR tent at your table or enter its table token below to view that table&apos;s live menu.
+            </p>
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const t = manualTokenInput.trim();
+              if (!t) return;
+              navigate(`/menu/${encodeURIComponent(t)}`);
+            }}
+            className="flex flex-col sm:flex-row gap-2.5"
+          >
+            <input
+              type="text"
+              value={manualTokenInput}
+              onChange={(e) => setManualTokenInput(e.target.value)}
+              placeholder="Enter table QR token (e.g. from your table tent)..."
+              className="flex-1 rounded-2xl border border-[#6F4E37]/20 bg-white/80 dark:bg-white/10 px-4 py-2.5 text-sm focus:border-[#6F4E37] focus:outline-none"
+            />
+            <CrystalPrimaryButton type="submit">Open Menu</CrystalPrimaryButton>
+          </form>
+
+          {qrRecords.filter((r) => r.status === 'active').length > 0 ? (
+            <div className="space-y-2.5">
+              <p className="text-xs font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                Active Table QRs ({qrRecords.filter((r) => r.status === 'active').length})
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-60 overflow-y-auto">
+                {qrRecords
+                  .filter((r) => r.status === 'active')
+                  .slice(0, 8)
+                  .map((rec) => (
+                    <Link
+                      key={rec.id}
+                      to={`/menu/${rec.restaurantId}/${rec.tableId}?token=${encodeURIComponent(rec.token)}`}
+                      className="p-3 rounded-2xl border border-[#6F4E37]/15 bg-white/60 dark:bg-white/6 hover:border-[#6F4E37]/40 transition-colors"
+                    >
+                      <p className="text-xs font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] truncate">
+                        {rec.restaurantName}
+                      </p>
+                      <p className="text-[11px] text-[var(--role-text-muted)]">
+                        Table {rec.tableNumber} · {rec.section}
+                      </p>
+                    </Link>
+                  ))}
+              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl p-4 bg-[#E6E0F0]/55 dark:bg-white/5 text-xs text-[var(--role-text-muted)] flex flex-wrap items-center justify-between gap-3">
+              <span>No active table QR tokens published yet. Browse restaurants to reserve or view menus.</span>
+              <Link to="/restaurants" className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline">
+                Browse Restaurants →
+              </Link>
+            </div>
+          )}
+        </GlassCard>
+      </div>
+    );
+  }
 
   if (!resolution.ok) {
     return (

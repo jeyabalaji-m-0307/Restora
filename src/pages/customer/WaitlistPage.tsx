@@ -18,7 +18,9 @@ import {
   LiquidGlassSelect,
 } from '../../components/crystal';
 import { useToast } from '../../components/ui';
-import { DEMO_INDIAN_RESTAURANTS } from '../../data/indianDemoData';
+import { isDemoModeEnabled } from '../../config/environment';
+import { useAuth } from '../../hooks/useAuth';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestoraEcosystem } from '../../hooks/useRestoraEcosystem';
 import type { WaitlistStatus } from '../../services/ecosystem/ecosystemRules';
@@ -47,16 +49,23 @@ function stageIndex(status: WaitlistStatus): number {
 
 export const WaitlistPage: React.FC = () => {
   const { toast } = useToast();
+  const { profile } = useAuth();
+  const { restaurants } = useLiveCatalog();
   const { pushNotification } = useOrderTracking();
   const { waitlistEntries, joinWaitlist, advanceWaitlistStatus, cancelWaitlistEntry } =
     useRestoraEcosystem();
+  const demoAllowed = isDemoModeEnabled();
 
-  const [restaurantId, setRestaurantId] = useState(DEMO_INDIAN_RESTAURANTS[0].id);
+  const [restaurantId, setRestaurantId] = useState(restaurants[0]?.id ?? '');
   const [partySize, setPartySize] = useState('4');
   const [preferredSeating, setPreferredSeating] = useState('Lakeview Window');
   const [alternativeTimes, setAlternativeTimes] = useState<string[]>(['19:30', '21:15']);
-  const [guestName, setGuestName] = useState('Ananya Sharma');
-  const [guestPhone, setGuestPhone] = useState('+91 98204 11220');
+  const [guestName, setGuestName] = useState(
+    profile?.full_name ?? (demoAllowed ? 'Ananya Sharma' : '')
+  );
+  const [guestPhone, setGuestPhone] = useState(
+    profile?.phone ?? (demoAllowed ? '+91 98204 11220' : '')
+  );
   const [notes, setNotes] = useState('');
 
   const toggleAlternativeTime = (slot: string) => {
@@ -67,24 +76,30 @@ export const WaitlistPage: React.FC = () => {
 
   const restaurantOptions = useMemo(
     () =>
-      DEMO_INDIAN_RESTAURANTS.map((r) => ({
+      restaurants.map((r) => ({
         value: r.id,
         label: r.name,
         description: `${r.city} · ${r.cuisine}`,
       })),
-    []
+    [restaurants]
   );
 
   const myActiveEntries = useMemo(
-    () => waitlistEntries.filter((e) => e.customerId === 'cust-1'),
-    [waitlistEntries]
+    () => waitlistEntries.filter((e) => e.customerId === (profile?.id ?? 'cust-1')),
+    [profile?.id, waitlistEntries]
   );
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
-    const restaurant =
-      DEMO_INDIAN_RESTAURANTS.find((r) => r.id === restaurantId) ??
-      DEMO_INDIAN_RESTAURANTS[0];
+    const restaurant = restaurants.find((r) => r.id === restaurantId) ?? restaurants[0];
+    if (!restaurant) {
+      toast({
+        title: 'No restaurant available',
+        description: 'Waitlist is available once a live partner restaurant is published.',
+        variant: 'error',
+      });
+      return;
+    }
     if (!guestName.trim() || !guestPhone.trim()) {
       toast({
         title: 'Guest details required',

@@ -153,6 +153,7 @@ test('buildOccasionDiningPlan matches city, occasion, party size, and budget tie
     layouts
   );
 
+  assert.ok(goaPlan);
   assert.equal(goaPlan.matchedHotel.city, 'Goa');
   assert.equal(goaPlan.matchedRestaurant.city, 'Goa');
   assert.equal(goaPlan.estimatedTotalInr, goaPlan.estimatedPerGuestInr * 4);
@@ -171,8 +172,25 @@ test('buildOccasionDiningPlan matches city, occasion, party size, and budget tie
     approvedRestaurants,
     layouts
   );
+  assert.ok(ultraPlan);
   assert.equal(ultraPlan.matchedHotel.city, 'Udaipur');
   assert.ok(ultraPlan.estimatedPerGuestInr > goaPlan.estimatedPerGuestInr);
+
+  assert.equal(
+    buildOccasionDiningPlan(
+      {
+        occasion: 'romantic_anniversary',
+        city: 'Udaipur',
+        partySize: 2,
+        budgetTier: 'fine',
+        preferVirtualPreview: false,
+      },
+      [],
+      [],
+      {}
+    ),
+    null
+  );
 });
 
 test('filterDiscoveryCatalog filters accurately by city and search query', () => {

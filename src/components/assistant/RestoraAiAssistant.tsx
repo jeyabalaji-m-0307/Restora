@@ -640,7 +640,11 @@ export const RestoraAiAssistant: React.FC = () => {
                                 </span>
                                 <button
                                   type="button"
-                                  onClick={() => navigateAndCloseIfMobile('/menu/demo-table-01')}
+                                  onClick={() =>
+                                    navigateAndCloseIfMobile(
+                                      isDemoModeEnabled() ? '/menu/demo-table-01' : '/menu'
+                                    )
+                                  }
                                   className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline cursor-pointer"
                                 >
                                   <span>Open Menu</span>
@@ -663,9 +667,12 @@ export const RestoraAiAssistant: React.FC = () => {
                           </span>
                           <button
                             type="button"
-                            onClick={() =>
-                              navigateAndCloseIfMobile('/restaurant/demo-rest-surya-mahal#reserve')
-                            }
+                            onClick={() => {
+                              const targetVenue = restaurants[0]?.id;
+                              navigateAndCloseIfMobile(
+                                targetVenue ? `/restaurant/${targetVenue}#reserve` : '/reservations'
+                              );
+                            }}
                             className="hover:underline cursor-pointer"
                           >
                             Open Floor Plan →

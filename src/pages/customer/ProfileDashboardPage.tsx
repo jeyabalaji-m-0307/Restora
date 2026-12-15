@@ -79,12 +79,13 @@ import { useToast } from '../../components/ui';
 import { LuxuryPicture } from '../../components/visual/LuxuryPicture';
 import { isDemoModeEnabled } from '../../config/environment';
 import { CULINARY_MEDIA, LUXURY_HOTEL_MEDIA } from '../../config/media';
+import { isValidIndianPinCode } from '../../data/indiaGeography';
 import { formatINR } from '../../data/indianDemoData';
 import { useAuth } from '../../hooks/useAuth';
 import { useCustomerPayments } from '../../hooks/useCustomerPayments';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestoraEcosystem } from '../../hooks/useRestoraEcosystem';
-import { livePlatformService } from '../../services/livePlatformService';
+import { livePlatformService, type LiveUserAddressRow } from '../../services/livePlatformService';
 import { uploadUserAvatar } from '../../services/storageService';
 import {
   DEFAULT_CONTACT_PREFERENCES,
@@ -241,6 +242,20 @@ export const ProfileDashboardPage: React.FC = () => {
   const inlineFileInputRef = useRef<HTMLInputElement | null>(null);
   const [inlinePreview, setInlinePreview] = useState<string | null>(customer.profileImage);
   const [inlinePhotoError, setInlinePhotoError] = useState<string | null>(null);
+
+  // Saved India addresses state (Supabase `user_addresses`)
+  const [savedAddresses, setSavedAddresses] = useState<LiveUserAddressRow[]>([]);
+  const [addrLabel, setAddrLabel] = useState('Home');
+  const [addrLine1, setAddrLine1] = useState('');
+  const [addrCity, setAddrCity] = useState('');
+  const [addrState, setAddrState] = useState('Tamil Nadu');
+  const [addrPin, setAddrPin] = useState('');
+  const [savingAddr, setSavingAddr] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    void livePlatformService.fetchUserAddresses(user.id).then(setSavedAddresses);
+  }, [user?.id]);
 
   useEffect(() => {
     setInlinePreview(customer.profileImage);
@@ -927,6 +942,125 @@ export const ProfileDashboardPage: React.FC = () => {
                         </span>
                       )}
                     </div>
+                  </div>
+
+                  {/* Saved India Addresses (Supabase `user_addresses`) */}
+                  <div className="pt-4 border-t border-[#6F4E37]/12 dark:border-white/10 space-y-4">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                        Saved Indian Addresses
+                      </h3>
+                      <p className="text-xs text-[var(--role-text-muted)]">
+                        Validated with 6-digit Indian PIN codes and persisted in Supabase.
+                      </p>
+                    </div>
+                    {savedAddresses.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {savedAddresses.map((addr) => (
+                          <div
+                            key={addr.id}
+                            className="p-3.5 rounded-2xl bg-white/70 dark:bg-white/6 border border-[#6F4E37]/12 flex items-start justify-between gap-2 text-xs"
+                          >
+                            <div className="space-y-0.5">
+                              <p className="font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                                {addr.label} {addr.is_default ? '· Default' : ''}
+                              </p>
+                              <p className="text-[var(--role-text-muted)]">{addr.address_line1}</p>
+                              <p className="text-[var(--role-text-muted)]">
+                                {addr.city}, {addr.state} — {addr.pin_code}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${addr.label}`}
+                              onClick={async () => {
+                                const del = await livePlatformService.deleteUserAddress(addr.id);
+                                if (!del.error) {
+                                  setSavedAddresses((prev) => prev.filter((x) => x.id !== addr.id));
+                                  toast({ title: 'Address deleted', variant: 'info' });
+                                }
+                              }}
+                              className="text-[#9E3A33] hover:underline font-bold cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (!user?.id) {
+                          toast({
+                            title: 'Sign in required',
+                            description: 'Sign in with a customer account to save addresses in Supabase.',
+                            variant: 'info',
+                          });
+                          return;
+                        }
+                        if (!addrLine1.trim() || !addrCity.trim() || !isValidIndianPinCode(addrPin)) {
+                          toast({
+                            title: 'Invalid address fields',
+                            description: 'Enter street line, city, and a valid 6-digit Indian PIN code.',
+                            variant: 'error',
+                          });
+                          return;
+                        }
+                        setSavingAddr(true);
+                        const res = await livePlatformService.saveUserAddress(user.id, {
+                          label: addrLabel.trim() || 'Home',
+                          address_line1: addrLine1.trim(),
+                          address_line2: null,
+                          locality: null,
+                          city: addrCity.trim(),
+                          district: null,
+                          state: addrState.trim() || 'India',
+                          pin_code: addrPin.trim(),
+                          is_default: savedAddresses.length === 0,
+                        });
+                        setSavingAddr(false);
+                        if (res.error) {
+                          toast({ title: 'Could not save address', description: res.error, variant: 'error' });
+                          return;
+                        }
+                        const refreshed = await livePlatformService.fetchUserAddresses(user.id);
+                        setSavedAddresses(refreshed);
+                        setAddrLine1('');
+                        setAddrCity('');
+                        setAddrPin('');
+                        toast({ title: 'Address saved to Supabase', variant: 'success' });
+                      }}
+                      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-end"
+                    >
+                      <GlassInput
+                        label="Label"
+                        value={addrLabel}
+                        onChange={(e) => setAddrLabel(e.target.value)}
+                        placeholder="Home / Work"
+                      />
+                      <GlassInput
+                        label="Street Address"
+                        value={addrLine1}
+                        onChange={(e) => setAddrLine1(e.target.value)}
+                        placeholder="14 Cathedral Road"
+                      />
+                      <GlassInput
+                        label="City"
+                        value={addrCity}
+                        onChange={(e) => setAddrCity(e.target.value)}
+                        placeholder="Chennai"
+                      />
+                      <GlassInput
+                        label="PIN Code (6 digits)"
+                        value={addrPin}
+                        onChange={(e) => setAddrPin(e.target.value)}
+                        placeholder="600004"
+                      />
+                      <CrystalPrimaryButton type="submit" size="sm" isLoading={savingAddr}>
+                        Save Address
+                      </CrystalPrimaryButton>
+                    </form>
                   </div>
 
                   {/* Contact Preferences */}

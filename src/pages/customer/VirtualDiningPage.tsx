@@ -38,6 +38,8 @@ import {
 import { Architectural2DFloorPlan } from '../../components/virtual-dining/Architectural2DFloorPlan';
 import type { VirtualCameraMode } from '../../components/virtual-dining/VirtualRestaurant3DCanvas';
 import { useToast } from '../../components/ui';
+import { isDemoModeEnabled } from '../../config/environment';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestora3Ecosystem } from '../../hooks/useRestora3Ecosystem';
 import { useVirtualDining } from '../../hooks/useVirtualDining';
@@ -65,6 +67,9 @@ export const VirtualDiningPage: React.FC = () => {
   const { toast } = useToast();
   const { addBooking } = useOrderTracking();
   const { logActivity } = useRestora3Ecosystem();
+  const { restaurants } = useLiveCatalog();
+  const demoAllowed = isDemoModeEnabled();
+  const effectiveVenueId = id ?? (demoAllowed ? 'demo-rest-surya-mahal' : restaurants[0]?.id ?? '');
   const {
     getLayout,
     sessionId,
@@ -80,7 +85,7 @@ export const VirtualDiningPage: React.FC = () => {
     setLightingPreset,
   } = useVirtualDining();
 
-  const layout = getLayout(id);
+  const layout = getLayout(effectiveVenueId);
   const selectedSeatIds = getSelectedSeatIds(layout.restaurantId);
   const seatLocks = getSeatLocks(layout.restaurantId);
   const stats = useMemo(() => computeVenueSeatingStats(layout), [layout]);

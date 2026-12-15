@@ -79,6 +79,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { FLOOR_STATUS_LABELS, TABLE_CATEGORY_LABELS } from '../lib/tableGeometry';
 import { livePlatformService, type LiveHolidayRow } from '../services/livePlatformService';
 import { portalService } from '../services/portalService';
+import { qrMenuService } from '../services/qrMenuService';
 import type { MenuItem, Restaurant } from '../types';
 import { KitchenOrders } from './staff/KitchenOrders';
 import { OrdersManagement } from './owner/OrdersManagement';
@@ -165,6 +166,10 @@ export const OwnerDashboardPage: React.FC = () => {
   const [newDishCategory, setNewDishCategory] = useState(DEMO_MENU_CATEGORIES[0]?.id ?? 'cat-mains');
   const [newDishDietary, setNewDishDietary] = useState<'veg' | 'vegan' | 'non_veg'>('veg');
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [addTableOpen, setAddTableOpen] = useState(false);
+  const [newTableNumber, setNewTableNumber] = useState('T01');
+  const [newTableSection, setNewTableSection] = useState<'AC Hall' | 'Courtyard' | 'Garden' | 'Rooftop'>('AC Hall');
+  const [newTableCapacity, setNewTableCapacity] = useState('4');
 
   // Liquid Crystal filter & settings states
   const [resStatusFilter, setResStatusFilter] = useState<string>('all');
@@ -240,7 +245,18 @@ export const OwnerDashboardPage: React.FC = () => {
     moveTablePosition(tableId, x, y);
   };
 
-  const handleStatusChange = (tableId: string, status: FloorTableStatus) => {
+  const handleStatusChange = async (tableId: string, status: FloorTableStatus) => {
+    if (!demoAllowed && isSupabaseConfigured && supabase) {
+      const dbStatus =
+        status === 'unavailable' || status === 'cleaning'
+          ? 'inactive'
+          : status;
+      const res = await portalService.updateTableStatus(tableId, dbStatus);
+      if (res.error) {
+        toast({ title: 'Could not update table status', description: res.error, variant: 'error' });
+        return;
+      }
+    }
     updateTableStatus(tableId, status);
     toast({ title: `Table marked ${FLOOR_STATUS_LABELS[status]}`, variant: 'info' });
   };
@@ -250,12 +266,31 @@ export const OwnerDashboardPage: React.FC = () => {
     toast({ title: `Table category updated to ${TABLE_CATEGORY_LABELS[category]}`, variant: 'info' });
   };
 
-  const handleRotateQr = (tableId: string) => {
+  const handleRotateQr = async (tableId: string) => {
+    if (!demoAllowed && isSupabaseConfigured && supabase) {
+      const res = await qrMenuService.generateTableQrToken(tableId);
+      if (res.error) {
+        toast({ title: 'Could not regenerate QR token', description: res.error, variant: 'error' });
+        return;
+      }
+      toast({ title: 'QR token regenerated', description: 'Table QR URL updated in Supabase.', variant: 'success' });
+    } else {
+      toast({ title: 'QR token regenerated (Preview)', variant: 'success' });
+    }
     rotateTableQr(tableId);
-    toast({ title: 'QR token regenerated (Preview)', variant: 'success' });
   };
 
-  const handleAssignWaiter = (tableId: string, waiterName: string) => {
+  const handleAssignWaiter = async (tableId: string, waiterName: string) => {
+    if (!demoAllowed && isSupabaseConfigured && supabase) {
+      const staffMember = staff.find((s) => s.fullName === waiterName);
+      if (staffMember) {
+        const res = await portalService.assignWaiterToTable(tableId, staffMember.id, waiterName);
+        if (res.error) {
+          toast({ title: 'Could not assign waiter', description: res.error, variant: 'error' });
+          return;
+        }
+      }
+    }
     assignTableWaiter(tableId, waiterName);
     toast({ title: `Assigned ${waiterName}`, variant: 'success' });
   };
@@ -316,14 +351,32 @@ export const OwnerDashboardPage: React.FC = () => {
     });
   }, [resDateFilter, resStatusFilter, reservations]);
 
-  const handleAddCategory = (e: React.FormEvent) => {
+  const handleAddCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCategoryName.trim()) return;
+    const targetRestId = activeRestaurantId || ownerRestaurants[0]?.id;
+    if (!demoAllowed && isSupabaseConfigured && supabase && targetRestId) {
+      const res = await portalService.createMenuCategory(targetRestId, {
+        name: newCategoryName.trim(),
+        description: 'Created from Owner Command Centre',
+        sort_order: categories.length + 1,
+      });
+      if (res.error) {
+        toast({ title: 'Could not create category', description: res.error, variant: 'error' });
+        return;
+      }
+      const refreshed = await portalService.getRestaurantMenu(targetRestId);
+      setCategories(refreshed.categories);
+      setNewCategoryName('');
+      toast({ title: 'Category saved in Supabase', variant: 'success' });
+      return;
+    }
+
     setCategories((prev) => [
       ...prev,
       {
         id: `cat-${Date.now()}`,
-        restaurant_id: 'demo-rest-surya-mahal',
+        restaurant_id: targetRestId || 'demo-rest-surya-mahal',
         name: newCategoryName.trim(),
         description: 'Custom menu section',
         sort_order: prev.length + 1,
@@ -334,15 +387,64 @@ export const OwnerDashboardPage: React.FC = () => {
     toast({ title: 'Category created', variant: 'success' });
   };
 
+  const handleAddTable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTableNumber.trim()) return;
+    const targetRestId = activeRestaurantId || ownerRestaurants[0]?.id;
+    if (!targetRestId) {
+      toast({
+        title: 'Register a restaurant first',
+        description: 'Create your venue profile before adding dining tables.',
+        variant: 'info',
+      });
+      return;
+    }
+    if (!demoAllowed && isSupabaseConfigured && supabase) {
+      const cap = Math.max(1, Number(newTableCapacity) || 4);
+      const res = await portalService.upsertTable(targetRestId, {
+        table_number: newTableNumber.trim().toUpperCase(),
+        label: `Table ${newTableNumber.trim().toUpperCase()}`,
+        section: newTableSection,
+        capacity: cap,
+        min_party_size: 1,
+        status: 'available',
+      });
+      if (res.error) {
+        toast({ title: 'Could not save table in Supabase', description: res.error, variant: 'error' });
+        return;
+      }
+      setAddTableOpen(false);
+      toast({ title: `Table ${newTableNumber.trim().toUpperCase()} saved to Supabase`, variant: 'success' });
+    }
+  };
+
   return (
     <RoleShellLayout
       roleTheme="owner"
-      portalName="Surya Mahal Lake Courtyard"
+      portalName={
+        ownerRestaurants[0]?.name ||
+        (demoAllowed ? 'Surya Mahal Lake Courtyard' : 'Owner Command Centre')
+      }
       roleLabel="Restaurant Owner"
       welcomeTitle="Restaurant Operations Suite"
       welcomeSubtitle="Orchestrate live floor seating, reservations, QR table menus, kitchen orders, and revenue intelligence."
       navItems={navItems}
     >
+      {!demoAllowed && ownerRestaurants.length === 0 && (
+        <GlassCard variant="lavender" className="mb-6 p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+              No Restaurant Registered Under This Owner Account Yet
+            </p>
+            <p className="text-xs text-[var(--role-text-muted)]">
+              Submit your venue details to unlock live table creation, menu catalogs, QR menus, and reservations in Supabase.
+            </p>
+          </div>
+          <CrystalPrimaryButton size="sm" onClick={() => (window.location.href = '/signup/restaurant')}>
+            Register Restaurant
+          </CrystalPrimaryButton>
+        </GlassCard>
+      )}
       {/* OVERVIEW — UNIFIED OWNER COMMAND CENTER */}
       {section === 'overview' && <OwnerCommandOverview />}
 
@@ -443,7 +545,14 @@ export const OwnerDashboardPage: React.FC = () => {
                     {res.status === 'pending' && (
                       <CrystalPrimaryButton
                         size="sm"
-                        onClick={() => {
+                        onClick={async () => {
+                          if (!demoAllowed && isSupabaseConfigured && supabase) {
+                            const r = await portalService.updateReservationStatus(res.id, 'confirmed');
+                            if (r.error) {
+                              toast({ title: 'Update failed', description: r.error, variant: 'error' });
+                              return;
+                            }
+                          }
                           updateBookingStatus(res.id, 'confirmed');
                           toast({ title: 'Reservation confirmed', variant: 'success' });
                         }}
@@ -454,7 +563,14 @@ export const OwnerDashboardPage: React.FC = () => {
                     {res.status === 'confirmed' && (
                       <CrystalSecondaryButton
                         size="sm"
-                        onClick={() => {
+                        onClick={async () => {
+                          if (!demoAllowed && isSupabaseConfigured && supabase) {
+                            const r = await portalService.updateReservationStatus(res.id, 'completed');
+                            if (r.error) {
+                              toast({ title: 'Update failed', description: r.error, variant: 'error' });
+                              return;
+                            }
+                          }
                           updateBookingStatus(res.id, 'completed');
                           toast({ title: 'Reservation completed', variant: 'info' });
                         }}
@@ -472,6 +588,27 @@ export const OwnerDashboardPage: React.FC = () => {
 
       {/* TABLE MANAGEMENT */}
       {section === 'tables' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-extrabold">Dining Tables</h2>
+              <p className="text-xs text-[var(--role-text-muted)]">
+                Create and manage physical table numbers linked to reservations and QR menus.
+              </p>
+            </div>
+            <CrystalPrimaryButton
+              size="sm"
+              leftIcon={<Plus className="h-4 w-4" />}
+              onClick={() => setAddTableOpen(true)}
+            >
+              Add Table
+            </CrystalPrimaryButton>
+          </div>
+          {tables.length === 0 ? (
+            <GlassCard className="p-8 text-center text-xs text-[var(--role-text-muted)]">
+              No tables configured yet. Click Add Table to create your first dining table in Supabase.
+            </GlassCard>
+          ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {tables.map((t) => (
             <GlassCard key={t.id} variant="strong" className="p-5 space-y-3">
@@ -501,6 +638,8 @@ export const OwnerDashboardPage: React.FC = () => {
             </GlassCard>
           ))}
         </div>
+          )}
+        </div>
       )}
 
       {/* FLOOR PLAN */}
@@ -527,11 +666,13 @@ export const OwnerDashboardPage: React.FC = () => {
         </GlassCard>
       )}
 
-      {/* VIRTUAL 3D ENVIRONMENT STUDIO (RESTORA 4.0) */}
+      {/* VIRTUAL 3D ENVIRONMENT STUDIO */}
       {section === 'virtual-studio' && <OwnerVirtualStudio />}
 
       {/* QR CODE MANAGER */}
-      {section === 'qr-manager' && <QrManagerPanel mode="owner" />}
+      {section === 'qr-manager' && (
+        <QrManagerPanel mode="owner" defaultRestaurantId={activeRestaurantId ?? undefined} />
+      )}
 
       {/* DIGITAL MENU */}
       {section === 'menu' && (
@@ -578,11 +719,18 @@ export const OwnerDashboardPage: React.FC = () => {
                   </span>
                   <LiquidGlassSwitch
                     checked={item.is_available}
-                    onChange={(next) =>
+                    onChange={async (next) => {
+                      if (!demoAllowed && isSupabaseConfigured && supabase) {
+                        const res = await portalService.toggleMenuItemAvailability(item.id, next);
+                        if (res.error) {
+                          toast({ title: 'Could not update availability', description: res.error, variant: 'error' });
+                          return;
+                        }
+                      }
                       setMenuItems((prev) =>
                         prev.map((m) => (m.id === item.id ? { ...m, is_available: next } : m))
-                      )
-                    }
+                      );
+                    }}
                   />
                 </div>
               </div>
@@ -861,6 +1009,42 @@ export const OwnerDashboardPage: React.FC = () => {
           </GlassCard>
         </div>
       )}
+
+      {/* Add Table Modal */}
+      <GlassModal
+        open={addTableOpen}
+        onClose={() => setAddTableOpen(false)}
+        title="Add Dining Table"
+        subtitle="Creates a live table entry ready for reservations and unique QR generation."
+      >
+        <form onSubmit={handleAddTable} className="space-y-4">
+          <GlassInput
+            label="Table Number (e.g. T01, A-02)"
+            value={newTableNumber}
+            onChange={(e) => setNewTableNumber(e.target.value)}
+          />
+          <GlassInput
+            label="Seating Capacity"
+            type="number"
+            value={newTableCapacity}
+            onChange={(e) => setNewTableCapacity(e.target.value)}
+          />
+          <LiquidGlassRadio
+            label="Section"
+            value={newTableSection}
+            onChange={(v) => setNewTableSection(v as typeof newTableSection)}
+            options={[
+              { value: 'AC Hall', label: 'AC Hall' },
+              { value: 'Courtyard', label: 'Courtyard' },
+              { value: 'Garden', label: 'Garden' },
+              { value: 'Rooftop', label: 'Rooftop' },
+            ]}
+          />
+          <CrystalPrimaryButton type="submit" className="w-full">
+            Save Table
+          </CrystalPrimaryButton>
+        </form>
+      </GlassModal>
 
       {/* Add Dish Modal */}
       <GlassModal

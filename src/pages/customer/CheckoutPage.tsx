@@ -445,7 +445,7 @@ export const CheckoutPage: React.FC = () => {
             <span>Back to My Bookings</span>
           </Link>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
-            RESTORA Payments 1.0 Checkout
+            RESTORA Checkout
           </h1>
           <p className="text-xs text-[var(--role-text-muted)]">
             {isDemoModeEnabled()

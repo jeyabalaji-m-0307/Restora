@@ -32,10 +32,8 @@ import {
 } from '../../components/orders/OrderStatusCard';
 import { DigitalBookingPassModal } from '../../components/reservations/DigitalBookingPassModal';
 import { useToast } from '../../components/ui';
-import {
-  DEMO_INDIAN_RESTAURANTS,
-  type DemoReservation,
-} from '../../data/indianDemoData';
+import type { DemoReservation } from '../../data/indianDemoData';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import {
   categorizeBookings,
@@ -48,6 +46,7 @@ export const MyBookingsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
+  const { restaurants } = useLiveCatalog();
   const {
     bookings,
     orders,
@@ -167,7 +166,7 @@ export const MyBookingsPage: React.FC = () => {
       specialInstructions?: string;
     }
   ) => {
-    const restaurant = DEMO_INDIAN_RESTAURANTS.find((r) => r.id === booking.restaurantId);
+    const restaurant = restaurants.find((r) => r.id === booking.restaurantId);
     const created = placeFoodOrder({
       reservationId: booking.id,
       bookingCode: booking.bookingCode,

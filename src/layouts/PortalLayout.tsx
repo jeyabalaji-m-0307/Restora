@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, Bell, Database, LogOut, Menu, X } from 'lucide-react';
@@ -35,6 +35,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
   const navigate = useNavigate();
   const { user, profile, signOut } = useAuth();
   const { toast } = useToast();
+  const notifChannelSuffix = useId().replace(/:/g, '');
 
   const activeNav = navItems.find((item) =>
     item.end ? pathname === item.to : pathname.startsWith(item.to)
@@ -58,7 +59,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
       });
 
     const channel = supabase
-      .channel(`notifications:${user.id}`)
+      .channel(`notifications:${user.id}:${notifChannelSuffix}`)
       .on(
         'postgres_changes',
         {
@@ -79,7 +80,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
       active = false;
       void supabase?.removeChannel(channel);
     };
-  }, [toast, user]);
+  }, [notifChannelSuffix, toast, user]);
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 

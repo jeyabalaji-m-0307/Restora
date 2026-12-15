@@ -174,7 +174,7 @@ export const GlobalNetworkDiscoverySection: React.FC<GlobalNetworkDiscoverySecti
         <div className="space-y-1.5 max-w-3xl">
           <p className="text-xs font-bold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0] inline-flex items-center gap-1.5">
             <Globe2 className="h-3.5 w-3.5" />
-            <span>RESTORA 5.0 · Global Hospitality Network (Demonstration Portfolio)</span>
+            <span>RESTORA · Global Hospitality Network</span>
           </p>
           <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
             Explore Global Destinations, Partner Groups &amp; Venues
@@ -625,7 +625,7 @@ export const GlobalNetworkDiscoverySection: React.FC<GlobalNetworkDiscoverySecti
         <ShieldCheck className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0" />
         <span>
           All international properties, hospitality groups, local schedules, and rates displayed
-          above are clearly labeled demonstration records built to showcase RESTORA 5.0’s global
+          above are clearly labeled demonstration records built to showcase RESTORA’s global
           multi-property architecture.
         </span>
       </div>

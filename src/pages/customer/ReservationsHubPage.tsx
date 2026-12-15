@@ -31,14 +31,17 @@ import { IndividualSeatSelectorPanel } from '../../components/reservations/Indiv
 import { LiquidAvailabilityCalendar } from '../../components/reservations/LiquidAvailabilityCalendar';
 import { SmartWaitlistDrawerCard } from '../../components/reservations/SmartWaitlistDrawerCard';
 import { useToast } from '../../components/ui';
-import { DEMO_INDIAN_RESTAURANTS, type DemoReservation } from '../../data/indianDemoData';
-import { LUXURY_HOTELS } from '../../data/luxuryHotelsData';
+import { isDemoModeEnabled } from '../../config/environment';
+import type { DemoReservation } from '../../data/indianDemoData';
 import { useAuth } from '../../hooks/useAuth';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestora3Ecosystem } from '../../hooks/useRestora3Ecosystem';
 import { useRestoraEcosystem, type EventOccasion } from '../../hooks/useRestoraEcosystem';
 import { useVirtualDining } from '../../hooks/useVirtualDining';
 import { formatDisplayDate, formatIsoDate } from '../../lib/crystalCalendar';
+import { isSupabaseConfigured } from '../../lib/supabase';
+import { reservationService } from '../../services/reservationService';
 import {
   buildGroupTableArrangement,
   DEMO_PAYMENT_OPTIONS,
@@ -72,6 +75,8 @@ const PARTY_SIZE_PRESETS = [2, 4, 6, 8, 12, 16];
 export const ReservationsHubPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { profile } = useAuth();
+  const demoAllowed = isDemoModeEnabled();
+  const { restaurants, hotels } = useLiveCatalog();
   const { toast } = useToast();
   const { addBooking, tables } = useOrderTracking();
   const { createEventBooking } = useRestoraEcosystem();
@@ -100,9 +105,9 @@ export const ReservationsHubPage: React.FC = () => {
   const [selectedPropertyOrCity, setSelectedPropertyOrCity] = useState<string>('all');
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>(
     initialRestaurantParam &&
-      DEMO_INDIAN_RESTAURANTS.some((r) => r.id === initialRestaurantParam)
+      restaurants.some((r) => r.id === initialRestaurantParam)
       ? initialRestaurantParam
-      : DEMO_INDIAN_RESTAURANTS[0]?.id ?? 'demo-rest-surya-mahal'
+      : restaurants[0]?.id ?? ''
   );
 
   const todayIso = useMemo(() => formatIsoDate(new Date()), []);
@@ -113,10 +118,14 @@ export const ReservationsHubPage: React.FC = () => {
   const [seatingPreference, setSeatingPreference] = useState<string>('Window Seating');
   const [occasion, setOccasion] = useState<string>('None');
   const [specialRequests, setSpecialRequests] = useState<string>('');
-  const [guestName, setGuestName] = useState<string>(profile?.full_name || 'Ananya Sharma');
-  const [guestPhone, setGuestPhone] = useState<string>(profile?.phone || '+91 98201 44120');
+  const [guestName, setGuestName] = useState<string>(
+    profile?.full_name || (demoAllowed ? 'Ananya Sharma' : '')
+  );
+  const [guestPhone, setGuestPhone] = useState<string>(
+    profile?.phone || (demoAllowed ? '+91 98201 44120' : '')
+  );
   const [guestEmail, setGuestEmail] = useState<string>(
-    profile?.email || 'ananya.sharma@restora.demo'
+    profile?.email || (demoAllowed ? 'ananya.sharma@restora.demo' : '')
   );
   const [paymentOption, setPaymentOption] =
     useState<NonNullable<DemoReservation['paymentOption']>>('pay_at_venue');
@@ -135,14 +144,14 @@ export const ReservationsHubPage: React.FC = () => {
 
   // Property & Destination options
   const propertyOrCityOptions = useMemo(() => {
-    const cities = Array.from(new Set(DEMO_INDIAN_RESTAURANTS.map((r) => r.city)));
+    const cities = Array.from(new Set(restaurants.map((r) => r.city)));
     return [
       {
         value: 'all',
         label: 'All Luxury Properties & Destinations',
-        description: `${LUXURY_HOTELS.length} hotels · ${DEMO_INDIAN_RESTAURANTS.length} restaurants`,
+        description: `${hotels.length} hotels · ${restaurants.length} restaurants`,
       },
-      ...LUXURY_HOTELS.map((h) => ({
+      ...hotels.map((h) => ({
         value: `hotel:${h.id}`,
         label: `${h.name} (${h.city})`,
         description: h.propertyCategory,
@@ -153,7 +162,7 @@ export const ReservationsHubPage: React.FC = () => {
         description: 'All curated dining rooms in destination',
       })),
     ];
-  }, []);
+  }, [hotels, restaurants]);
 
   const filteredRestaurants = useMemo(() => {
     const normalizedDest =
@@ -161,11 +170,11 @@ export const ReservationsHubPage: React.FC = () => {
         ? 'all'
         : selectedPropertyOrCity.replace(/^(hotel:|city:)/, '');
     return filterRestaurantsForReservation({
-      restaurants: DEMO_INDIAN_RESTAURANTS,
+      restaurants,
       mode,
       destinationOrProperty: normalizedDest,
     });
-  }, [mode, selectedPropertyOrCity]);
+  }, [mode, restaurants, selectedPropertyOrCity]);
 
   // Keep selectedRestaurantId valid whenever filters narrow the list
   useEffect(() => {
@@ -178,26 +187,24 @@ export const ReservationsHubPage: React.FC = () => {
   }, [filteredRestaurants, selectedRestaurantId]);
 
   const activeRestaurant = useMemo(
-    () =>
-      DEMO_INDIAN_RESTAURANTS.find((r) => r.id === selectedRestaurantId) ??
-      DEMO_INDIAN_RESTAURANTS[0],
-    [selectedRestaurantId]
+    () => restaurants.find((r) => r.id === selectedRestaurantId) ?? restaurants[0],
+    [restaurants, selectedRestaurantId]
   );
 
   const associatedHotel = useMemo(
-    () => findHotelForRestaurant(activeRestaurant.id),
-    [activeRestaurant.id]
+    () => (activeRestaurant ? findHotelForRestaurant(activeRestaurant.id) : undefined),
+    [activeRestaurant]
   );
 
   const timeSlots = useMemo(
     () =>
       generateMockTimeSlots(
-        activeRestaurant.id,
+        activeRestaurant?.id ?? '',
         selectedDate,
         partySize,
         seatingPreference
       ),
-    [activeRestaurant.id, partySize, seatingPreference, selectedDate]
+    [activeRestaurant?.id, partySize, seatingPreference, selectedDate]
   );
 
   // Sync selectedTime if current time became waitlist_only on date switch
@@ -211,10 +218,10 @@ export const ReservationsHubPage: React.FC = () => {
 
   // Live 3D Seat state from shared Virtual Dining context
   const venueLayout = useMemo(
-    () => getLayout(activeRestaurant.id),
-    [activeRestaurant.id, getLayout]
+    () => getLayout(activeRestaurant?.id ?? 'unassigned'),
+    [activeRestaurant?.id, getLayout]
   );
-  const selectedSeatIds = getSelectedSeatIds(activeRestaurant.id);
+  const selectedSeatIds = getSelectedSeatIds(activeRestaurant?.id ?? '');
   const allVenueSeats = useMemo(
     () => extractSelectableSeatsByCategory(venueLayout, 'all'),
     [venueLayout]
@@ -226,7 +233,7 @@ export const ReservationsHubPage: React.FC = () => {
 
   const groupArrangement = useMemo(
     () =>
-      partySize >= 6 || mode === 'group_dining'
+      (partySize >= 6 || mode === 'group_dining') && activeRestaurant
         ? buildGroupTableArrangement({
             guestCount: partySize,
             preferredZone: seatingPreference,
@@ -236,7 +243,7 @@ export const ReservationsHubPage: React.FC = () => {
             time: selectedTime,
           })
         : null,
-    [activeRestaurant.name, mode, occasion, partySize, seatingPreference, selectedDate, selectedTime]
+    [activeRestaurant, mode, occasion, partySize, seatingPreference, selectedDate, selectedTime]
   );
 
   const handleModeSwitch = (nextMode: ReservationCategoryType) => {
@@ -259,6 +266,7 @@ export const ReservationsHubPage: React.FC = () => {
   };
 
   const handleToggleSeat = (seatId: string) => {
+    if (!activeRestaurant) return;
     const res = toggleSeatForVenue(activeRestaurant.id, seatId);
     if (!res.ok) {
       toast({
@@ -283,12 +291,80 @@ export const ReservationsHubPage: React.FC = () => {
     });
   };
 
-  const handleConfirmReservation = () => {
-    const bookingCode = generateDemoConfirmationCode(mode);
+  const handleConfirmReservation = async () => {
+    if (!activeRestaurant) {
+      toast({
+        title: 'No restaurant selected',
+        description: 'Please select an approved restaurant first.',
+        variant: 'error',
+      });
+      return;
+    }
+
+    if (!demoAllowed && (!guestName.trim() || !guestEmail.trim())) {
+      toast({
+        title: 'Guest details required',
+        description: 'Please enter your name and email address to confirm your reservation.',
+        variant: 'info',
+      });
+      return;
+    }
+
     const availableFloorTable =
       tables.find((t) => t.status === 'available' && t.capacity >= Math.min(partySize, 8)) ??
       tables.find((t) => t.status === 'available') ??
       tables[0];
+
+    let bookingCode = generateDemoConfirmationCode(mode);
+    let persistedBookingId = `res-${Date.now()}`;
+
+    if (!demoAllowed && isSupabaseConfigured) {
+      if (!profile?.id) {
+        toast({
+          title: 'Sign in required',
+          description: 'Please sign in to your RESTORA customer account to confirm a live reservation.',
+          variant: 'info',
+        });
+        return;
+      }
+      const availRes = await reservationService.getAvailableTables({
+        restaurantId: activeRestaurant.id,
+        reservationDate: selectedDate,
+        startTime: selectedTime,
+        partySize,
+      });
+      const liveTable = availRes.data?.[0];
+      if (!liveTable?.table_id) {
+        toast({
+          title: 'No available table found',
+          description:
+            availRes.error ?? 'No bookable dining tables match this date, time, and party size in Supabase.',
+          variant: 'error',
+        });
+        return;
+      }
+      const rpcRes = await reservationService.createReservation({
+        restaurantId: activeRestaurant.id,
+        tableId: liveTable.table_id,
+        reservationDate: selectedDate,
+        startTime: selectedTime,
+        partySize,
+        guestName: guestName.trim(),
+        guestEmail: guestEmail.trim(),
+        guestPhone: guestPhone.trim() || undefined,
+        specialRequests: specialRequests.trim() || undefined,
+      });
+      if (rpcRes.error || !rpcRes.data) {
+        toast({
+          title: 'Reservation could not be confirmed',
+          description: rpcRes.error ?? 'Table is no longer available for this slot.',
+          variant: 'error',
+        });
+        return;
+      }
+      bookingCode = rpcRes.data.booking_code ?? bookingCode;
+      persistedBookingId = rpcRes.data.id ?? persistedBookingId;
+    }
 
     const primarySeat = selectedSeatDescriptors[0];
     const resolvedTableNumber =
@@ -309,14 +385,14 @@ export const ReservationsHubPage: React.FC = () => {
     });
 
     const newBooking: DemoReservation = {
-      id: `res-${Date.now()}`,
+      id: persistedBookingId,
       bookingCode,
       restaurantId: activeRestaurant.id,
       restaurantName: activeRestaurant.name,
       city: activeRestaurant.city,
-      guestName: guestName.trim() || 'Ananya Sharma',
-      guestPhone: guestPhone.trim() || '+91 98201 44120',
-      guestEmail: guestEmail.trim() || 'ananya.sharma@restora.demo',
+      guestName: guestName.trim() || 'RESTORA Guest',
+      guestPhone: guestPhone.trim() || '',
+      guestEmail: guestEmail.trim() || '',
       date: selectedDate,
       time: selectedTime,
       partySize,
@@ -392,7 +468,7 @@ export const ReservationsHubPage: React.FC = () => {
             ? `${occasion} bespoke floral & candle setup`
             : 'Signature architectural candle styling',
         specialRequirements:
-          specialRequests.trim() || 'Curated hospitality setup via RESTORA 5.0 Reservations Hub',
+          specialRequests.trim() || 'Curated hospitality setup via RESTORA Reservations Hub',
         estimatedPackageInr: partySize * 3200,
       });
     }
@@ -408,8 +484,10 @@ export const ReservationsHubPage: React.FC = () => {
     setConfirmedBooking(newBooking);
     setStage(4);
     toast({
-      title: `Simulated Confirmation ${bookingCode}`,
-      description: 'Synced across My Bookings, 3D Seating, and Management Portals.',
+      title: `Reservation Confirmed · ${bookingCode}`,
+      description: demoAllowed
+        ? 'Synced across My Bookings, 3D Seating, and Management Portals (Preview).'
+        : 'Saved in Supabase and synced across your bookings.',
       variant: 'success',
     });
   };
@@ -421,6 +499,30 @@ export const ReservationsHubPage: React.FC = () => {
     setStage(1);
   };
 
+  if (!activeRestaurant) {
+    return (
+      <div className="min-h-[65vh] max-w-3xl mx-auto px-4 py-16 flex items-center justify-center">
+        <GlassCard variant="strong" className="p-8 sm:p-10 text-center space-y-4 w-full">
+          <Sparkles className="h-8 w-8 text-[#6F4E37] dark:text-[#E6E0F0] mx-auto" />
+          <h1 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+            Reservations Hub Ready
+          </h1>
+          <p className="text-sm text-[var(--role-text-muted)] max-w-md mx-auto leading-relaxed">
+            No live partner restaurants are published in Supabase yet. Once a restaurant partner registers and receives approval, live dining tables and slots appear here.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-2">
+            <Link to="/restaurants">
+              <CrystalPrimaryButton size="sm">Browse Directory</CrystalPrimaryButton>
+            </Link>
+            <Link to="/signup/restaurant">
+              <CrystalSecondaryButton size="sm">Register a Restaurant</CrystalSecondaryButton>
+            </Link>
+          </div>
+        </GlassCard>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen pb-24 pt-6 sm:pt-8">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
@@ -430,7 +532,7 @@ export const ReservationsHubPage: React.FC = () => {
             <div className="max-w-2xl">
               <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#6F4E37]">
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>RESTORA 5.0 · Intelligent Reservation Ecosystem</span>
+                <span>RESTORA · Intelligent Reservation Ecosystem</span>
               </div>
               <h1 className="mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight text-[#2A1D15]">
                 Reserve Tables, Suites &amp; Individual 3D Seats

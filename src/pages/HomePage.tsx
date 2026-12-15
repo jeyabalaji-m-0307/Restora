@@ -272,7 +272,7 @@ export const HomePage: React.FC = () => {
   const [nearbyCity, setNearbyCity] = useState('Chennai');
   const [activeCollectionId, setActiveCollectionId] = useState(CURATED_DINING_COLLECTIONS[0].id);
 
-  const { tasteProfile } = useRestora3Ecosystem();
+  const { tasteProfile, platformOffers } = useRestora3Ecosystem();
   const {
     restaurants,
     hotels,
@@ -421,7 +421,7 @@ export const HomePage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-[#E6E0F0]">
               <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/14 backdrop-blur-md border border-white/22">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>RESTORA 5.0 · Intelligent Hospitality Network</span>
+                <span>RESTORA · Intelligent Hospitality Network</span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-[#E5E4E2]/85">
                 <MapPin className="h-3.5 w-3.5 text-[#E6E0F0]" aria-hidden="true" />
@@ -430,7 +430,7 @@ export const HomePage: React.FC = () => {
             </div>
 
             <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.03]">
-              Discover. Connect. Experience.
+              Where Dining Meets Digital.
             </h1>
 
             <p className="text-base sm:text-lg text-[#E5E4E2]/92 leading-relaxed max-w-2xl">
@@ -456,7 +456,7 @@ export const HomePage: React.FC = () => {
                 <ArrowRight className="h-4 w-4 text-[#E6E0F0]" />
               </Link>
               <Link
-                to="/menu/demo-table-01"
+                to="/menu"
                 className="inline-flex items-center gap-2 h-12 px-5 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/22 text-sm font-semibold text-white transition-all whitespace-nowrap"
               >
                 <QrCode className="h-4 w-4 text-[#E6E0F0]" />
@@ -510,7 +510,7 @@ export const HomePage: React.FC = () => {
                 value={searchText}
                 onChange={setSearchText}
                 suggestions={heroSuggestions}
-                placeholder="Surya Mahal, Tandoor, Coastal..."
+                placeholder="Search restaurant, city, or cuisine..."
                 onSelectSuggestion={(item) => {
                   if (item.category === 'restaurant') {
                     const match = restaurants.find((r) => r.name === item.label);
@@ -655,11 +655,22 @@ export const HomePage: React.FC = () => {
 
           <CustomerTasteProfileCard compactHeader />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {personalizedRecommendations.map((item) => (
-              <RecommendationCard key={item.id} item={item} />
-            ))}
-          </div>
+          {personalizedRecommendations.length === 0 ? (
+            <GlassCard className="p-8 text-center">
+              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                Taste profile ready for live dining matches
+              </p>
+              <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                Verified hospitality venues matching your selections will appear here once published by RESTORA partners.
+              </p>
+            </GlassCard>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {personalizedRecommendations.map((item) => (
+                <RecommendationCard key={item.id} item={item} />
+              ))}
+            </div>
+          )}
         </section>
       </ScrollReveal>
 
@@ -688,16 +699,27 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {featured.map((rest) => (
-              <RestaurantCard
-                key={rest.id}
-                restaurant={rest}
-                isFavorite={favoriteIds.includes(rest.id)}
-                onToggleFavorite={handleToggleFavorite}
-              />
-            ))}
-          </div>
+          {featured.length === 0 ? (
+            <GlassCard className="p-8 text-center space-y-2">
+              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                No featured restaurants published yet
+              </p>
+              <p className="text-xs text-[var(--role-text-muted)]">
+                Partner restaurants approved by RESTORA Super Admin will be showcased here automatically.
+              </p>
+            </GlassCard>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {featured.map((rest) => (
+                <RestaurantCard
+                  key={rest.id}
+                  restaurant={rest}
+                  isFavorite={favoriteIds.includes(rest.id)}
+                  onToggleFavorite={handleToggleFavorite}
+                />
+              ))}
+            </div>
+          )}
         </section>
       </ScrollReveal>
 
@@ -916,12 +938,24 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {curatedCollectionItems.map((item) => (
-              <RecommendationCard key={item.id} item={item} compact />
-            ))}
-          </div>
+          {curatedCollectionItems.length === 0 ? (
+            <GlassCard className="p-8 text-center">
+              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                No live collection matches yet
+              </p>
+              <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                Approved partner venues will populate each curated dining collection automatically.
+              </p>
+            </GlassCard>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {curatedCollectionItems.map((item) => (
+                <RecommendationCard key={item.id} item={item} compact />
+              ))}
+            </div>
+          )}
 
+          {specialOccasionCards.length > 0 && (
           <div className="pt-4 space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -979,6 +1013,7 @@ export const HomePage: React.FC = () => {
               ))}
             </div>
           </div>
+          )}
         </section>
       </ScrollReveal>
 
@@ -1003,6 +1038,16 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
+          {!isDemoModeEnabled() ? (
+            <GlassCard className="p-8 text-center">
+              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                Signature experiences open once partner restaurants publish private events
+              </p>
+              <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                Book tables or submit private dining inquiries from any published restaurant page.
+              </p>
+            </GlassCard>
+          ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {EXCLUSIVE_EXPERIENCES.map((exp) => (
               <GlassCard
@@ -1053,6 +1098,7 @@ export const HomePage: React.FC = () => {
               </GlassCard>
             ))}
           </div>
+          )}
         </section>
       </ScrollReveal>
 
@@ -1077,6 +1123,59 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
+          {!isDemoModeEnabled() ? (
+            platformOffers.filter((o) => o.status === 'active').length === 0 ? (
+              <GlassCard className="p-8 text-center">
+                <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                  Active restaurant dining privileges will appear here
+                </p>
+                <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                  Offers created in Owner Command Centre or Admin Network Centre sync here live.
+                </p>
+              </GlassCard>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {platformOffers
+                  .filter((o) => o.status === 'active')
+                  .slice(0, 3)
+                  .map((offer) => (
+                    <GlassCard
+                      key={offer.id}
+                      variant="lavender"
+                      interactive
+                      className="p-6 flex flex-col justify-between gap-5"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl crystal-mocha-surface text-white text-xs font-bold">
+                            <Tag className="h-3.5 w-3.5" />
+                            {offer.discountLabel}
+                          </span>
+                          <span className="text-xs font-mono font-bold text-[#6F4E37] dark:text-[#E6E0F0]">
+                            {offer.code}
+                          </span>
+                        </div>
+                        <h3 className="text-lg font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                          {offer.title}
+                        </h3>
+                        <p className="text-xs font-semibold text-[#6F4E37] dark:text-[#E6E0F0]">
+                          {offer.restaurantScope}
+                        </p>
+                      </div>
+                      <div className="pt-3 border-t border-[#6F4E37]/12 dark:border-white/10 flex items-center justify-between gap-3">
+                        <span className="text-xs text-[var(--role-text-muted)] inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5" />
+                          {offer.validUntil}
+                        </span>
+                        <Link to="/offers">
+                          <CrystalPrimaryButton size="sm">View Offer</CrystalPrimaryButton>
+                        </Link>
+                      </div>
+                    </GlassCard>
+                  ))}
+              </div>
+            )
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {SPECIAL_OFFERS.map((offer) => (
               <GlassCard
@@ -1117,6 +1216,7 @@ export const HomePage: React.FC = () => {
               </GlassCard>
             ))}
           </div>
+          )}
         </section>
       </ScrollReveal>
 
@@ -1179,7 +1279,7 @@ export const HomePage: React.FC = () => {
                   Featured Digital Menus
                 </h2>
                 <p className="text-sm text-[var(--role-text-muted)] leading-relaxed">
-                  Preview Surya Mahal’s interactive table menu before you arrive—complete with
+                  Preview live partner table menus before you arrive—complete with
                   dietary cues, chef specials, and one-tap QR kitchen ordering.
                 </p>
               </div>
@@ -1194,7 +1294,7 @@ export const HomePage: React.FC = () => {
                     { id: 'veg', label: 'Vegetarian' },
                   ]}
                 />
-                <Link to="/menu/demo-table-01">
+                <Link to="/menu">
                   <CrystalPrimaryButton
                     size="sm"
                     leftIcon={<QrCode className="h-3.5 w-3.5" />}
@@ -1206,6 +1306,16 @@ export const HomePage: React.FC = () => {
               </div>
             </div>
 
+            {showcasedDishes.length === 0 ? (
+              <GlassCard className="p-8 text-center">
+                <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                  Live digital menus will display once partner dishes are published
+                </p>
+                <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                  Open QR Digital Menu to scan or enter a live table token at a partner venue.
+                </p>
+              </GlassCard>
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {showcasedDishes.map((dish) => (
                 <div
@@ -1250,7 +1360,7 @@ export const HomePage: React.FC = () => {
                   <div className="px-4 pb-4 pt-2 flex items-center justify-between text-[11px] font-semibold text-[#6F4E37] dark:text-[#E6E0F0]">
                     <span className="capitalize">{dish.dietary.replace('_', '-')}</span>
                     <Link
-                      to="/menu/demo-table-01"
+                      to={`/restaurant/${dish.restaurant_id}`}
                       className="inline-flex items-center gap-1 hover:underline"
                     >
                       Order at table
@@ -1260,6 +1370,7 @@ export const HomePage: React.FC = () => {
                 </div>
               ))}
             </div>
+            )}
           </GlassCard>
         </section>
       </ScrollReveal>
@@ -1290,7 +1401,7 @@ export const HomePage: React.FC = () => {
                 One Connected Platform
               </p>
               <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
-                The RESTORA 5.0 Hospitality Ecosystem
+                The RESTORA Hospitality Ecosystem
               </h2>
               <p className="text-sm text-[var(--role-text-muted)] max-w-2xl">
                 Eight unified modules connecting guest discovery, AI occasion planning, opt-in 3D

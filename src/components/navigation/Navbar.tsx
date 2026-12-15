@@ -85,7 +85,7 @@ export const Navbar: React.FC = () => {
               Restaurants
             </Link>
             <Link
-              to="/menu/demo-table-01"
+              to="/menu"
               className="hover:text-[var(--role-text)] transition-colors whitespace-nowrap shrink-0"
             >
               QR Menu
@@ -220,12 +220,12 @@ export const Navbar: React.FC = () => {
                     Explore Restaurants
                   </Link>
                   <Link
-                    to="/menu/demo-table-01"
+                    to="/menu"
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex items-center gap-2 px-3.5 py-3 rounded-xl text-sm font-semibold hover:bg-[var(--role-surface-alt)]"
                   >
                     <QrCode className="h-4 w-4 text-[#F05A45]" />
-                    <span>Demo QR Menu</span>
+                    <span>Table QR Menu</span>
                   </Link>
                   <Link
                     to="/signup/restaurant"

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   MessageSquareReply,
@@ -13,9 +13,13 @@ import {
   LiquidGlassSelectionChip,
 } from '../crystal';
 import { useToast } from '../ui';
+import { isDemoModeEnabled } from '../../config/environment';
 import { RESTAURANT_MEDIA } from '../../config/media';
+import { useAuth } from '../../hooks/useAuth';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestoraEcosystem } from '../../hooks/useRestoraEcosystem';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { createRestaurantService } from '../../services/restaurantService';
 import {
   computeReviewSummary,
   findEligibleCompletedReservations,
@@ -37,9 +41,48 @@ export const VerifiedReviewsSection: React.FC<VerifiedReviewsSectionProps> = ({
   restaurantName,
 }) => {
   const { toast } = useToast();
+  const { user, profile } = useAuth();
+  const demoAllowed = isDemoModeEnabled();
   const { bookings } = useOrderTracking();
   const { verifiedReviews, submitVerifiedReview, toggleReviewHelpful, awardPoints } =
     useRestoraEcosystem();
+  const [liveReviews, setLiveReviews] = useState<typeof verifiedReviews>([]);
+
+  useEffect(() => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase) return;
+    let active = true;
+    void supabase
+      .from('reviews')
+      .select('id, restaurant_id, customer_profile_id, reservation_id, author_name, rating, comment, created_at')
+      .eq('restaurant_id', restaurantId)
+      .eq('is_visible', true)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => {
+        if (!active || !data) return;
+        setLiveReviews(
+          data.map((r) => ({
+            id: String(r.id),
+            restaurantId: String(r.restaurant_id),
+            restaurantName,
+            customerId: String(r.customer_profile_id ?? ''),
+            authorName: String(r.author_name ?? 'Verified Diner'),
+            reservationId: String(r.reservation_id ?? ''),
+            bookingCode: 'VERIFIED',
+            rating: Number(r.rating ?? 5),
+            foodRating: Number(r.rating ?? 5),
+            serviceRating: Number(r.rating ?? 5),
+            ambienceRating: Number(r.rating ?? 5),
+            comment: String(r.comment ?? ''),
+            photos: [],
+            helpfulCount: 0,
+            date: new Date(String(r.created_at ?? Date.now())).toLocaleDateString('en-IN'),
+          }))
+        );
+      });
+    return () => {
+      active = false;
+    };
+  }, [demoAllowed, restaurantId, restaurantName]);
 
   const [starFilter, setStarFilter] = useState<'all' | '5' | '4' | '3'>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'highest' | 'helpful'>('recent');
@@ -53,8 +96,11 @@ export const VerifiedReviewsSection: React.FC<VerifiedReviewsSectionProps> = ({
   const [photoChoice, setPhotoChoice] = useState('courtyard');
 
   const restaurantReviews = useMemo(
-    () => verifiedReviews.filter((r) => r.restaurantId === restaurantId),
-    [restaurantId, verifiedReviews]
+    () =>
+      demoAllowed
+        ? verifiedReviews.filter((r) => r.restaurantId === restaurantId)
+        : liveReviews,
+    [demoAllowed, liveReviews, restaurantId, verifiedReviews]
   );
 
   const summary = useMemo(
@@ -87,7 +133,7 @@ export const VerifiedReviewsSection: React.FC<VerifiedReviewsSectionProps> = ({
     });
   }, [restaurantReviews, sortBy, starFilter]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeReservation) return;
     if (comment.trim().length < 12) {
@@ -101,6 +147,28 @@ export const VerifiedReviewsSection: React.FC<VerifiedReviewsSectionProps> = ({
 
     const overall = Math.round(((foodRating + serviceRating + ambienceRating) / 3) * 10) / 10;
     const chosenPhoto = PHOTO_OPTIONS.find((p) => p.id === photoChoice)?.src;
+
+    if (!demoAllowed && isSupabaseConfigured && supabase && user?.id) {
+      const svc = createRestaurantService(supabase);
+      const res = await svc.submitReview({
+        restaurantId,
+        customerProfileId: user.id,
+        authorName: profile?.full_name || activeReservation.guestName,
+        rating: Math.max(1, Math.min(5, Math.round(overall))),
+        comment: comment.trim(),
+      });
+      if (res.error) {
+        toast({ title: 'Could not publish review', description: res.error, variant: 'error' });
+        return;
+      }
+      setComment('');
+      toast({
+        title: 'Verified Review Saved to Supabase',
+        description: `Linked to completed booking ${activeReservation.bookingCode}.`,
+        variant: 'success',
+      });
+      return;
+    }
 
     submitVerifiedReview({
       restaurantId,
@@ -143,7 +211,7 @@ export const VerifiedReviewsSection: React.FC<VerifiedReviewsSectionProps> = ({
 
           <div className="flex items-baseline gap-3">
             <span className="text-4xl font-extrabold tabular-nums text-[#2C1E15] dark:text-white">
-              {summary.totalReviews > 0 ? summary.averageOverall.toFixed(1) : '4.8'}
+              {summary.totalReviews > 0 ? summary.averageOverall.toFixed(1) : '—'}
             </span>
             <div className="flex items-center gap-0.5 text-[#6F4E37] dark:text-[#E6E0F0]">
               {[1, 2, 3, 4, 5].map((s) => (
@@ -154,9 +222,9 @@ export const VerifiedReviewsSection: React.FC<VerifiedReviewsSectionProps> = ({
 
           <div className="grid grid-cols-3 gap-2 pt-1 text-center">
             {[
-              { label: 'Food', val: summary.averageFood || 4.9 },
-              { label: 'Service', val: summary.averageService || 4.8 },
-              { label: 'Ambience', val: summary.averageAmbience || 4.9 },
+              { label: 'Food', val: summary.totalReviews > 0 ? summary.averageFood : '—' },
+              { label: 'Service', val: summary.totalReviews > 0 ? summary.averageService : '—' },
+              { label: 'Ambience', val: summary.totalReviews > 0 ? summary.averageAmbience : '—' },
             ].map((sub) => (
               <div
                 key={sub.label}
@@ -166,7 +234,7 @@ export const VerifiedReviewsSection: React.FC<VerifiedReviewsSectionProps> = ({
                   {sub.label}
                 </p>
                 <p className="text-sm font-extrabold tabular-nums text-[#2C1E15] dark:text-white">
-                  {sub.val.toFixed(1)}
+                  {typeof sub.val === 'number' ? sub.val.toFixed(1) : sub.val}
                 </p>
               </div>
             ))}

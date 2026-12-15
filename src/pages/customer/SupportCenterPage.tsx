@@ -104,7 +104,7 @@ export const SupportCenterPage: React.FC = () => {
         <div className="space-y-2 max-w-2xl">
           <p className="text-xs font-extrabold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0] inline-flex items-center gap-1.5">
             <LifeBuoy className="h-3.5 w-3.5" />
-            RESTORA 3.0 Concierge &amp; Help Center
+            RESTORA Concierge &amp; Help Center
           </p>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
             Guest Support Center

@@ -35,6 +35,7 @@ import { CULINARY_MEDIA, LUXURY_HOTEL_MEDIA } from '../config/media';
 import { useAuth } from '../hooks/useAuth';
 import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useOrderTracking } from '../hooks/useOrderTracking';
+import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
 import { useRestoraEcosystem } from '../hooks/useRestoraEcosystem';
 import { RESTORA_5_MODULES } from '../services/hospitalityNetwork/hospitalityNetworkRules';
 import {
@@ -55,7 +56,7 @@ export const AboutPage: React.FC = () => {
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-6 space-y-5">
           <p className="text-xs font-bold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0]">
-            About RESTORA 5.0 · Discover. Connect. Experience.
+            About RESTORA · Where Dining Meets Digital.
           </p>
           <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8] leading-[1.08]">
             The Intelligent Hospitality Network.
@@ -176,7 +177,7 @@ export const AboutPage: React.FC = () => {
         <GlassStatCard label="Network Modules" value="8" sublabel="Unified hospitality suite" icon={<Compass className="h-5 w-5" />} />
         <GlassStatCard label="Luxury Destinations" value="7+" sublabel="Cities across India" icon={<MapPin className="h-5 w-5" />} />
         <GlassStatCard label="Seat Precision" value="2D · 3D · VR" sublabel="Opt-in spatial walkthrough" icon={<Award className="h-5 w-5" />} />
-        <GlassStatCard label="Guest Satisfaction" value="4.9★" sublabel="Sample rating average" icon={<ShieldCheck className="h-5 w-5" />} />
+        <GlassStatCard label="Verified Reviews" value="Guest-Only" sublabel="Confirmed diner feedback" icon={<ShieldCheck className="h-5 w-5" />} />
       </section>
 
       <section className="space-y-5">
@@ -185,7 +186,7 @@ export const AboutPage: React.FC = () => {
             Platform Architecture
           </p>
           <h2 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-            Eight Connected Pillars of RESTORA 5.0
+            Eight Connected Pillars of RESTORA
           </h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -252,12 +253,27 @@ export const OffersPage: React.FC = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { restaurants } = useLiveCatalog();
+  const { platformOffers } = useRestora3Ecosystem();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [cityFilter, setCityFilter] = useState('all');
 
   const liveOffers = useMemo(() => {
     if (isDemoModeEnabled()) return SPECIAL_OFFERS;
-    return restaurants
+    const fromPlatform = platformOffers
+      .filter((o) => o.status === 'active')
+      .map((o) => ({
+        id: o.id,
+        restaurantId: restaurants[0]?.id ?? '',
+        restaurantName: o.restaurantScope || 'RESTORA Partner Network',
+        city: 'All India',
+        title: o.title,
+        subtitle: `Promo code ${o.code} valid across ${o.restaurantScope}.`,
+        discountLabel: o.discountLabel,
+        code: o.code,
+        validUntil: o.validUntil,
+        image: LUXURY_HOTEL_MEDIA.botanical_garden_dining.src,
+      }));
+    const fromRestaurants = restaurants
       .filter((r) => Boolean(r.special_offer_label))
       .map((r) => ({
         id: `offer-${r.id}`,
@@ -271,7 +287,8 @@ export const OffersPage: React.FC = () => {
         validUntil: 'Active Venue Offer',
         image: r.cover_image_url || LUXURY_HOTEL_MEDIA.botanical_garden_dining.src,
       }));
-  }, [restaurants]);
+    return [...fromPlatform, ...fromRestaurants];
+  }, [platformOffers, restaurants]);
 
   const filteredOffers = useMemo(
     () =>
@@ -342,6 +359,17 @@ export const OffersPage: React.FC = () => {
         </LuxuryPicture>
       </section>
 
+      {filteredOffers.length === 0 ? (
+        <GlassCard className="p-10 text-center space-y-3">
+          <Tag className="h-8 w-8 text-[#6F4E37] dark:text-[#E6E0F0] mx-auto" />
+          <p className="text-base font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+            No active dining offers yet
+          </p>
+          <p className="text-xs text-[var(--role-text-muted)] max-w-md mx-auto">
+            Offers published in the Owner Command Centre or Admin Network Centre appear here automatically in real time.
+          </p>
+        </GlassCard>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {filteredOffers.map((offer) => (
           <GlassCard key={offer.id} variant="strong" interactive className="overflow-hidden flex flex-col">
@@ -386,7 +414,13 @@ export const OffersPage: React.FC = () => {
                 </button>
                 <CrystalPrimaryButton
                   size="sm"
-                  onClick={() => navigate(`/restaurant/${offer.restaurantId}#reserve`)}
+                  onClick={() =>
+                    navigate(
+                      offer.restaurantId
+                        ? `/restaurant/${offer.restaurantId}#reserve`
+                        : '/restaurants'
+                    )
+                  }
                   rightIcon={<ArrowRight className="h-3.5 w-3.5" />}
                 >
                   Reserve with Offer
@@ -396,6 +430,7 @@ export const OffersPage: React.FC = () => {
           </GlassCard>
         ))}
       </div>
+      )}
     </div>
   );
 };

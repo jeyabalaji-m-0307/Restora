@@ -121,7 +121,7 @@ export interface HospitalityNetworkService {
     hotels: LuxuryHotelRecord[],
     restaurants: Restaurant[],
     layouts: Record<string, VirtualVenueLayout>
-  ) => OccasionPlanRecommendation;
+  ) => OccasionPlanRecommendation | null;
   getOverviewMetrics: (
     hotels: LuxuryHotelRecord[],
     restaurants: Restaurant[],

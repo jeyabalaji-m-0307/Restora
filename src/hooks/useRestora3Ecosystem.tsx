@@ -1,4 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useState } from 'react';
+import { isDemoModeEnabled } from '../config/environment';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { dynamicBackendSync, isUuid, resolveOperatorRestaurantId } from '../services/dynamicBackendSync';
+import { livePlatformService } from '../services/livePlatformService';
+import { useAuth } from './useAuth';
 import {
   type ActivityPortal,
   type BranchRecord,
@@ -649,31 +654,32 @@ const DEFAULT_VERIFIED_RESTAURANTS = [
 ];
 
 function createDefaultState(): PersistedRestora3State {
+  const demoAllowed = isDemoModeEnabled();
   return {
     tasteProfile: DEFAULT_TASTE_PROFILE,
-    recentlyViewedIds: ['demo-rest-surya-mahal', 'demo-rest-amber-terrace'],
-    compareIds: ['demo-rest-surya-mahal', 'demo-rest-amber-terrace'],
+    recentlyViewedIds: demoAllowed ? ['demo-rest-surya-mahal', 'demo-rest-amber-terrace'] : [],
+    compareIds: demoAllowed ? ['demo-rest-surya-mahal', 'demo-rest-amber-terrace'] : [],
     accessibility: DEFAULT_ACCESSIBILITY,
-    groupPlans: DEFAULT_GROUP_PLANS,
-    branches: DEFAULT_BRANCHES,
-    suppliers: DEFAULT_SUPPLIERS,
-    purchaseRequests: DEFAULT_PURCHASE_REQUESTS,
+    groupPlans: demoAllowed ? DEFAULT_GROUP_PLANS : [],
+    branches: demoAllowed ? DEFAULT_BRANCHES : [],
+    suppliers: demoAllowed ? DEFAULT_SUPPLIERS : [],
+    purchaseRequests: demoAllowed ? DEFAULT_PURCHASE_REQUESTS : [],
     guestArrivalByBookingId: {},
     propertyCategories: DEFAULT_PROPERTY_CATEGORIES,
     membershipTierConfigs: DEFAULT_MEMBERSHIP_TIER_CONFIGS,
-    verifiedRestaurantIds: DEFAULT_VERIFIED_RESTAURANTS,
+    verifiedRestaurantIds: demoAllowed ? DEFAULT_VERIFIED_RESTAURANTS : [],
     hotelApprovalStatus: {},
     onboardedHotels: [],
-    wasteLogs: DEFAULT_WASTE_LOGS,
-    incidents: DEFAULT_INCIDENTS,
-    supportTickets: DEFAULT_SUPPORT_TICKETS,
-    platformOffers: DEFAULT_PLATFORM_OFFERS,
-    activityTimeline: DEFAULT_ACTIVITY,
+    wasteLogs: demoAllowed ? DEFAULT_WASTE_LOGS : [],
+    incidents: demoAllowed ? DEFAULT_INCIDENTS : [],
+    supportTickets: demoAllowed ? DEFAULT_SUPPORT_TICKETS : [],
+    platformOffers: demoAllowed ? DEFAULT_PLATFORM_OFFERS : [],
+    activityTimeline: demoAllowed ? DEFAULT_ACTIVITY : [],
   };
 }
 
 function loadInitialState(): PersistedRestora3State {
-  if (typeof window === 'undefined') return createDefaultState();
+  if (typeof window === 'undefined' || !isDemoModeEnabled()) return createDefaultState();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultState();
@@ -800,15 +806,213 @@ const Restora3EcosystemContext = createContext<Restora3EcosystemContextValue | n
 export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
+  const demoAllowed = isDemoModeEnabled();
+  const { user, profile } = useAuth();
+  const r3ChannelSuffix = useId().replace(/:/g, '');
   const [state, setState] = useState<PersistedRestora3State>(loadInitialState);
 
+  const syncRestora3FromSupabase = useCallback(async () => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase) return;
+
+    const liveOffers = await dynamicBackendSync.fetchOffers();
+    const mappedOffers: PlatformOfferRecord[] = liveOffers.map((o) => ({
+      id: String(o.id),
+      code: String(o.code),
+      title: String(o.title),
+      restaurantScope: String(o.restaurant_scope ?? 'All Venues'),
+      discountLabel: String(o.discount_label),
+      validUntil: String(o.valid_until),
+      status: String(o.status ?? 'active') as PlatformOfferRecord['status'],
+      redemptions: Number(o.redemptions ?? 0),
+    }));
+
+    if (!user?.id) {
+      setState((prev) => ({
+        ...prev,
+        platformOffers: mappedOffers,
+      }));
+      return;
+    }
+
+    const [ops, prefs] = await Promise.all([
+      dynamicBackendSync.fetchRestora3Operations(),
+      livePlatformService.fetchCustomerPreferences(user.id),
+    ]);
+
+    const propertyCatSetting = ops.platformSettings.find(
+      (s) => s.setting_key === 'property_categories'
+    );
+    const tierConfigSetting = ops.platformSettings.find(
+      (s) => s.setting_key === 'membership_tier_configs'
+    );
+
+    const nextTaste: Partial<TasteProfile> = {};
+    if (prefs?.favorite_cuisines && prefs.favorite_cuisines.length > 0) {
+      nextTaste.favoriteCuisines = prefs.favorite_cuisines;
+    }
+    if (prefs?.dietary_preferences && prefs.dietary_preferences.length > 0) {
+      nextTaste.dietaryTags = prefs.dietary_preferences as TasteProfile['dietaryTags'];
+    }
+    if (prefs?.seating_atmosphere) {
+      nextTaste.seatingPreference = prefs.seating_atmosphere as TasteProfile['seatingPreference'];
+    }
+
+    setState((prev) => ({
+      ...prev,
+      tasteProfile: { ...prev.tasteProfile, ...nextTaste },
+      platformOffers: mappedOffers,
+      groupPlans: ops.groupPlans.map((g) => ({
+        id: String(g.id),
+        title: String(g.title),
+        hostName: String(g.host_name),
+        date: String(g.event_date),
+        time: String(g.event_time),
+        guestCount: Number(g.guest_count ?? 4),
+        estimatedPerPersonInr: Number(g.estimated_per_person_inr ?? 1200),
+        dietarySummary: Array.isArray(g.dietary_summary) ? (g.dietary_summary as string[]) : [],
+        candidates: Array.isArray(g.candidates) ? (g.candidates as GroupVenueVote[]) : [],
+        status: String(g.status ?? 'voting') as GroupDiningPlan['status'],
+        linkedBookingCode: g.linked_booking_code ? String(g.linked_booking_code) : undefined,
+      })),
+      branches: ops.branches.map((b) => ({
+        id: String(b.id),
+        name: String(b.name),
+        city: String(b.city),
+        managerName: 'Branch Manager',
+        status: b.is_active ? 'open' : 'maintenance',
+        activeTables: 0,
+        totalTables: 0,
+        dailyRevenueInr: 0,
+        dailyCovers: 0,
+        staffOnDuty: 0,
+        avgRating: 0,
+        openIncidents: 0,
+      })),
+      suppliers: ops.suppliers.map((s) => ({
+        id: String(s.id),
+        name: String(s.name),
+        category: String(s.category),
+        city: String(s.city),
+        contactName: String(s.contact_name),
+        phone: String(s.phone),
+        leadTimeHours: Number(s.lead_time_hours ?? 24),
+        reliabilityPct: Number(s.reliability_pct ?? 95),
+        lastOrderNote: s.last_order_note ? String(s.last_order_note) : undefined,
+      })),
+      purchaseRequests: ops.purchaseRequests.map((p) => ({
+        id: String(p.id),
+        poNumber: String(p.po_number),
+        ingredientId: String(p.ingredient_id ?? ''),
+        ingredientName: String(p.ingredient_name),
+        supplierId: String(p.supplier_id ?? ''),
+        supplierName: String(p.supplier_name),
+        quantity: Number(p.quantity ?? 1),
+        unit: String(p.unit ?? 'kg'),
+        estimatedCostInr: Number(p.estimated_cost_inr ?? 0),
+        status: String(p.status ?? 'requested') as PurchaseRequestStatus,
+        requestedAt: new Date(String(p.created_at ?? Date.now())).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        notes: p.notes ? String(p.notes) : undefined,
+      })),
+      incidents: ops.incidents.map((inc) => ({
+        id: String(inc.id),
+        createdAt: new Date(String(inc.created_at ?? Date.now())).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        branchName: String(inc.branch_name),
+        title: String(inc.title),
+        category: String(inc.category) as IncidentRecord['category'],
+        severity: String(inc.severity ?? 'medium') as IncidentRecord['severity'],
+        assignedTo: String(inc.assigned_to),
+        status: String(inc.status ?? 'open') as IncidentRecord['status'],
+        notes: String(inc.notes ?? ''),
+      })),
+      wasteLogs: ops.wasteLogs.map((w) => ({
+        id: String(w.id),
+        date: new Date(String(w.created_at ?? Date.now())).toISOString().slice(0, 10),
+        branchName: 'Main Branch',
+        category: String(w.category) as WasteCategory,
+        itemName: String(w.note ?? w.category),
+        weightKg: Number(w.quantity_kg ?? 0),
+        estimatedLossInr: Number(w.estimated_cost_inr ?? 0),
+        divertedToCompost: String(w.diverted_to ?? '').toLowerCase().includes('compost'),
+        notes: w.note ? String(w.note) : undefined,
+      })),
+      supportTickets: ops.supportTickets.map((t) => ({
+        id: String(t.id),
+        ticketCode: String(t.ticket_code),
+        customerName: String(t.customer_name),
+        customerEmail: String(t.customer_email),
+        category: String(t.category) as SupportTicket['category'],
+        subject: String(t.subject),
+        priority: String(t.priority ?? 'normal') as SupportTicket['priority'],
+        status: String(t.status ?? 'open') as SupportTicket['status'],
+        createdAt: new Date(String(t.created_at ?? Date.now())).toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+        }),
+        messages: (Array.isArray(t.messages) ? t.messages : []) as SupportTicketMessage[],
+      })),
+      propertyCategories: Array.isArray(propertyCatSetting?.setting_value)
+        ? (propertyCatSetting!.setting_value as PropertyCategoryRecord[])
+        : prev.propertyCategories,
+      membershipTierConfigs: Array.isArray(tierConfigSetting?.setting_value)
+        ? (tierConfigSetting!.setting_value as MembershipTierConfig[])
+        : prev.membershipTierConfigs,
+      activityTimeline: ops.auditLogs.map((a) => ({
+        id: String(a.id),
+        portal: (String((a.metadata as Record<string, unknown>)?.portal ?? 'owner') as ActivityPortal),
+        category: (String(a.entity_type ?? 'governance') as UnifiedActivityEntry['category']),
+        actor: String((a.metadata as Record<string, unknown>)?.actor ?? 'System'),
+        title: String(a.action),
+        detail: String((a.metadata as Record<string, unknown>)?.detail ?? ''),
+        timestamp: new Date(String(a.created_at ?? Date.now())).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      })),
+    }));
+  }, [demoAllowed, user?.id]);
+
   useEffect(() => {
+    if (!demoAllowed) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Ignore storage quota errors in sandboxed iframes
     }
-  }, [state]);
+  }, [demoAllowed, state]);
+
+  useEffect(() => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase) return undefined;
+    void syncRestora3FromSupabase();
+
+    const channel = supabase
+      .channel(`restora3-sync-${r3ChannelSuffix}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_offers' }, () => {
+        void syncRestora3FromSupabase();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'support_tickets' }, () => {
+        void syncRestora3FromSupabase();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'group_dining_plans' }, () => {
+        void syncRestora3FromSupabase();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_incidents' }, () => {
+        void syncRestora3FromSupabase();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'purchase_requests' }, () => {
+        void syncRestora3FromSupabase();
+      })
+      .subscribe();
+
+    return () => {
+      void supabase?.removeChannel(channel);
+    };
+  }, [demoAllowed, r3ChannelSuffix, syncRestora3FromSupabase]);
 
   // Apply real live Accessibility classes onto document.documentElement
   useEffect(() => {
@@ -832,27 +1036,46 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
 
   const logActivity = useCallback(
     (entry: Omit<UnifiedActivityEntry, 'id' | 'timestamp'>) => {
+      if (!demoAllowed) {
+        void dynamicBackendSync.insertAuditLog({
+          actor_id: user?.id ?? null,
+          action: entry.title,
+          entity_type: entry.category,
+          metadata: { portal: entry.portal, actor: entry.actor, detail: entry.detail },
+        });
+      }
       setState((prev) => ({
         ...prev,
         activityTimeline: appendActivity(prev.activityTimeline, entry),
       }));
     },
-    []
+    [demoAllowed, user?.id]
   );
 
-  const updateTasteProfile = useCallback((patch: Partial<TasteProfile>) => {
-    setState((prev) => ({
-      ...prev,
-      tasteProfile: { ...prev.tasteProfile, ...patch },
-      activityTimeline: appendActivity(prev.activityTimeline, {
-        portal: 'customer',
-        category: 'governance',
-        actor: 'Diner Profile',
-        title: 'AI Taste Profile updated',
-        detail: `Preferences synced (${patch.ambience ?? prev.tasteProfile.ambience} ambience · ${patch.spicePreference ?? prev.tasteProfile.spicePreference} spice)`,
-      }),
-    }));
-  }, []);
+  const updateTasteProfile = useCallback(
+    (patch: Partial<TasteProfile>) => {
+      if (!demoAllowed && user?.id) {
+        const merged = { ...state.tasteProfile, ...patch };
+        void livePlatformService.saveCustomerPreferences(user.id, {
+          favorite_cuisines: merged.favoriteCuisines,
+          dietary_preferences: merged.dietaryTags,
+          seating_atmosphere: merged.seatingPreference,
+        });
+      }
+      setState((prev) => ({
+        ...prev,
+        tasteProfile: { ...prev.tasteProfile, ...patch },
+        activityTimeline: appendActivity(prev.activityTimeline, {
+          portal: 'customer',
+          category: 'governance',
+          actor: 'Diner Profile',
+          title: 'AI Taste Profile updated',
+          detail: `Preferences synced (${patch.ambience ?? prev.tasteProfile.ambience} ambience · ${patch.spicePreference ?? prev.tasteProfile.spicePreference} spice)`,
+        }),
+      }));
+    },
+    [demoAllowed, state.tasteProfile, user?.id]
+  );
 
   const resetTasteProfile = useCallback(() => {
     setState((prev) => ({
@@ -917,6 +1140,22 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
 
   const createGroupPlan = useCallback(
     (plan: Omit<GroupDiningPlan, 'id' | 'status'>): GroupDiningPlan => {
+      if (!demoAllowed && user?.id) {
+        void dynamicBackendSync
+          .insertGroupPlan({
+            created_by: user.id,
+            title: plan.title,
+            host_name: plan.hostName,
+            event_date: plan.date,
+            event_time: plan.time,
+            guest_count: plan.guestCount,
+            estimated_per_person_inr: plan.estimatedPerPersonInr,
+            dietary_summary: plan.dietarySummary,
+            candidates: plan.candidates,
+            status: 'voting',
+          })
+          .then(() => syncRestora3FromSupabase());
+      }
       const created: GroupDiningPlan = {
         ...plan,
         id: `grp-${Date.now()}`,
@@ -935,45 +1174,60 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
       }));
       return created;
     },
-    []
+    [demoAllowed, syncRestora3FromSupabase, user?.id]
   );
 
-  const voteForVenue = useCallback((planId: string, restaurantId: string) => {
-    setState((prev) => ({
-      ...prev,
-      groupPlans: prev.groupPlans.map((plan) =>
-        plan.id === planId
-          ? {
-              ...plan,
-              candidates: plan.candidates.map((c) =>
-                c.restaurantId === restaurantId ? { ...c, votes: c.votes + 1 } : c
-              ),
-            }
-          : plan
-      ),
-    }));
-  }, []);
+  const voteForVenue = useCallback(
+    (planId: string, restaurantId: string) => {
+      setState((prev) => ({
+        ...prev,
+        groupPlans: prev.groupPlans.map((plan) => {
+          if (plan.id !== planId) return plan;
+          const nextCandidates = plan.candidates.map((c) =>
+            c.restaurantId === restaurantId ? { ...c, votes: c.votes + 1 } : c
+          );
+          if (!demoAllowed && isUuid(planId)) {
+            void dynamicBackendSync.updateGroupPlanRow(planId, { candidates: nextCandidates });
+          }
+          return { ...plan, candidates: nextCandidates };
+        }),
+      }));
+    },
+    [demoAllowed]
+  );
 
-  const markGroupPlanBooked = useCallback((planId: string, bookingCode: string) => {
-    setState((prev) => ({
-      ...prev,
-      groupPlans: prev.groupPlans.map((plan) =>
-        plan.id === planId
-          ? { ...plan, status: 'booked', linkedBookingCode: bookingCode }
-          : plan
-      ),
-      activityTimeline: appendActivity(prev.activityTimeline, {
-        portal: 'customer',
-        category: 'reservation',
-        actor: 'Group Planner',
-        title: `Group Plan converted to Booking ${bookingCode}`,
-        detail: 'Table reservation synced to My Bookings and Staff floor queue.',
-      }),
-    }));
-  }, []);
+  const markGroupPlanBooked = useCallback(
+    (planId: string, bookingCode: string) => {
+      if (!demoAllowed && isUuid(planId)) {
+        void dynamicBackendSync.updateGroupPlanRow(planId, {
+          status: 'booked',
+          linked_booking_code: bookingCode,
+        });
+      }
+      setState((prev) => ({
+        ...prev,
+        groupPlans: prev.groupPlans.map((plan) =>
+          plan.id === planId
+            ? { ...plan, status: 'booked', linkedBookingCode: bookingCode }
+            : plan
+        ),
+        activityTimeline: appendActivity(prev.activityTimeline, {
+          portal: 'customer',
+          category: 'reservation',
+          actor: 'Group Planner',
+          title: `Group Plan converted to Booking ${bookingCode}`,
+          detail: 'Table reservation synced to My Bookings and Staff floor queue.',
+        }),
+      }));
+    },
+    [demoAllowed]
+  );
 
   const updateBranchStatus = useCallback(
     (branchId: string, status: BranchRecord['status']) => {
+      if (!demoAllowed && isUuid(branchId)) {
+        void dynamicBackendSync.updateBranchActive(branchId, status !== 'maintenance');
+      }
       setState((prev) => {
         const target = prev.branches.find((b) => b.id === branchId);
         return {
@@ -989,76 +1243,152 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
         };
       });
     },
-    []
+    [demoAllowed]
   );
 
-  const addBranch = useCallback((branch: Omit<BranchRecord, 'id'>) => {
-    const created: BranchRecord = { ...branch, id: `br-${Date.now()}` };
-    setState((prev) => ({
-      ...prev,
-      branches: [...prev.branches, created],
-      activityTimeline: appendActivity(prev.activityTimeline, {
-        portal: 'owner',
-        category: 'governance',
-        actor: 'Owner Command Center',
-        title: `New branch registered: ${created.name}`,
-        detail: `${created.city} · ${created.totalTables} tables · Manager: ${created.managerName}`,
-      }),
-    }));
-  }, []);
-
-  const addSupplier = useCallback((supplier: Omit<SupplierRecord, 'id'>) => {
-    const created: SupplierRecord = { ...supplier, id: `sup-${Date.now()}` };
-    setState((prev) => ({
-      ...prev,
-      suppliers: [created, ...prev.suppliers],
-      activityTimeline: appendActivity(prev.activityTimeline, {
-        portal: 'owner',
-        category: 'inventory',
-        actor: 'Procurement Desk',
-        title: `Supplier added: ${created.name}`,
-        detail: `${created.category} · ${created.city}`,
-      }),
-    }));
-  }, []);
-
-  const createRestockOrder = useCallback((supplierId: string, itemSummary: string) => {
-    setState((prev) => {
-      const supplier = prev.suppliers.find((s) => s.id === supplierId);
-      const note = `PO dispatched (${formatNowTime()}): ${itemSummary}`;
-      return {
+  const addBranch = useCallback(
+    (branch: Omit<BranchRecord, 'id'>) => {
+      if (!demoAllowed) {
+        void resolveOperatorRestaurantId(user?.id, profile?.role).then(async (restId) => {
+          if (!restId) return;
+          await dynamicBackendSync.insertBranch({
+            restaurant_id: restId,
+            name: branch.name,
+            branch_code: `BR-${Math.floor(100 + Math.random() * 899)}`,
+            address: branch.city,
+            city: branch.city,
+            phone: null,
+            is_active: branch.status !== 'maintenance',
+          });
+          await syncRestora3FromSupabase();
+        });
+      }
+      const created: BranchRecord = { ...branch, id: `br-${Date.now()}` };
+      setState((prev) => ({
         ...prev,
-        suppliers: prev.suppliers.map((s) =>
-          s.id === supplierId ? { ...s, lastOrderNote: note } : s
-        ),
+        branches: [...prev.branches, created],
+        activityTimeline: appendActivity(prev.activityTimeline, {
+          portal: 'owner',
+          category: 'governance',
+          actor: 'Owner Command Center',
+          title: `New branch registered: ${created.name}`,
+          detail: `${created.city} · ${created.totalTables} tables · Manager: ${created.managerName}`,
+        }),
+      }));
+    },
+    [demoAllowed, profile?.role, syncRestora3FromSupabase, user?.id]
+  );
+
+  const addSupplier = useCallback(
+    (supplier: Omit<SupplierRecord, 'id'>) => {
+      if (!demoAllowed) {
+        void resolveOperatorRestaurantId(user?.id, profile?.role).then(async (restId) => {
+          if (!restId) return;
+          await dynamicBackendSync.insertSupplier({
+            restaurant_id: restId,
+            name: supplier.name,
+            category: supplier.category,
+            city: supplier.city,
+            contact_name: supplier.contactName,
+            phone: supplier.phone,
+            lead_time_hours: supplier.leadTimeHours,
+            reliability_pct: supplier.reliabilityPct,
+          });
+          await syncRestora3FromSupabase();
+        });
+      }
+      const created: SupplierRecord = { ...supplier, id: `sup-${Date.now()}` };
+      setState((prev) => ({
+        ...prev,
+        suppliers: [created, ...prev.suppliers],
         activityTimeline: appendActivity(prev.activityTimeline, {
           portal: 'owner',
           category: 'inventory',
-          actor: 'Smart Inventory',
-          title: `Purchase order sent to ${supplier?.name ?? 'Supplier'}`,
-          detail: itemSummary,
+          actor: 'Procurement Desk',
+          title: `Supplier added: ${created.name}`,
+          detail: `${created.category} · ${created.city}`,
         }),
-      };
-    });
-  }, []);
+      }));
+    },
+    [demoAllowed, profile?.role, syncRestora3FromSupabase, user?.id]
+  );
 
-  const addWasteLog = useCallback((entry: Omit<FoodWasteEntry, 'id'>) => {
-    const created: FoodWasteEntry = { ...entry, id: `wst-${Date.now()}` };
-    setState((prev) => ({
-      ...prev,
-      wasteLogs: [created, ...prev.wasteLogs],
-      activityTimeline: appendActivity(prev.activityTimeline, {
-        portal: 'owner',
-        category: 'inventory',
-        actor: 'Sustainability Tracker',
-        title: `Logged ${created.weightKg} kg (${created.category})`,
-        detail: `${created.itemName} at ${created.branchName}`,
-      }),
-    }));
-  }, []);
+  const createRestockOrder = useCallback(
+    (supplierId: string, itemSummary: string) => {
+      const note = `PO dispatched (${formatNowTime()}): ${itemSummary}`;
+      if (!demoAllowed && isUuid(supplierId)) {
+        void dynamicBackendSync.updateSupplierNote(supplierId, note);
+      }
+      setState((prev) => {
+        const supplier = prev.suppliers.find((s) => s.id === supplierId);
+        return {
+          ...prev,
+          suppliers: prev.suppliers.map((s) =>
+            s.id === supplierId ? { ...s, lastOrderNote: note } : s
+          ),
+          activityTimeline: appendActivity(prev.activityTimeline, {
+            portal: 'owner',
+            category: 'inventory',
+            actor: 'Smart Inventory',
+            title: `Purchase order sent to ${supplier?.name ?? 'Supplier'}`,
+            detail: itemSummary,
+          }),
+        };
+      });
+    },
+    [demoAllowed]
+  );
+
+  const addWasteLog = useCallback(
+    (entry: Omit<FoodWasteEntry, 'id'>) => {
+      if (!demoAllowed) {
+        void resolveOperatorRestaurantId(user?.id, profile?.role).then(async (restId) => {
+          if (!restId) return;
+          await dynamicBackendSync.insertWasteLog({
+            restaurant_id: restId,
+            category: entry.category,
+            quantity_kg: entry.weightKg,
+            estimated_cost_inr: entry.estimatedLossInr,
+            diverted_to: entry.divertedToCompost ? 'compost' : 'landfill',
+            note: entry.itemName,
+          });
+          await syncRestora3FromSupabase();
+        });
+      }
+      const created: FoodWasteEntry = { ...entry, id: `wst-${Date.now()}` };
+      setState((prev) => ({
+        ...prev,
+        wasteLogs: [created, ...prev.wasteLogs],
+        activityTimeline: appendActivity(prev.activityTimeline, {
+          portal: 'owner',
+          category: 'inventory',
+          actor: 'Sustainability Tracker',
+          title: `Logged ${created.weightKg} kg (${created.category})`,
+          detail: `${created.itemName} at ${created.branchName}`,
+        }),
+      }));
+    },
+    [demoAllowed, profile?.role, syncRestora3FromSupabase, user?.id]
+  );
 
   const reportIncident = useCallback(
     (incident: Omit<IncidentRecord, 'id' | 'createdAt' | 'status'>): IncidentRecord => {
+      if (!demoAllowed) {
+        void resolveOperatorRestaurantId(user?.id, profile?.role).then(async (restId) => {
+          if (!restId) return;
+          await dynamicBackendSync.insertIncident({
+            restaurant_id: restId,
+            branch_name: incident.branchName,
+            title: incident.title,
+            category: incident.category,
+            severity: incident.severity,
+            assigned_to: incident.assignedTo,
+            status: 'open',
+            notes: incident.notes,
+          });
+          await syncRestora3FromSupabase();
+        });
+      }
       const created: IncidentRecord = {
         ...incident,
         id: `inc-${Date.now()}`,
@@ -1081,11 +1411,14 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
       }));
       return created;
     },
-    []
+    [demoAllowed, profile?.role, syncRestora3FromSupabase, user?.id]
   );
 
   const updateIncidentStatus = useCallback(
     (incidentId: string, status: IncidentRecord['status']) => {
+      if (!demoAllowed && isUuid(incidentId)) {
+        void dynamicBackendSync.updateIncidentStatus(incidentId, status);
+      }
       setState((prev) => {
         const target = prev.incidents.find((i) => i.id === incidentId);
         const wasResolved = target?.status === 'resolved';
@@ -1114,7 +1447,7 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
         };
       });
     },
-    []
+    [demoAllowed]
   );
 
   const createSupportTicket = useCallback(
@@ -1128,9 +1461,34 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
     }): SupportTicket => {
       const num = 4100 + Math.floor(Math.random() * 890);
       const nowLabel = `Today · ${formatNowTime()}`;
+      const ticketCode = `RST-SUP-${num}`;
+      const initialMsgs: SupportTicketMessage[] = [
+        {
+          id: `msg-${Date.now()}`,
+          sender: 'customer',
+          senderName: payload.customerName,
+          text: payload.message,
+          timestamp: nowLabel,
+        },
+      ];
+      if (!demoAllowed) {
+        void dynamicBackendSync
+          .insertSupportTicket({
+            ticket_code: ticketCode,
+            customer_profile_id: user?.id ?? null,
+            customer_name: payload.customerName,
+            customer_email: payload.customerEmail,
+            category: payload.category,
+            subject: payload.subject,
+            priority: payload.priority,
+            status: 'open',
+            messages: initialMsgs,
+          })
+          .then(() => syncRestora3FromSupabase());
+      }
       const created: SupportTicket = {
         id: `tkt-${Date.now()}`,
-        ticketCode: `RST-SUP-${num}`,
+        ticketCode,
         customerName: payload.customerName,
         customerEmail: payload.customerEmail,
         category: payload.category,
@@ -1138,15 +1496,7 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
         priority: payload.priority,
         status: 'open',
         createdAt: nowLabel,
-        messages: [
-          {
-            id: `msg-${Date.now()}`,
-            sender: 'customer',
-            senderName: payload.customerName,
-            text: payload.message,
-            timestamp: nowLabel,
-          },
-        ],
+        messages: initialMsgs,
       };
       setState((prev) => ({
         ...prev,
@@ -1161,7 +1511,7 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
       }));
       return created;
     },
-    []
+    [demoAllowed, syncRestora3FromSupabase, user?.id]
   );
 
   const replyToSupportTicket = useCallback(
@@ -1174,23 +1524,34 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
       const nowLabel = `Today · ${formatNowTime()}`;
       setState((prev) => {
         const target = prev.supportTickets.find((t) => t.id === ticketId);
+        const nextMessages: SupportTicketMessage[] = target
+          ? [
+              ...target.messages,
+              {
+                id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                sender,
+                senderName,
+                text,
+                timestamp: nowLabel,
+              },
+            ]
+          : [];
+        const nextStatus =
+          target && sender === 'admin' && target.status === 'open' ? 'in_progress' : target?.status;
+        if (!demoAllowed && isUuid(ticketId) && target) {
+          void dynamicBackendSync.updateSupportTicket(ticketId, {
+            messages: nextMessages,
+            status: nextStatus,
+          });
+        }
         return {
           ...prev,
           supportTickets: prev.supportTickets.map((t) =>
             t.id === ticketId
               ? {
                   ...t,
-                  status: sender === 'admin' && t.status === 'open' ? 'in_progress' : t.status,
-                  messages: [
-                    ...t.messages,
-                    {
-                      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-                      sender,
-                      senderName,
-                      text,
-                      timestamp: nowLabel,
-                    },
-                  ],
+                  status: nextStatus ?? t.status,
+                  messages: nextMessages,
                 }
               : t
           ),
@@ -1204,11 +1565,14 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
         };
       });
     },
-    []
+    [demoAllowed]
   );
 
   const updateSupportTicketStatus = useCallback(
     (ticketId: string, status: SupportTicket['status']) => {
+      if (!demoAllowed && isUuid(ticketId)) {
+        void dynamicBackendSync.updateSupportTicket(ticketId, { status });
+      }
       setState((prev) => {
         const target = prev.supportTickets.find((t) => t.id === ticketId);
         return {
@@ -1226,11 +1590,26 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
         };
       });
     },
-    []
+    [demoAllowed]
   );
 
   const createPlatformOffer = useCallback(
     (offer: Omit<PlatformOfferRecord, 'id' | 'redemptions'>) => {
+      if (!demoAllowed) {
+        void resolveOperatorRestaurantId(user?.id, profile?.role).then(async (restId) => {
+          await dynamicBackendSync.insertOffer({
+            restaurant_id: profile?.role === 'super_admin' ? null : restId,
+            code: offer.code,
+            title: offer.title,
+            discount_label: offer.discountLabel,
+            restaurant_scope: offer.restaurantScope,
+            valid_until: offer.validUntil,
+            status: offer.status,
+            created_by: user?.id ?? null,
+          });
+          await syncRestora3FromSupabase();
+        });
+      }
       const created: PlatformOfferRecord = {
         ...offer,
         id: `off-${Date.now()}`,
@@ -1248,35 +1627,60 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
         }),
       }));
     },
-    []
+    [demoAllowed, profile?.role, syncRestora3FromSupabase, user?.id]
   );
 
-  const togglePlatformOfferStatus = useCallback((offerId: string) => {
-    setState((prev) => {
-      const target = prev.platformOffers.find((o) => o.id === offerId);
-      const nextStatus: PlatformOfferRecord['status'] =
-        target?.status === 'active' ? 'paused' : 'active';
-      return {
-        ...prev,
-        platformOffers: prev.platformOffers.map((o) =>
-          o.id === offerId ? { ...o, status: nextStatus } : o
-        ),
-        activityTimeline: appendActivity(prev.activityTimeline, {
-          portal: 'admin',
-          category: 'governance',
-          actor: 'Offer Governance',
-          title: `Offer ${target?.code ?? ''} ${nextStatus}`,
-          detail: target?.title ?? '',
-        }),
-      };
-    });
-  }, []);
+  const togglePlatformOfferStatus = useCallback(
+    (offerId: string) => {
+      setState((prev) => {
+        const target = prev.platformOffers.find((o) => o.id === offerId);
+        const nextStatus: PlatformOfferRecord['status'] =
+          target?.status === 'active' ? 'paused' : 'active';
+        if (!demoAllowed && isUuid(offerId)) {
+          void dynamicBackendSync.updateOfferStatus(offerId, nextStatus);
+        }
+        return {
+          ...prev,
+          platformOffers: prev.platformOffers.map((o) =>
+            o.id === offerId ? { ...o, status: nextStatus } : o
+          ),
+          activityTimeline: appendActivity(prev.activityTimeline, {
+            portal: 'admin',
+            category: 'governance',
+            actor: 'Offer Governance',
+            title: `Offer ${target?.code ?? ''} ${nextStatus}`,
+            detail: target?.title ?? '',
+          }),
+        };
+      });
+    },
+    [demoAllowed]
+  );
 
   const createPurchaseRequest = useCallback(
     (
       payload: Omit<PurchaseRequestRecord, 'id' | 'poNumber' | 'status' | 'requestedAt'>
     ): PurchaseRequestRecord => {
       const poNum = `PO-${5020 + Math.floor(Math.random() * 900)}`;
+      if (!demoAllowed) {
+        void resolveOperatorRestaurantId(user?.id, profile?.role).then(async (restId) => {
+          if (!restId) return;
+          await dynamicBackendSync.insertPurchaseRequest({
+            restaurant_id: restId,
+            po_number: poNum,
+            ingredient_id: payload.ingredientId,
+            ingredient_name: payload.ingredientName,
+            supplier_id: isUuid(payload.supplierId) ? payload.supplierId : null,
+            supplier_name: payload.supplierName,
+            quantity: payload.quantity,
+            unit: payload.unit,
+            estimated_cost_inr: payload.estimatedCostInr,
+            status: 'requested',
+            notes: payload.notes ?? null,
+          });
+          await syncRestora3FromSupabase();
+        });
+      }
       const created: PurchaseRequestRecord = {
         ...payload,
         id: `po-${Date.now()}`,
@@ -1297,11 +1701,14 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
       }));
       return created;
     },
-    []
+    [demoAllowed, profile?.role, syncRestora3FromSupabase, user?.id]
   );
 
   const updatePurchaseRequestStatus = useCallback(
     (requestId: string, status: PurchaseRequestStatus) => {
+      if (!demoAllowed && isUuid(requestId)) {
+        void dynamicBackendSync.updatePurchaseRequestStatus(requestId, status);
+      }
       setState((prev) => {
         const target = prev.purchaseRequests.find((p) => p.id === requestId);
         return {
@@ -1321,11 +1728,14 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
         };
       });
     },
-    []
+    [demoAllowed]
   );
 
   const updateGuestArrivalStatus = useCallback(
     (bookingId: string, guestName: string, status: GuestArrivalStatus) => {
+      if (!demoAllowed && supabase && isUuid(bookingId)) {
+        void supabase.from('reservations').update({ arrival_status: status }).eq('id', bookingId);
+      }
       setState((prev) => ({
         ...prev,
         guestArrivalByBookingId: {
@@ -1341,7 +1751,7 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
         }),
       }));
     },
-    []
+    [demoAllowed]
   );
 
   const addPropertyCategory = useCallback(
@@ -1351,56 +1761,96 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
         id: `pcat-${Date.now()}`,
         active: true,
       };
-      setState((prev) => ({
-        ...prev,
-        propertyCategories: [created, ...prev.propertyCategories],
-        activityTimeline: appendActivity(prev.activityTimeline, {
-          portal: 'admin',
-          category: 'governance',
-          actor: 'Admin Network Center',
-          title: `Property category added: ${created.name}`,
-          detail: `Scope: ${created.scope}`,
-        }),
-      }));
+      setState((prev) => {
+        const nextCategories = [created, ...prev.propertyCategories];
+        if (!demoAllowed) {
+          void dynamicBackendSync.upsertPlatformSetting(
+            'property_categories',
+            nextCategories,
+            user?.id
+          );
+        }
+        return {
+          ...prev,
+          propertyCategories: nextCategories,
+          activityTimeline: appendActivity(prev.activityTimeline, {
+            portal: 'admin',
+            category: 'governance',
+            actor: 'Admin Network Center',
+            title: `Property category added: ${created.name}`,
+            detail: `Scope: ${created.scope}`,
+          }),
+        };
+      });
     },
-    []
+    [demoAllowed, user?.id]
   );
 
-  const togglePropertyCategory = useCallback((categoryId: string) => {
-    setState((prev) => ({
-      ...prev,
-      propertyCategories: prev.propertyCategories.map((c) =>
-        c.id === categoryId ? { ...c, active: !c.active } : c
-      ),
-    }));
-  }, []);
+  const togglePropertyCategory = useCallback(
+    (categoryId: string) => {
+      setState((prev) => {
+        const nextCategories = prev.propertyCategories.map((c) =>
+          c.id === categoryId ? { ...c, active: !c.active } : c
+        );
+        if (!demoAllowed) {
+          void dynamicBackendSync.upsertPlatformSetting(
+            'property_categories',
+            nextCategories,
+            user?.id
+          );
+        }
+        return {
+          ...prev,
+          propertyCategories: nextCategories,
+        };
+      });
+    },
+    [demoAllowed, user?.id]
+  );
 
   const updateMembershipTierConfig = useCallback(
     (
       tierId: MembershipTierConfig['id'],
       patch: Partial<Pick<MembershipTierConfig, 'minPoints' | 'pointsMultiplier' | 'enabled'>>
     ) => {
-      setState((prev) => ({
-        ...prev,
-        membershipTierConfigs: prev.membershipTierConfigs.map((tier) =>
+      setState((prev) => {
+        const nextTiers = prev.membershipTierConfigs.map((tier) =>
           tier.id === tierId ? { ...tier, ...patch } : tier
-        ),
-        activityTimeline: appendActivity(prev.activityTimeline, {
-          portal: 'admin',
-          category: 'governance',
-          actor: 'Membership Governance',
-          title: `Updated ${tierId.replace('_', ' ')} tier demo rules`,
-          detail: 'Illustrative demo threshold & points multiplier saved locally.',
-        }),
-      }));
+        );
+        if (!demoAllowed) {
+          void dynamicBackendSync.upsertPlatformSetting(
+            'membership_tier_configs',
+            nextTiers,
+            user?.id
+          );
+        }
+        return {
+          ...prev,
+          membershipTierConfigs: nextTiers,
+          activityTimeline: appendActivity(prev.activityTimeline, {
+            portal: 'admin',
+            category: 'governance',
+            actor: 'Membership Governance',
+            title: `Updated ${tierId.replace('_', ' ')} tier rules`,
+            detail: 'Membership threshold & points multiplier saved.',
+          }),
+        };
+      });
     },
-    []
+    [demoAllowed, user?.id]
   );
 
   const toggleRestaurantVerification = useCallback(
     (restaurantId: string, restaurantName: string) => {
       setState((prev) => {
         const exists = prev.verifiedRestaurantIds.includes(restaurantId);
+        const nextVerified = !exists;
+        if (!demoAllowed && supabase && isUuid(restaurantId)) {
+          void supabase
+            .from('restaurants')
+            .update({ is_verified: nextVerified })
+            .eq('id', restaurantId);
+        }
         const nextIds = exists
           ? prev.verifiedRestaurantIds.filter((id) => id !== restaurantId)
           : [...prev.verifiedRestaurantIds, restaurantId];
@@ -1419,11 +1869,20 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
         };
       });
     },
-    []
+    [demoAllowed]
   );
 
   const updateHotelApprovalStatus = useCallback(
     (hotelId: string, hotelName: string, status: 'approved' | 'pending' | 'suspended') => {
+      if (!demoAllowed && supabase && isUuid(hotelId)) {
+        void supabase
+          .from('hotels')
+          .update({
+            status,
+            is_verified: status === 'approved',
+          })
+          .eq('id', hotelId);
+      }
       setState((prev) => ({
         ...prev,
         hotelApprovalStatus: { ...prev.hotelApprovalStatus, [hotelId]: status },
@@ -1435,11 +1894,11 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
           category: 'governance',
           actor: 'Property Approvals',
           title: `${hotelName} marked ${status}`,
-          detail: 'Hospitality network approval status synced locally.',
+          detail: 'Hospitality network approval status synced to Supabase.',
         }),
       }));
     },
-    []
+    [demoAllowed]
   );
 
   const addOnboardedHotel = useCallback(

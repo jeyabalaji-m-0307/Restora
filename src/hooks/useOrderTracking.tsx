@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { isDemoModeEnabled } from '../config/environment';
 import {
   DEMO_FLOOR_TABLES,
@@ -13,6 +13,7 @@ import {
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { createReservationService } from '../services/reservationService';
 import { useAuth } from './useAuth';
+import { dynamicBackendSync, isUuid } from '../services/dynamicBackendSync';
 import { mockPlatformService } from '../services/mockPlatformService';
 import {
   buildGeneralNotification,
@@ -206,6 +207,7 @@ function mapUiToDbOrderStatus(uiStatus: TrackedOrderStatus): string {
 export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, profile } = useAuth();
   const demoAllowed = isDemoModeEnabled();
+  const opsChannelSuffix = useId().replace(/:/g, '');
 
   const [bookings, setBookings] = useState<DemoReservation[]>(() =>
     demoAllowed ? mockPlatformService.getDemoBookings() : []
@@ -267,8 +269,48 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
           .limit(40)
       : Promise.resolve({ data: [] as Array<Record<string, unknown>> });
 
-    const [{ data: resRows }, { data: ordRows }, { data: notifRows }, { data: reqRows }] =
-      await Promise.all([resQuery, ordQuery, notifQuery, reqQuery]);
+    const [{ data: resRows }, { data: ordRows }, { data: notifRows }, { data: reqRows }, liveTables] =
+      await Promise.all([
+        resQuery,
+        ordQuery,
+        notifQuery,
+        reqQuery,
+        dynamicBackendSync.fetchTables(),
+      ]);
+
+    if (Array.isArray(liveTables)) {
+      setTables(
+        liveTables.map((t, idx) => {
+          const qrRows = Array.isArray(t.qr_codes)
+            ? (t.qr_codes as Array<{ token?: string; is_active?: boolean }>)
+            : [];
+          const activeQr = qrRows.find((q) => q.is_active) ?? qrRows[0];
+          const rawStatus = String(t.status ?? 'available');
+          const uiStatus: FloorTableStatus =
+            rawStatus === 'inactive'
+              ? 'unavailable'
+              : (['available', 'reserved', 'occupied', 'cleaning', 'unavailable'].includes(rawStatus)
+                  ? (rawStatus as FloorTableStatus)
+                  : 'available');
+          return {
+            id: String(t.id),
+            tableNumber: String(t.table_number ?? `T${idx + 1}`),
+            name: String(t.label ?? `Table ${t.table_number ?? idx + 1}`),
+            section: String(t.section ?? 'AC Hall') as DemoFloorTable['section'],
+            capacity: Number(t.capacity ?? 4),
+            minPartySize: 1,
+            status: uiStatus,
+            tableCategory: (String(t.table_category ?? 'couple') as FloorTableCategory),
+            shape: 'round',
+            x: Number(t.x_pos ?? 80 + (idx % 4) * 140),
+            y: Number(t.y_pos ?? 80 + Math.floor(idx / 4) * 120),
+            assignedWaiter: String(t.assigned_waiter_name ?? 'Unassigned'),
+            seatingNotes: '',
+            qrToken: activeQr?.token ?? '',
+          };
+        })
+      );
+    }
 
     if (Array.isArray(resRows)) {
       setBookings(
@@ -390,11 +432,17 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
     if (!demoAllowed && user?.id && isSupabaseConfigured && supabase) {
       void syncLiveOperationsFromSupabase();
       const channel = supabase
-        .channel(`restora-live-ops-${user.id}`)
+        .channel(`restora-live-ops-${user.id}-${opsChannelSuffix}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, () => {
           void syncLiveOperationsFromSupabase();
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
+          void syncLiveOperationsFromSupabase();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, () => {
+          void syncLiveOperationsFromSupabase();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, () => {
           void syncLiveOperationsFromSupabase();
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'service_requests' }, () => {
@@ -415,7 +463,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
       setServiceRequests([]);
     }
     return undefined;
-  }, [demoAllowed, syncLiveOperationsFromSupabase, user?.id]);
+  }, [demoAllowed, opsChannelSuffix, syncLiveOperationsFromSupabase, user?.id]);
 
   useEffect(() => {
     if (!demoAllowed) return;
@@ -476,6 +524,11 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const updateTableStatus = useCallback(
     (tableId: string, status: FloorTableStatus, unavailableReason?: string) => {
+      if (!demoAllowed && isUuid(tableId)) {
+        const dbStatus =
+          status === 'cleaning' || status === 'unavailable' ? 'inactive' : status;
+        void dynamicBackendSync.updateTableFields(tableId, { status: dbStatus });
+      }
       setTables((prev) =>
         prev.map((t) =>
           t.id === tableId
@@ -491,37 +544,63 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         )
       );
     },
-    []
+    [demoAllowed]
   );
 
   const updateTableCategory = useCallback(
     (tableId: string, tableCategory: FloorTableCategory) => {
+      if (!demoAllowed && isUuid(tableId)) {
+        void dynamicBackendSync.updateTableFields(tableId, { table_category: tableCategory });
+      }
       setTables((prev) =>
         prev.map((t) => (t.id === tableId ? { ...t, tableCategory } : t))
       );
     },
-    []
+    [demoAllowed]
   );
 
-  const moveTablePosition = useCallback((tableId: string, x: number, y: number) => {
-    setTables((prev) => prev.map((t) => (t.id === tableId ? { ...t, x, y } : t)));
-  }, []);
+  const moveTablePosition = useCallback(
+    (tableId: string, x: number, y: number) => {
+      if (!demoAllowed && isUuid(tableId)) {
+        void dynamicBackendSync.updateTableFields(tableId, {
+          x_pos: Math.round(x),
+          y_pos: Math.round(y),
+        });
+      }
+      setTables((prev) => prev.map((t) => (t.id === tableId ? { ...t, x, y } : t)));
+    },
+    [demoAllowed]
+  );
 
-  const rotateTableQr = useCallback((tableId: string) => {
-    setTables((prev) =>
-      prev.map((t) =>
-        t.id === tableId
-          ? { ...t, qrToken: `demo-${t.tableNumber.toLowerCase()}-${Date.now().toString().slice(-4)}` }
-          : t
-      )
-    );
-  }, []);
+  const rotateTableQr = useCallback(
+    (tableId: string) => {
+      if (!demoAllowed && supabase && isUuid(tableId)) {
+        void supabase
+          .rpc('generate_table_qr_token', { p_table_id: tableId })
+          .then(() => syncLiveOperationsFromSupabase());
+      }
+      setTables((prev) =>
+        prev.map((t) =>
+          t.id === tableId
+            ? { ...t, qrToken: `demo-${t.tableNumber.toLowerCase()}-${Date.now().toString().slice(-4)}` }
+            : t
+        )
+      );
+    },
+    [demoAllowed, syncLiveOperationsFromSupabase]
+  );
 
-  const assignTableWaiter = useCallback((tableId: string, waiterName: string) => {
-    setTables((prev) =>
-      prev.map((t) => (t.id === tableId ? { ...t, assignedWaiter: waiterName } : t))
-    );
-  }, []);
+  const assignTableWaiter = useCallback(
+    (tableId: string, waiterName: string) => {
+      if (!demoAllowed && isUuid(tableId)) {
+        void dynamicBackendSync.updateTableFields(tableId, { assigned_waiter_name: waiterName });
+      }
+      setTables((prev) =>
+        prev.map((t) => (t.id === tableId ? { ...t, assignedWaiter: waiterName } : t))
+      );
+    },
+    [demoAllowed]
+  );
 
   const addBooking = useCallback((booking: DemoReservation) => {
     const next = mockPlatformService.addDemoBooking(booking);
@@ -548,8 +627,17 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const updateBookingStatus = useCallback(
     (reservationId: string, status: DemoReservation['status']) => {
+      if (!demoAllowed && supabase && isUuid(reservationId)) {
+        void supabase
+          .from('reservations')
+          .update({ status })
+          .eq('id', reservationId)
+          .then(() => syncLiveOperationsFromSupabase());
+      }
       const target = bookings.find((b) => b.id === reservationId);
-      const next = mockPlatformService.updateDemoBookingStatus(reservationId, status);
+      const next = demoAllowed
+        ? mockPlatformService.updateDemoBookingStatus(reservationId, status)
+        : bookings.map((b) => (b.id === reservationId ? { ...b, status } : b));
       setBookings(next);
       if (target) {
         if (status === 'cancelled' || status === 'completed') {
@@ -569,7 +657,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
     },
-    [bookings]
+    [bookings, demoAllowed, syncLiveOperationsFromSupabase]
   );
 
   const modifyBooking = useCallback(
@@ -583,6 +671,18 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
       >
     ) => {
       const target = bookings.find((b) => b.id === reservationId);
+      if (!demoAllowed && supabase && isUuid(reservationId)) {
+        const svc = createReservationService(supabase);
+        void svc
+          .modifyReservation({
+            reservationId,
+            reservationDate: patch.date ?? target?.date ?? new Date().toISOString().slice(0, 10),
+            startTime: patch.time ?? target?.time ?? '19:30',
+            partySize: patch.partySize ?? target?.partySize ?? 2,
+            specialRequests: patch.specialRequests,
+          })
+          .then(() => syncLiveOperationsFromSupabase());
+      }
       const stamp = new Date().toLocaleTimeString('en-IN', {
         hour: '2-digit',
         minute: '2-digit',
@@ -604,10 +704,14 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
           timestamp: `Updated ${stamp}`,
         },
       ];
-      const next = mockPlatformService.modifyDemoBooking(reservationId, {
-        ...patch,
-        historyLog: nextHistory,
-      });
+      const next = demoAllowed
+        ? mockPlatformService.modifyDemoBooking(reservationId, {
+            ...patch,
+            historyLog: nextHistory,
+          })
+        : bookings.map((b) =>
+            b.id === reservationId ? { ...b, ...patch, historyLog: nextHistory } : b
+          );
       setBookings(next);
       if (target) {
         setNotifications((prev) => [
@@ -624,7 +728,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         ]);
       }
     },
-    [bookings]
+    [bookings, demoAllowed, syncLiveOperationsFromSupabase]
   );
 
   const cancelBooking = useCallback(
@@ -683,8 +787,27 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const placeFoodOrder = useCallback(
     (input: Omit<CreateOrderInput, 'existingOrders'>): TrackedFoodOrder => {
-      // Assign newly created customer orders to active staff (Rohan Nair by default) if not specified,
-      // so the complete Staff -> Kitchen -> Customer demo loop works immediately across portals.
+      if (!demoAllowed && isUuid(input.restaurantId)) {
+        const matchedTable = tables.find(
+          (t) => t.tableNumber.toLowerCase() === input.tableNumber.toLowerCase()
+        );
+        void dynamicBackendSync
+          .createDirectOrder({
+            restaurantId: input.restaurantId,
+            tableId: matchedTable?.id ?? null,
+            reservationId: isUuid(input.reservationId) ? input.reservationId : null,
+            customerProfileId: user?.id ?? null,
+            guestName: input.customerName,
+            notes: input.specialInstructions,
+            items: input.items.map((it) => ({
+              dishId: it.dishId,
+              name: it.name,
+              quantity: it.quantity,
+              unitPriceInr: it.unitPriceInr,
+            })),
+          })
+          .then(() => syncLiveOperationsFromSupabase());
+      }
       const created = createTrackedFoodOrder({
         ...input,
         assignedStaff: input.assignedStaff ?? activeStaff,
@@ -697,7 +820,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
       ]);
       return created;
     },
-    [activeStaff, orders]
+    [activeStaff, demoAllowed, orders, syncLiveOperationsFromSupabase, tables, user?.id]
   );
 
   const updateOrderStatus = useCallback(
@@ -797,13 +920,24 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
     [demoAllowed, syncLiveOperationsFromSupabase]
   );
 
-  const cycleItemPrepStatus = useCallback((orderId: string, itemId: string) => {
-    setOrders((prev) =>
-      prev.map((order) =>
-        order.id === orderId ? toggleOrderItemPrepStatus(order, itemId) : order
-      )
-    );
-  }, []);
+  const cycleItemPrepStatus = useCallback(
+    (orderId: string, itemId: string) => {
+      setOrders((prev) =>
+        prev.map((order) => {
+          if (order.id !== orderId) return order;
+          const updated = toggleOrderItemPrepStatus(order, itemId);
+          if (!demoAllowed && isUuid(itemId)) {
+            const nextItem = updated.items.find((i) => i.id === itemId);
+            if (nextItem) {
+              void dynamicBackendSync.updateOrderItemPrepStatus(itemId, nextItem.prepStatus);
+            }
+          }
+          return updated;
+        })
+      );
+    },
+    [demoAllowed]
+  );
 
   const markNotificationRead = useCallback(
     (notificationId: string) => {
@@ -856,32 +990,59 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
     []
   );
 
-  const sendAssistanceRequest = useCallback((action: AssistanceRequestAction) => {
-    const nowIso = new Date().toISOString();
-    const newReq: DemoServiceRequest = {
-      id: `sr-${Date.now()}`,
-      tableNumber: action.tableNumber,
-      section: action.section,
-      type: action.type,
-      status: 'open',
-      assignedWaiter: action.assignedStaffName,
-      createdAgo: 'Just now',
-      note: `Requested via customer booking (${action.label})`,
-    };
-    setServiceRequests((prev) => [newReq, ...prev]);
-    setNotifications((prev) => [
-      buildGeneralNotification({
-        category: 'service_request',
-        title: `${action.label} Sent`,
-        description: `Simulated request forwarded to ${action.assignedStaffName} for Table ${action.tableNumber}.`,
-        restaurantName: action.restaurantName,
-        reservationId: action.reservationId,
+  const sendAssistanceRequest = useCallback(
+    (action: AssistanceRequestAction) => {
+      if (!demoAllowed) {
+        const matchedTable = tables.find(
+          (t) => t.tableNumber.toLowerCase() === action.tableNumber.toLowerCase()
+        );
+        const matchedBooking = bookings.find((b) => b.id === action.reservationId);
+        const mappedReqType: 'call_waiter' | 'water' | 'bill' | 'cutlery' | 'other' =
+          action.type === 'request_water'
+            ? 'water'
+            : action.type === 'request_bill'
+            ? 'bill'
+            : action.type === 'call_waiter' || action.type === 'request_assistance'
+            ? 'call_waiter'
+            : 'other';
+        void dynamicBackendSync
+          .createServiceRequest({
+            restaurantId: matchedBooking?.restaurantId ?? null,
+            tableId: matchedTable?.id ?? null,
+            requestType: mappedReqType,
+            notes: `Requested via customer booking (${action.label})`,
+          })
+          .then(() => syncLiveOperationsFromSupabase());
+      }
+      const nowIso = new Date().toISOString();
+      const newReq: DemoServiceRequest = {
+        id: `sr-${Date.now()}`,
         tableNumber: action.tableNumber,
-        nowIso,
-      }),
-      ...prev,
-    ]);
-  }, []);
+        section: action.section,
+        type: action.type,
+        status: 'open',
+        assignedWaiter: action.assignedStaffName,
+        createdAgo: 'Just now',
+        note: `Requested via customer booking (${action.label})`,
+      };
+      setServiceRequests((prev) => [newReq, ...prev]);
+      setNotifications((prev) => [
+        buildGeneralNotification({
+          category: 'service_request',
+          title: `${action.label} Sent`,
+          description: demoAllowed
+            ? `Simulated request forwarded to ${action.assignedStaffName} for Table ${action.tableNumber}.`
+            : `Service request sent to ${action.assignedStaffName} for Table ${action.tableNumber}.`,
+          restaurantName: action.restaurantName,
+          reservationId: action.reservationId,
+          tableNumber: action.tableNumber,
+          nowIso,
+        }),
+        ...prev,
+      ]);
+    },
+    [bookings, demoAllowed, syncLiveOperationsFromSupabase, tables]
+  );
 
   const updateServiceRequestStatus = useCallback(
     (requestId: string, status: DemoServiceRequest['status']) => {

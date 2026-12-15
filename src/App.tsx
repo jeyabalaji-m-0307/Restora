@@ -47,6 +47,7 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { PortalLoginPage } from './pages/PortalLoginPage';
 import { QrMenuPage } from './pages/QrMenuPage';
 import { SetupPage } from './pages/SetupPage';
+import { SignupRestaurantPage } from './pages/SignupRestaurantPage';
 import { RoleNotAllowedPage } from './pages/RoleNotAllowedPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
@@ -144,7 +145,7 @@ export default function App() {
                     <Route path="/login/customer" element={<CustomerLoginPage />} />
                     <Route path="/register" element={<CustomerRegisterPage />} />
                     <Route path="/signup" element={<CustomerRegisterPage />} />
-                    <Route path="/signup/restaurant" element={<PortalLoginPage portal="owner" />} />
+                    <Route path="/signup/restaurant" element={<SignupRestaurantPage />} />
                     <Route path="/forgot-password" element={<CustomerForgotPasswordPage />} />
                     <Route path="/reset-password" element={<CustomerForgotPasswordPage />} />
 
@@ -198,6 +199,7 @@ export default function App() {
                     {/* ========================================================= */}
                     {/* MOBILE-FIRST QR DIGITAL MENU                              */}
                     {/* ========================================================= */}
+                    <Route path="/menu" element={<QrMenuPage />} />
                     <Route path="/menu/:restaurantId/:tableId" element={<QrMenuPage />} />
                     <Route path="/menu/:token" element={<QrMenuPage />} />
 
