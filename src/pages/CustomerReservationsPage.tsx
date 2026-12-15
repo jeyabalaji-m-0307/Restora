@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Calendar, Clock, Store, Users } from 'lucide-react';
@@ -33,6 +33,7 @@ export const CustomerReservationsPage: React.FC = () => {
   const { toast } = useToast();
 
   const [reservations, setReservations] = useState<Reservation[]>([]);
+  const resChannelSuffix = useId().replace(/:/g, '');
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<Reservation | null>(null);
   const [editDate, setEditDate] = useState('');
@@ -68,7 +69,7 @@ export const CustomerReservationsPage: React.FC = () => {
   useEffect(() => {
     if (!supabase || !user) return;
     const channel = supabase
-      .channel(`customer-reservations:${user.id}`)
+      .channel(`customer-reservations:${user.id}:${resChannelSuffix}`)
       .on(
         'postgres_changes',
         {
@@ -86,7 +87,7 @@ export const CustomerReservationsPage: React.FC = () => {
     return () => {
       void supabase?.removeChannel(channel);
     };
-  }, [loadReservations, user]);
+  }, [loadReservations, resChannelSuffix, user]);
 
   const openModifyModal = (res: Reservation) => {
     setEditing(res);

@@ -98,9 +98,29 @@ export const GroupDiningPage: React.FC = () => {
         votes: idx === 0 ? 1 : 0,
       }));
 
+    const fallbackCandidate = restaurants[0]
+      ? [
+          {
+            restaurantId: restaurants[0].id,
+            restaurantName: restaurants[0].name,
+            city: restaurants[0].city,
+            votes: 1,
+          },
+        ]
+      : [];
+
+    if (candidates.length === 0 && fallbackCandidate.length === 0) {
+      toast({
+        title: 'No partner venues available yet',
+        description: 'Group dining plans require at least one approved partner restaurant.',
+        variant: 'info',
+      });
+      return;
+    }
+
     createGroupPlan({
       title: title.trim(),
-      hostName: hostName.trim() || 'Aarav Sharma',
+      hostName: hostName.trim() || 'RESTORA Guest',
       date,
       time,
       guestCount: Math.max(2, Math.min(30, Number(guestCount) || 6)),
@@ -109,17 +129,7 @@ export const GroupDiningPage: React.FC = () => {
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
-      candidates:
-        candidates.length > 0
-          ? candidates
-          : [
-              {
-                restaurantId: restaurants[0].id,
-                restaurantName: restaurants[0].name,
-                city: restaurants[0].city,
-                votes: 1,
-              },
-            ],
+      candidates: candidates.length > 0 ? candidates : fallbackCandidate,
     });
 
     toast({

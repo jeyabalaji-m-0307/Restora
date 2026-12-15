@@ -499,6 +499,16 @@ export const ExploreHubPage: React.FC = () => {
             </div>
 
             <div className="lg:col-span-7 crystal-glass-strong rounded-3xl overflow-hidden flex flex-col justify-between">
+              {!occasionPlan ? (
+                <div className="p-8 text-center flex flex-col items-center justify-center min-h-[240px] space-y-2">
+                  <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                    Occasion Planner awaiting verified hotels &amp; restaurants
+                  </p>
+                  <p className="text-xs text-[var(--role-text-muted)] max-w-md">
+                    Once hospitality properties and approved dining venues are published in Supabase, RESTORA Intelligence matches bespoke occasion itineraries here.
+                  </p>
+                </div>
+              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-12">
                 <div className="sm:col-span-5 relative min-h-[210px] bg-[#1D1510]">
                   <img
@@ -576,6 +586,7 @@ export const ExploreHubPage: React.FC = () => {
                   </div>
                 </div>
               </div>
+              )}
             </div>
           </GlassCard>
         </section>

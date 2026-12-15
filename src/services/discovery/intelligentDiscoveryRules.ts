@@ -594,73 +594,112 @@ export function buildSpecialOccasionCards(
   hotels: LuxuryHotelRecord[],
   restaurants: Restaurant[]
 ): SpecialOccasionDiscoveryItem[] {
-  const byId = (id: string) => restaurants.find((r) => r.id === id) ?? restaurants[0];
-  const hotelById = (id: string) => hotels.find((h) => h.id === id) ?? hotels[0];
+  if (restaurants.length === 0 && hotels.length === 0) {
+    return [];
+  }
 
-  const surya = byId('demo-rest-surya-mahal');
-  const amber = byId('demo-rest-amber-terrace');
-  const marine = byId('demo-rest-marine-grand');
-  const vagator = byId('demo-rest-vagator-palms');
+  const byId = (id: string, fallbackIndex = 0) =>
+    restaurants.find((r) => r.id === id) ?? restaurants[fallbackIndex] ?? restaurants[0];
+  const hotelById = (id: string, fallbackIndex = 0) =>
+    hotels.find((h) => h.id === id) ?? hotels[fallbackIndex] ?? hotels[0];
 
-  const suryaHotel = hotelById('hotel-surya-grand-palace');
-  const amberHotel = hotelById('hotel-amber-crown');
-  const imperialHotel = hotelById('hotel-imperial-colaba');
-  const aureliaHotel = hotelById('hotel-aurelia-palace');
+  const surya = byId('demo-rest-surya-mahal', 0);
+  const amber = byId('demo-rest-amber-terrace', 1);
+  const marine = byId('demo-rest-marine-grand', 2);
+  const vagator = byId('demo-rest-vagator-palms', 3);
 
-  return [
+  const suryaHotel = hotelById('hotel-surya-grand-palace', 0);
+  const amberHotel = hotelById('hotel-amber-crown', 1);
+  const imperialHotel = hotelById('hotel-imperial-colaba', 2);
+  const aureliaHotel = hotelById('hotel-aurelia-palace', 3);
+
+  const candidates: Array<{
+    id: string;
+    occasion: string;
+    headline: string;
+    venue?: Restaurant;
+    hotel?: LuxuryHotelRecord;
+    explanation: string;
+    preferHotelRoute?: boolean;
+  }> = [
     {
       id: 'occ-birthday',
       occasion: 'Birthday Dinner',
       headline: 'Starlit Sandstone Rooftop Celebration',
-      venueName: amber.name,
-      hotelName: amberHotel.name,
-      city: amber.city,
-      imageUrl: amber.cover_image_url ?? amberHotel.heroImage,
-      explanation: 'Curved skyline lounges, live charcoal sigri theater, and group-friendly celebration tables.',
-      priceLabel: formatPriceTier(amber.price_tier),
-      detailRoute: `/restaurant/${amber.id}`,
-      actionLabel: 'Explore Venue',
+      venue: amber,
+      hotel: amberHotel,
+      explanation:
+        'Curved skyline lounges, live charcoal sigri theater, and group-friendly celebration tables.',
     },
     {
       id: 'occ-anniversary',
       occasion: 'Romantic Anniversary',
-      headline: 'Candlelit Lake Pichola Courtyard',
-      venueName: surya.name,
-      hotelName: suryaHotel.name,
-      city: surya.city,
-      imageUrl: surya.cover_image_url ?? suryaHotel.heroImage,
-      explanation: 'Intimate lakeside tables with live classical santoor and bespoke seven-course royal tasting.',
-      priceLabel: formatPriceTier(surya.price_tier),
-      detailRoute: `/hotels/${suryaHotel.id}`,
-      actionLabel: 'View Hotel',
+      headline: 'Candlelit Lake Courtyard',
+      venue: surya,
+      hotel: suryaHotel,
+      explanation:
+        'Intimate lakeside tables with live acoustic ambience and curated multi-course royal tasting.',
+      preferHotelRoute: true,
     },
     {
       id: 'occ-business',
       occasion: 'Business Meeting',
-      headline: 'Colaba Seafront Executive Conservatory',
-      venueName: marine.name,
-      hotelName: imperialHotel.name,
-      city: marine.city,
-      imageUrl: marine.cover_image_url ?? imperialHotel.heroImage,
-      explanation: 'Sound-treated marble booths, crisp pacing for working lunches, and 24/7 valet access.',
-      priceLabel: formatPriceTier(marine.price_tier),
-      detailRoute: `/restaurant/${marine.id}`,
-      actionLabel: 'Explore Venue',
+      headline: 'Seafront Executive Conservatory',
+      venue: marine,
+      hotel: imperialHotel,
+      explanation:
+        'Sound-treated marble booths, crisp pacing for working lunches, and dedicated concierge access.',
     },
     {
       id: 'occ-sunset',
       occasion: 'Coastal Group Escape',
-      headline: 'Clifftop Sea-Glass Sunset Pavilion',
-      venueName: vagator.name,
-      hotelName: aureliaHotel.name,
-      city: vagator.city,
-      imageUrl: aureliaHotel.diningHighlightImage || vagator.cover_image_url || '',
-      explanation: 'Panoramic Arabian Sea deck ideal for sunset seafood platters and private cabanas.',
-      priceLabel: aureliaHotel.startingPriceInr
-        ? `From ${formatINR(aureliaHotel.startingPriceInr)} / night`
-        : formatPriceTier(vagator.price_tier),
-      detailRoute: `/hotels/${aureliaHotel.id}`,
-      actionLabel: 'View Hotel',
+      headline: 'Clifftop Sunset Pavilion',
+      venue: vagator,
+      hotel: aureliaHotel,
+      explanation:
+        'Panoramic coastal deck ideal for sunset seafood platters and private group cabanas.',
+      preferHotelRoute: true,
     },
   ];
+
+  const cards: SpecialOccasionDiscoveryItem[] = [];
+  for (const item of candidates) {
+    const venue = item.venue;
+    const hotel = item.hotel;
+    if (!venue && !hotel) continue;
+
+    const city = venue?.city ?? hotel?.city ?? 'India';
+    const venueName = venue?.name ?? hotel?.name ?? 'RESTORA Partner Venue';
+    const hotelName = hotel?.name ?? venue?.city ?? 'Partner Property';
+    const imageUrl =
+      item.preferHotelRoute
+        ? (hotel?.diningHighlightImage || hotel?.heroImage || venue?.cover_image_url || '')
+        : (venue?.cover_image_url ?? hotel?.heroImage ?? '');
+    const priceLabel =
+      item.preferHotelRoute && hotel?.startingPriceInr
+        ? `From ${formatINR(hotel.startingPriceInr)} / night`
+        : formatPriceTier(venue?.price_tier ?? 3);
+    const detailRoute =
+      item.preferHotelRoute && hotel
+        ? `/hotels/${hotel.id}`
+        : venue
+        ? `/restaurant/${venue.id}`
+        : `/hotels/${hotel!.id}`;
+
+    cards.push({
+      id: item.id,
+      occasion: item.occasion,
+      headline: item.headline,
+      venueName,
+      hotelName,
+      city,
+      imageUrl,
+      explanation: item.explanation,
+      priceLabel,
+      detailRoute,
+      actionLabel: item.preferHotelRoute && hotel ? 'View Hotel' : 'Explore Venue',
+    });
+  }
+
+  return cards;
 }

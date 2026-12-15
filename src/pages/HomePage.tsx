@@ -510,7 +510,7 @@ export const HomePage: React.FC = () => {
                 value={searchText}
                 onChange={setSearchText}
                 suggestions={heroSuggestions}
-                placeholder="Surya Mahal, Tandoor, Coastal..."
+                placeholder="Search restaurant, city, or cuisine..."
                 onSelectSuggestion={(item) => {
                   if (item.category === 'restaurant') {
                     const match = restaurants.find((r) => r.name === item.label);
@@ -655,11 +655,22 @@ export const HomePage: React.FC = () => {
 
           <CustomerTasteProfileCard compactHeader />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {personalizedRecommendations.map((item) => (
-              <RecommendationCard key={item.id} item={item} />
-            ))}
-          </div>
+          {personalizedRecommendations.length === 0 ? (
+            <GlassCard className="p-8 text-center">
+              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                Taste profile ready for live dining matches
+              </p>
+              <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                Verified hospitality venues matching your selections will appear here once published by RESTORA partners.
+              </p>
+            </GlassCard>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {personalizedRecommendations.map((item) => (
+                <RecommendationCard key={item.id} item={item} />
+              ))}
+            </div>
+          )}
         </section>
       </ScrollReveal>
 
@@ -688,16 +699,27 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {featured.map((rest) => (
-              <RestaurantCard
-                key={rest.id}
-                restaurant={rest}
-                isFavorite={favoriteIds.includes(rest.id)}
-                onToggleFavorite={handleToggleFavorite}
-              />
-            ))}
-          </div>
+          {featured.length === 0 ? (
+            <GlassCard className="p-8 text-center space-y-2">
+              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                No featured restaurants published yet
+              </p>
+              <p className="text-xs text-[var(--role-text-muted)]">
+                Partner restaurants approved by RESTORA Super Admin will be showcased here automatically.
+              </p>
+            </GlassCard>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {featured.map((rest) => (
+                <RestaurantCard
+                  key={rest.id}
+                  restaurant={rest}
+                  isFavorite={favoriteIds.includes(rest.id)}
+                  onToggleFavorite={handleToggleFavorite}
+                />
+              ))}
+            </div>
+          )}
         </section>
       </ScrollReveal>
 
@@ -916,12 +938,24 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {curatedCollectionItems.map((item) => (
-              <RecommendationCard key={item.id} item={item} compact />
-            ))}
-          </div>
+          {curatedCollectionItems.length === 0 ? (
+            <GlassCard className="p-8 text-center">
+              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                No live collection matches yet
+              </p>
+              <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                Approved partner venues will populate each curated dining collection automatically.
+              </p>
+            </GlassCard>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {curatedCollectionItems.map((item) => (
+                <RecommendationCard key={item.id} item={item} compact />
+              ))}
+            </div>
+          )}
 
+          {specialOccasionCards.length > 0 && (
           <div className="pt-4 space-y-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
@@ -979,6 +1013,7 @@ export const HomePage: React.FC = () => {
               ))}
             </div>
           </div>
+          )}
         </section>
       </ScrollReveal>
 
@@ -1003,6 +1038,16 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
+          {!isDemoModeEnabled() ? (
+            <GlassCard className="p-8 text-center">
+              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                Signature experiences open once partner restaurants publish private events
+              </p>
+              <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                Book tables or submit private dining inquiries from any published restaurant page.
+              </p>
+            </GlassCard>
+          ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {EXCLUSIVE_EXPERIENCES.map((exp) => (
               <GlassCard
@@ -1053,6 +1098,7 @@ export const HomePage: React.FC = () => {
               </GlassCard>
             ))}
           </div>
+          )}
         </section>
       </ScrollReveal>
 
@@ -1077,6 +1123,16 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
+          {!isDemoModeEnabled() ? (
+            <GlassCard className="p-8 text-center">
+              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                Active restaurant dining privileges will appear here
+              </p>
+              <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                Explore live offers published by verified partner restaurants inside Offers.
+              </p>
+            </GlassCard>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {SPECIAL_OFFERS.map((offer) => (
               <GlassCard
@@ -1117,6 +1173,7 @@ export const HomePage: React.FC = () => {
               </GlassCard>
             ))}
           </div>
+          )}
         </section>
       </ScrollReveal>
 
@@ -1179,7 +1236,7 @@ export const HomePage: React.FC = () => {
                   Featured Digital Menus
                 </h2>
                 <p className="text-sm text-[var(--role-text-muted)] leading-relaxed">
-                  Preview Surya Mahal’s interactive table menu before you arrive—complete with
+                  Preview live partner table menus before you arrive—complete with
                   dietary cues, chef specials, and one-tap QR kitchen ordering.
                 </p>
               </div>
@@ -1206,6 +1263,16 @@ export const HomePage: React.FC = () => {
               </div>
             </div>
 
+            {showcasedDishes.length === 0 ? (
+              <GlassCard className="p-8 text-center">
+                <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                  Live digital menus will display once partner dishes are published
+                </p>
+                <p className="text-xs text-[var(--role-text-muted)] mt-1">
+                  Open QR Digital Menu to scan or enter a live table token at a partner venue.
+                </p>
+              </GlassCard>
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {showcasedDishes.map((dish) => (
                 <div
@@ -1260,6 +1327,7 @@ export const HomePage: React.FC = () => {
                 </div>
               ))}
             </div>
+            )}
           </GlassCard>
         </section>
       </ScrollReveal>

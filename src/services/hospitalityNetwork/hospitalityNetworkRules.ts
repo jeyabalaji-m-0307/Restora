@@ -329,7 +329,10 @@ export function buildOccasionDiningPlan(
   hotels: LuxuryHotelRecord[],
   restaurants: Restaurant[],
   layouts: Record<string, VirtualVenueLayout>
-): OccasionPlanRecommendation {
+): OccasionPlanRecommendation | null {
+  if (hotels.length === 0 || restaurants.length === 0) {
+    return null;
+  }
   const meta = OCCASION_METADATA[request.occasion];
   const clampedParty = Math.max(1, Math.min(20, Math.round(request.partySize || 2)));
   const requestedCity = request.city.trim();
@@ -351,6 +354,7 @@ export function buildOccasionDiningPlan(
   });
 
   const matchedHotel = rankedHotels[0] ?? hotels[0];
+  if (!matchedHotel) return null;
 
   // Match best restaurant linked to the hotel or in the requested city
   const hotelPrimaryRest = restaurants.find(
@@ -366,6 +370,7 @@ export function buildOccasionDiningPlan(
     hotelPrimaryRest.city.toLowerCase() === requestedCity.toLowerCase()
       ? hotelPrimaryRest
       : cityRest ?? hotelPrimaryRest ?? restaurants[0]);
+  if (!matchedRestaurant) return null;
 
   const layout = layouts[matchedRestaurant.id] ?? layouts[matchedHotel.primaryVirtualRestaurantId];
   const stats = layout

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { isDemoModeEnabled } from '../config/environment';
 import {
   DEMO_FLOOR_TABLES,
@@ -206,6 +206,7 @@ function mapUiToDbOrderStatus(uiStatus: TrackedOrderStatus): string {
 export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, profile } = useAuth();
   const demoAllowed = isDemoModeEnabled();
+  const opsChannelSuffix = useId().replace(/:/g, '');
 
   const [bookings, setBookings] = useState<DemoReservation[]>(() =>
     demoAllowed ? mockPlatformService.getDemoBookings() : []
@@ -390,7 +391,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
     if (!demoAllowed && user?.id && isSupabaseConfigured && supabase) {
       void syncLiveOperationsFromSupabase();
       const channel = supabase
-        .channel(`restora-live-ops-${user.id}`)
+        .channel(`restora-live-ops-${user.id}-${opsChannelSuffix}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, () => {
           void syncLiveOperationsFromSupabase();
         })
@@ -415,7 +416,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
       setServiceRequests([]);
     }
     return undefined;
-  }, [demoAllowed, syncLiveOperationsFromSupabase, user?.id]);
+  }, [demoAllowed, opsChannelSuffix, syncLiveOperationsFromSupabase, user?.id]);
 
   useEffect(() => {
     if (!demoAllowed) return;
