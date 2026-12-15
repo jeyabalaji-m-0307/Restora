@@ -113,7 +113,7 @@ export const OwnerPaymentsDashboard: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0]">
-            RESTORA Payments 1.0 · Venue Treasury (Simulated)
+            RESTORA Payments · Venue Treasury
           </p>
           <h2 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
             Owner Payments &amp; Settlement Analytics

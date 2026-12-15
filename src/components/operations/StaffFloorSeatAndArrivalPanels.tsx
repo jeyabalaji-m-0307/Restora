@@ -14,6 +14,8 @@ import {
   LiquidGlassTabs,
 } from '../crystal';
 import { useToast } from '../ui';
+import { isDemoModeEnabled } from '../../config/environment';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestora3Ecosystem } from '../../hooks/useRestora3Ecosystem';
 import { useVirtualDining } from '../../hooks/useVirtualDining';
@@ -219,8 +221,13 @@ export const StaffGuestArrivalDesk: React.FC<{ compact?: boolean }> = ({ compact
 export const StaffIndividualSeatBoard: React.FC = () => {
   const { toast } = useToast();
   const { getLayout, setSeatStatus } = useVirtualDining();
-  const restaurantId = 'demo-rest-surya-mahal';
-  const layout = getLayout(restaurantId);
+  const { bookings } = useOrderTracking();
+  const { restaurants } = useLiveCatalog();
+  const demoAllowed = isDemoModeEnabled();
+  const restaurantId = demoAllowed
+    ? 'demo-rest-surya-mahal'
+    : (bookings[0]?.restaurantId ?? restaurants[0]?.id ?? '');
+  const layout = getLayout(restaurantId || 'unassigned');
   const [zoneFilter, setZoneFilter] = useState<string>('all');
 
   const seatSummary = useMemo(() => {

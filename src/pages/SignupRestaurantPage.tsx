@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, Building2, CheckCircle2 } from 'lucide-react';
+import { isDemoModeEnabled } from '../config/environment';
 import { LOGIN_SCENES } from '../config/media';
 import { CinematicBackground } from '../components/motion/MotionPrimitives';
 import { RestoraLogo } from '../components/brand/RestoraLogo';
@@ -14,7 +15,7 @@ import { portalService } from '../services/portalService';
 import { isSupabaseConfigured } from '../lib/supabase';
 
 export const SignupRestaurantPage: React.FC = () => {
-  const { user, demoLogin } = useAuth();
+  const { user, demoLogin, isDemoAvailable } = useAuth();
   const { setRoleTheme } = useTheme();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -57,6 +58,16 @@ export const SignupRestaurantPage: React.FC = () => {
         description: 'Our Super Admin team will review and activate your listing.',
         variant: 'success',
       });
+      return;
+    }
+
+    if (!isDemoAvailable) {
+      toast({
+        title: 'Owner sign-in required',
+        description: 'Please sign in first to submit a real restaurant application to Supabase.',
+        variant: 'error',
+      });
+      navigate('/owner?next=%2Fsignup%2Frestaurant');
       return;
     }
 
@@ -124,7 +135,9 @@ export const SignupRestaurantPage: React.FC = () => {
                   <Button
                     variant="forest"
                     onClick={() => {
-                      demoLogin('restaurant_owner');
+                      if (isDemoModeEnabled() && isDemoAvailable) {
+                        demoLogin('restaurant_owner');
+                      }
                       navigate('/owner/dashboard');
                     }}
                   >

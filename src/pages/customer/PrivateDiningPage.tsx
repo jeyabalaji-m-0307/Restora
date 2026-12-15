@@ -17,8 +17,11 @@ import {
 } from '../../components/crystal';
 import { useToast } from '../../components/ui';
 import { LuxuryPicture } from '../../components/visual/LuxuryPicture';
+import { isDemoModeEnabled } from '../../config/environment';
 import { CULINARY_MEDIA, LUXURY_HOTEL_MEDIA } from '../../config/media';
-import { DEMO_INDIAN_RESTAURANTS, formatINR } from '../../data/indianDemoData';
+import { formatINR } from '../../data/indianDemoData';
+import { useAuth } from '../../hooks/useAuth';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import {
   useRestoraEcosystem,
   type EventOccasion,
@@ -53,12 +56,19 @@ const DECOR_PREFS = [
 
 export const PrivateDiningPage: React.FC = () => {
   const { toast } = useToast();
+  const { profile } = useAuth();
+  const { restaurants } = useLiveCatalog();
   const { eventBookings, createEventBooking } = useRestoraEcosystem();
+  const demoAllowed = isDemoModeEnabled();
 
   const [occasion, setOccasion] = useState<EventOccasion>('Anniversary');
-  const [restaurantId, setRestaurantId] = useState(DEMO_INDIAN_RESTAURANTS[0].id);
-  const [guestName, setGuestName] = useState('Ananya Sharma');
-  const [guestEmail, setGuestEmail] = useState('ananya.sharma@restora.demo');
+  const [restaurantId, setRestaurantId] = useState(restaurants[0]?.id ?? '');
+  const [guestName, setGuestName] = useState(
+    profile?.full_name ?? (demoAllowed ? 'Ananya Sharma' : '')
+  );
+  const [guestEmail, setGuestEmail] = useState(
+    profile?.email ?? (demoAllowed ? 'ananya.sharma@restora.demo' : '')
+  );
   const [guestCount, setGuestCount] = useState('16');
   const [date, setDate] = useState('2026-12-26');
   const [time, setTime] = useState('20:00');
@@ -68,12 +78,12 @@ export const PrivateDiningPage: React.FC = () => {
 
   const restaurantOptions = useMemo(
     () =>
-      DEMO_INDIAN_RESTAURANTS.map((r) => ({
+      restaurants.map((r) => ({
         value: r.id,
         label: r.name,
         description: `${r.city} · ${r.cuisine}`,
       })),
-    []
+    [restaurants]
   );
 
   const selectedOccasionMeta =
@@ -92,9 +102,15 @@ export const PrivateDiningPage: React.FC = () => {
       return;
     }
 
-    const venue =
-      DEMO_INDIAN_RESTAURANTS.find((r) => r.id === restaurantId) ??
-      DEMO_INDIAN_RESTAURANTS[0];
+    const venue = restaurants.find((r) => r.id === restaurantId) ?? restaurants[0];
+    if (!venue) {
+      toast({
+        title: 'No restaurant selected',
+        description: 'No live partner venue is currently available for private dining.',
+        variant: 'error',
+      });
+      return;
+    }
 
     const created = createEventBooking({
       restaurantId: venue.id,

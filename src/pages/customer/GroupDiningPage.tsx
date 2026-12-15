@@ -198,7 +198,7 @@ export const GroupDiningPage: React.FC = () => {
         <div className="space-y-2 max-w-2xl">
           <p className="text-xs font-extrabold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0] inline-flex items-center gap-1.5">
             <Sparkles className="h-3.5 w-3.5" />
-            Collaborative Celebration Planning · RESTORA 3.0
+            Collaborative Celebration Planning · RESTORA
           </p>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
             Group Dining Planner

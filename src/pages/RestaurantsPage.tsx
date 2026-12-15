@@ -298,7 +298,7 @@ export const RestaurantsPage: React.FC = () => {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
           <p className="text-xs font-bold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0]">
-            Curated Discovery Marketplace · RESTORA 3.0
+            Curated Discovery Marketplace · RESTORA
           </p>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
             Discover Restaurants

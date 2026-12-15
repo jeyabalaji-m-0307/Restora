@@ -59,7 +59,7 @@ export const RESTORA_5_MODULES: RestoraModuleDescriptor[] = [
     id: 'connect',
     code: '05',
     name: 'RESTORA Connect',
-    headline: 'Profile 2.0, Rewards & Digital Passes',
+    headline: 'Customer Profile, Rewards & Digital Passes',
     description:
       'Unified diner identity with loyalty tiers, gift cards, simulated payment history, and accessibility controls.',
     primaryRoute: '/profile',

@@ -53,7 +53,7 @@ export const DigitalBookingPassModal: React.FC<DigitalBookingPassModalProps> = (
             <div>
               <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#E6E0F0]">
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>RESTORA 5.0 · Simulated Confirmation</span>
+                <span>RESTORA · Reservation Confirmation</span>
               </div>
               <h3 className="mt-1.5 text-xl font-bold tracking-tight">
                 {booking.restaurantName}

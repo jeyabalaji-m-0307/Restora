@@ -421,7 +421,7 @@ export const HomePage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-[#E6E0F0]">
               <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/14 backdrop-blur-md border border-white/22">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>RESTORA 5.0 · Intelligent Hospitality Network</span>
+                <span>RESTORA · Intelligent Hospitality Network</span>
               </span>
               <span className="inline-flex items-center gap-1.5 text-[#E5E4E2]/85">
                 <MapPin className="h-3.5 w-3.5 text-[#E6E0F0]" aria-hidden="true" />
@@ -430,7 +430,7 @@ export const HomePage: React.FC = () => {
             </div>
 
             <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.03]">
-              Discover. Connect. Experience.
+              Where Dining Meets Digital.
             </h1>
 
             <p className="text-base sm:text-lg text-[#E5E4E2]/92 leading-relaxed max-w-2xl">
@@ -456,7 +456,7 @@ export const HomePage: React.FC = () => {
                 <ArrowRight className="h-4 w-4 text-[#E6E0F0]" />
               </Link>
               <Link
-                to="/menu/demo-table-01"
+                to="/menu"
                 className="inline-flex items-center gap-2 h-12 px-5 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/22 text-sm font-semibold text-white transition-all whitespace-nowrap"
               >
                 <QrCode className="h-4 w-4 text-[#E6E0F0]" />
@@ -1194,7 +1194,7 @@ export const HomePage: React.FC = () => {
                     { id: 'veg', label: 'Vegetarian' },
                   ]}
                 />
-                <Link to="/menu/demo-table-01">
+                <Link to="/menu">
                   <CrystalPrimaryButton
                     size="sm"
                     leftIcon={<QrCode className="h-3.5 w-3.5" />}
@@ -1250,7 +1250,7 @@ export const HomePage: React.FC = () => {
                   <div className="px-4 pb-4 pt-2 flex items-center justify-between text-[11px] font-semibold text-[#6F4E37] dark:text-[#E6E0F0]">
                     <span className="capitalize">{dish.dietary.replace('_', '-')}</span>
                     <Link
-                      to="/menu/demo-table-01"
+                      to={`/restaurant/${dish.restaurant_id}`}
                       className="inline-flex items-center gap-1 hover:underline"
                     >
                       Order at table
@@ -1290,7 +1290,7 @@ export const HomePage: React.FC = () => {
                 One Connected Platform
               </p>
               <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
-                The RESTORA 5.0 Hospitality Ecosystem
+                The RESTORA Hospitality Ecosystem
               </h2>
               <p className="text-sm text-[var(--role-text-muted)] max-w-2xl">
                 Eight unified modules connecting guest discovery, AI occasion planning, opt-in 3D

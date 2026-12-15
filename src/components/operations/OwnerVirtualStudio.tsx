@@ -23,6 +23,8 @@ import { useToast } from '../ui';
 import { Architectural2DFloorPlan } from '../virtual-dining/Architectural2DFloorPlan';
 import type { VirtualCameraMode } from '../virtual-dining/VirtualRestaurant3DCanvas';
 import { DEMO_INDIAN_RESTAURANTS } from '../../data/indianDemoData';
+import { isDemoModeEnabled } from '../../config/environment';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useVirtualDining } from '../../hooks/useVirtualDining';
 import {
   computeVenueSeatingStats,
@@ -43,6 +45,9 @@ const LazyVirtualRestaurant3DCanvas = React.lazy(
 
 export const OwnerVirtualStudio: React.FC = () => {
   const { toast } = useToast();
+  const demoAllowed = isDemoModeEnabled();
+  const { restaurants } = useLiveCatalog();
+  const studioVenues = demoAllowed ? DEMO_INDIAN_RESTAURANTS : restaurants;
   const {
     getLayout,
     canUndo,
@@ -60,7 +65,7 @@ export const OwnerVirtualStudio: React.FC = () => {
   } = useVirtualDining();
 
   const [activeVenueId, setActiveVenueId] = useState(
-    DEMO_INDIAN_RESTAURANTS[0]?.id ?? 'demo-rest-surya-mahal'
+    studioVenues[0]?.id ?? ''
   );
   const [previewMode, setPreviewMode] = useState<'2d' | '3d'>('2d');
   const [cameraMode, setCameraMode] = useState<VirtualCameraMode>('orbit');
@@ -120,7 +125,7 @@ export const OwnerVirtualStudio: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-extrabold tracking-wide text-[#6F4E37] dark:text-[#E6E0F0]">
-            RESTORA 4.0 Digital Twin &amp; Furniture Architect
+            RESTORA Digital Twin &amp; Furniture Architect
           </p>
           <h2 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
             Owner Virtual Environment Studio
@@ -183,7 +188,7 @@ export const OwnerVirtualStudio: React.FC = () => {
               setActiveVenueId(val);
               setSelectedFurnitureId(null);
             }}
-            options={DEMO_INDIAN_RESTAURANTS.map((r) => ({
+            options={studioVenues.map((r) => ({
               value: r.id,
               label: `${r.name} (${r.city})`,
             }))}

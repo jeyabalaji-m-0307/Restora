@@ -62,7 +62,7 @@ export const PartnerPortfolioPage: React.FC = () => {
             Back to Global Hospitality Network
           </Link>
           <span className="text-xs font-semibold text-[var(--role-text-muted)]">
-            RESTORA 5.0 · Demonstration Partner Showcase
+            RESTORA · Partner Showcase
           </span>
         </div>
 

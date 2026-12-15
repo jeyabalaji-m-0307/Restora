@@ -38,6 +38,7 @@ import {
 } from '../crystal';
 import { KitchenOperationsOverview } from '../kitchen/KitchenOperationsOverview';
 import { LiveRestaurantActivity } from './LiveRestaurantActivity';
+import { isDemoModeEnabled } from '../../config/environment';
 import {
   DEMO_MENU_ITEMS,
   DEMO_OWNER_CHART_DATA,
@@ -97,7 +98,16 @@ export const OwnerCommandOverview: React.FC = () => {
     [dateFilter, orders]
   );
 
-  const layout = useMemo(() => getLayout('demo-rest-surya-mahal'), [getLayout]);
+  const demoAllowed = isDemoModeEnabled();
+  const layout = useMemo(
+    () =>
+      getLayout(
+        demoAllowed
+          ? 'demo-rest-surya-mahal'
+          : (bookings[0]?.restaurantId ?? orders[0]?.restaurantId ?? 'unassigned')
+      ),
+    [bookings, demoAllowed, getLayout, orders]
+  );
 
   const metrics = useMemo(
     () =>
@@ -107,10 +117,10 @@ export const OwnerCommandOverview: React.FC = () => {
         tables,
         orders: filteredOrders,
         inventoryItems,
-        menuItems: DEMO_MENU_ITEMS,
+        menuItems: demoAllowed ? DEMO_MENU_ITEMS : [],
         layout,
       }),
-    [filteredBookings, filteredOrders, filteredPayments, inventoryItems, layout, tables]
+    [demoAllowed, filteredBookings, filteredOrders, filteredPayments, inventoryItems, layout, tables]
   );
 
   const hasDateFilterEmptyState =

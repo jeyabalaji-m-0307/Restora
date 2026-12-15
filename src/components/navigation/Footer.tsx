@@ -71,7 +71,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link
-                  to="/virtual-dining/demo-rest-vagator-palms"
+                  to="/virtual-dining"
                   className="hover:text-[#6F4E37] dark:hover:text-white transition-colors font-semibold text-[#6F4E37] dark:text-[#E6E0F0]"
                 >
                   RESTORA Virtual Dining (3D)
@@ -79,7 +79,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link
-                  to="/hotels/hotel-aurelia-palace"
+                  to="/explore?tab=hotels"
                   className="hover:text-[#6F4E37] dark:hover:text-white transition-colors"
                 >
                   Luxury Hotel Collection
@@ -192,7 +192,7 @@ export const Footer: React.FC = () => {
               </li>
               <li>
                 <Link
-                  to="/menu/demo-table-01"
+                  to="/menu"
                   className="inline-flex items-center gap-1.5 hover:text-[#6F4E37] dark:hover:text-white transition-colors"
                 >
                   <QrCode className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
@@ -266,7 +266,7 @@ export const Footer: React.FC = () => {
             </Link>
             <span>·</span>
             <span>
-              Discover. Connect. Experience.
+              Where Dining Meets Digital.
               {isDemoModeEnabled() ? ' · Preview Mode' : ' · Production Network'}
             </span>
           </div>

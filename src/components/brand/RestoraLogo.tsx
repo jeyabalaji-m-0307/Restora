@@ -98,7 +98,7 @@ export const RestoraLogo: React.FC<RestoraLogoProps> = ({
                 isLightText ? 'text-[#E6E0F0]/85' : 'text-[#6F4E37] dark:text-[#E6E0F0]/80'
               }`}
             >
-              Discover. Connect. Experience.
+              Where Dining Meets Digital.
             </span>
           )}
         </span>

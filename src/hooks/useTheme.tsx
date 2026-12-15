@@ -104,7 +104,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }>(() =>
     readStored(STORAGE_BRAND, {
       brandName: 'RESTORA',
-      brandTagline: 'Discover. Connect. Experience.',
+      brandTagline: 'Where Dining Meets Digital.',
       publicLandingEnabled: true,
     })
   );

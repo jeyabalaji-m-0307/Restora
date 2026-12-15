@@ -55,7 +55,7 @@ export const AboutPage: React.FC = () => {
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-6 space-y-5">
           <p className="text-xs font-bold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0]">
-            About RESTORA 5.0 · Discover. Connect. Experience.
+            About RESTORA · Where Dining Meets Digital.
           </p>
           <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8] leading-[1.08]">
             The Intelligent Hospitality Network.
@@ -176,7 +176,7 @@ export const AboutPage: React.FC = () => {
         <GlassStatCard label="Network Modules" value="8" sublabel="Unified hospitality suite" icon={<Compass className="h-5 w-5" />} />
         <GlassStatCard label="Luxury Destinations" value="7+" sublabel="Cities across India" icon={<MapPin className="h-5 w-5" />} />
         <GlassStatCard label="Seat Precision" value="2D · 3D · VR" sublabel="Opt-in spatial walkthrough" icon={<Award className="h-5 w-5" />} />
-        <GlassStatCard label="Guest Satisfaction" value="4.9★" sublabel="Sample rating average" icon={<ShieldCheck className="h-5 w-5" />} />
+        <GlassStatCard label="Verified Reviews" value="Guest-Only" sublabel="Confirmed diner feedback" icon={<ShieldCheck className="h-5 w-5" />} />
       </section>
 
       <section className="space-y-5">
@@ -185,7 +185,7 @@ export const AboutPage: React.FC = () => {
             Platform Architecture
           </p>
           <h2 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-            Eight Connected Pillars of RESTORA 5.0
+            Eight Connected Pillars of RESTORA
           </h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

@@ -268,7 +268,7 @@ export const ExploreHubPage: React.FC = () => {
           <div className="space-y-2 max-w-3xl">
             <p className="text-xs font-bold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0] inline-flex items-center gap-1.5">
               <Compass className="h-3.5 w-3.5" />
-              <span>RESTORA 5.0 · Central Discovery Hub</span>
+              <span>RESTORA · Central Discovery Hub</span>
             </p>
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
               Discover Destinations, Hotels &amp; Dining

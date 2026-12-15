@@ -12,15 +12,16 @@ import {
 import { RoleShellLayout, type RoleNavItem } from '../layouts/RoleShellLayout';
 import { RestaurantCard } from '../components/ui/RestaurantCard';
 import { Button, Card, EmptyState, useToast } from '../components/ui';
+import { isDemoModeEnabled } from '../config/environment';
 import {
-  DEMO_INDIAN_RESTAURANTS,
   DEMO_RESERVATIONS,
   type DemoReservation,
 } from '../data/indianDemoData';
 import { useAuth } from '../hooks/useAuth';
+import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { canCustomerChangeReservation } from '../lib/reservationRules';
 import { STATUS_TOKENS } from '../lib/roleGuards';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { reservationService } from '../services/reservationService';
 import type { Reservation } from '../types';
 
@@ -33,22 +34,29 @@ const CUSTOMER_NAV: RoleNavItem[] = [
 
 export const CustomerPortalPage: React.FC = () => {
   const { user, profile, isDemoSession } = useAuth();
+  const { restaurants } = useLiveCatalog();
   const { toast } = useToast();
+  const demoAllowed = isDemoModeEnabled();
 
-  const [demoReservations, setDemoReservations] = useState<DemoReservation[]>(DEMO_RESERVATIONS);
+  const [demoReservations, setDemoReservations] = useState<DemoReservation[]>(() =>
+    demoAllowed ? DEMO_RESERVATIONS : []
+  );
   const [liveReservations, setLiveReservations] = useState<Reservation[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => {
     try {
       const stored = JSON.parse(window.localStorage.getItem('restora_favorites') ?? '[]') as string[];
-      return stored.length > 0 ? stored : ['demo-rest-surya-mahal', 'demo-rest-vagator-palms'];
+      if (stored.length > 0) return stored;
+      return demoAllowed ? ['demo-rest-surya-mahal', 'demo-rest-vagator-palms'] : [];
     } catch {
-      return ['demo-rest-surya-mahal', 'demo-rest-vagator-palms'];
+      return demoAllowed ? ['demo-rest-surya-mahal', 'demo-rest-vagator-palms'] : [];
     }
   });
 
   // Profile form state
-  const [fullName, setFullName] = useState(profile?.full_name ?? 'Ananya Sharma');
-  const [phone, setPhone] = useState(profile?.phone ?? '+91 98201 44120');
+  const [fullName, setFullName] = useState(
+    profile?.full_name ?? (demoAllowed ? 'Ananya Sharma' : '')
+  );
+  const [phone, setPhone] = useState(profile?.phone ?? (demoAllowed ? '+91 98201 44120' : ''));
   const [preferredCity, setPreferredCity] = useState('Udaipur');
   const [dietaryPref, setDietaryPref] = useState<'all' | 'veg' | 'vegan' | 'jain'>('all');
 
@@ -60,8 +68,8 @@ export const CustomerPortalPage: React.FC = () => {
   }, [isDemoSession, user]);
 
   const favoriteRestaurants = useMemo(
-    () => DEMO_INDIAN_RESTAURANTS.filter((r) => favoriteIds.includes(r.id)),
-    [favoriteIds]
+    () => restaurants.filter((r) => favoriteIds.includes(r.id)),
+    [favoriteIds, restaurants]
   );
 
   const handleCancelDemoBooking = (resItem: DemoReservation) => {
@@ -80,10 +88,33 @@ export const CustomerPortalPage: React.FC = () => {
     });
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isDemoSession && isSupabaseConfigured && supabase && user?.id) {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          full_name: fullName.trim() || null,
+          phone: phone.trim() || null,
+        })
+        .eq('id', user.id);
+      if (error) {
+        toast({
+          title: 'Could not update profile',
+          description: error.message,
+          variant: 'error',
+        });
+        return;
+      }
+      toast({
+        title: 'Dining profile saved',
+        description: `Updated account details for ${fullName} (${preferredCity}).`,
+        variant: 'success',
+      });
+      return;
+    }
     toast({
-      title: 'Dining preferences updated',
+      title: 'Dining preferences updated (Preview)',
       description: `Saved preferences for ${fullName} (${preferredCity}).`,
       variant: 'success',
     });
@@ -158,7 +189,7 @@ export const CustomerPortalPage: React.FC = () => {
                     </p>
                   </div>
                   <Link
-                    to="/menu/demo-table-01"
+                    to="/menu"
                     className="inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-white text-[#171717] text-xs font-bold hover:bg-white/90 transition-colors"
                   >
                     Open Table QR Menu
@@ -176,13 +207,21 @@ export const CustomerPortalPage: React.FC = () => {
                     Explore all cities →
                   </Link>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                  {DEMO_INDIAN_RESTAURANTS.filter((r) => r.status === 'approved')
-                    .slice(0, 3)
-                    .map((rest) => (
-                      <RestaurantCard key={rest.id} restaurant={rest} />
-                    ))}
-                </div>
+                {restaurants.filter((r) => r.status === 'approved').length === 0 ? (
+                  <EmptyState
+                    title="No published restaurants yet"
+                    description="Partner restaurants approved by RESTORA Admin will appear here."
+                  />
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {restaurants
+                      .filter((r) => r.status === 'approved')
+                      .slice(0, 3)
+                      .map((rest) => (
+                        <RestaurantCard key={rest.id} restaurant={rest} />
+                      ))}
+                  </div>
+                )}
               </div>
             </div>
           }

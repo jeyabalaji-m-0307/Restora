@@ -19,7 +19,9 @@ import {
 } from 'lucide-react';
 import { FloatingGlassIconButton, GlassSidebar, LiquidGlassSelect } from '../components/crystal';
 import { useToast } from '../components/ui';
+import { isDemoModeEnabled } from '../config/environment';
 import { useAuth } from '../hooks/useAuth';
+import { useOrderTracking } from '../hooks/useOrderTracking';
 import { useTheme, type RoleThemeKey } from '../hooks/useTheme';
 import { getDefaultRouteForRole } from '../lib/roleGuards';
 import { resolveActiveNavId } from '../lib/navigationMatcher';
@@ -147,6 +149,8 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { profile, switchDemoRole, signOut } = useAuth();
+  const { notifications: liveNotifications } = useOrderTracking();
+  const demoAllowed = isDemoModeEnabled();
   const { mode, toggleMode, setRoleTheme } = useTheme();
   const { toast } = useToast();
 
@@ -189,7 +193,21 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
     }))
   );
   const activeNav = navItems.find((item) => item.to === activeNavId);
-  const sampleNotifications = PORTAL_NOTIFICATIONS[roleTheme];
+  const sampleNotifications = useMemo(
+    () =>
+      demoAllowed
+        ? PORTAL_NOTIFICATIONS[roleTheme]
+        : liveNotifications.map((n) => ({
+            id: n.id,
+            title: n.title,
+            message: n.description,
+            time: new Date(n.timestamp).toLocaleTimeString('en-IN', {
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+          })),
+    [demoAllowed, liveNotifications, roleTheme]
+  );
 
   const filteredNavMatches = useMemo(
     () => filterPortalQuickLinks(searchQuery, navItems),
@@ -368,57 +386,59 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {headerRight}
 
-            <div className="hidden md:block w-52">
-              <LiquidGlassSelect
-                ariaLabel="Switch Operations Portal"
-                size="sm"
-                panelWidth={256}
-                value={
-                  pathname.startsWith('/staff/kitchen')
-                    ? 'kitchen_kds'
-                    : roleTheme === 'admin'
-                    ? 'super_admin'
-                    : roleTheme === 'owner'
-                    ? 'restaurant_owner'
-                    : roleTheme === 'staff'
-                    ? 'restaurant_staff'
-                    : 'customer'
-                }
-                onChange={(val) => handlePortalSwitch(val as UserRole | 'kitchen_kds')}
-                options={[
-                  {
-                    value: 'restaurant_owner',
-                    label: 'Owner Command Center',
-                    description: 'Revenue, inventory, branches & floor',
-                    icon: <Store className="h-3.5 w-3.5" />,
-                  },
-                  {
-                    value: 'super_admin',
-                    label: 'Admin Network Center',
-                    description: 'Properties, approvals & governance',
-                    icon: <Shield className="h-3.5 w-3.5" />,
-                  },
-                  {
-                    value: 'restaurant_staff',
-                    label: 'Staff Floor Command',
-                    description: 'Arrivals, seats, tables & billing',
-                    icon: <UserCheck className="h-3.5 w-3.5" />,
-                  },
-                  {
-                    value: 'kitchen_kds',
-                    label: 'Kitchen Display (KDS)',
-                    description: '5-column live KOT production board',
-                    icon: <ChefHat className="h-3.5 w-3.5" />,
-                  },
-                  {
-                    value: 'customer',
-                    label: 'Customer Storefront',
-                    description: 'Discovery, 3D dining & reservations',
-                    icon: <UserRound className="h-3.5 w-3.5" />,
-                  },
-                ]}
-              />
-            </div>
+            {demoAllowed && (
+              <div className="hidden md:block w-52">
+                <LiquidGlassSelect
+                  ariaLabel="Switch Operations Portal"
+                  size="sm"
+                  panelWidth={256}
+                  value={
+                    pathname.startsWith('/staff/kitchen')
+                      ? 'kitchen_kds'
+                      : roleTheme === 'admin'
+                      ? 'super_admin'
+                      : roleTheme === 'owner'
+                      ? 'restaurant_owner'
+                      : roleTheme === 'staff'
+                      ? 'restaurant_staff'
+                      : 'customer'
+                  }
+                  onChange={(val) => handlePortalSwitch(val as UserRole | 'kitchen_kds')}
+                  options={[
+                    {
+                      value: 'restaurant_owner',
+                      label: 'Owner Command Center',
+                      description: 'Revenue, inventory, branches & floor',
+                      icon: <Store className="h-3.5 w-3.5" />,
+                    },
+                    {
+                      value: 'super_admin',
+                      label: 'Admin Network Center',
+                      description: 'Properties, approvals & governance',
+                      icon: <Shield className="h-3.5 w-3.5" />,
+                    },
+                    {
+                      value: 'restaurant_staff',
+                      label: 'Staff Floor Command',
+                      description: 'Arrivals, seats, tables & billing',
+                      icon: <UserCheck className="h-3.5 w-3.5" />,
+                    },
+                    {
+                      value: 'kitchen_kds',
+                      label: 'Kitchen Display (KDS)',
+                      description: '5-column live KOT production board',
+                      icon: <ChefHat className="h-3.5 w-3.5" />,
+                    },
+                    {
+                      value: 'customer',
+                      label: 'Customer Storefront',
+                      description: 'Discovery, 3D dining & reservations',
+                      icon: <UserRound className="h-3.5 w-3.5" />,
+                    },
+                  ]}
+                />
+              </div>
+            )}
 
             <FloatingGlassIconButton
               label={`Switch to ${mode === 'dark' ? 'light' : 'dark'} crystal mode`}
@@ -461,24 +481,30 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
                       Close
                     </button>
                   </div>
-                  <ul className="space-y-2 max-h-72 overflow-y-auto">
-                    {sampleNotifications.map((n) => (
-                      <li
-                        key={n.id}
-                        className="p-3 rounded-2xl bg-[#E6E0F0]/55 dark:bg-white/6 border border-[#6F4E37]/10 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="font-bold text-[#2C1E15] dark:text-[#F4F1F8]">{n.title}</p>
-                          <span className="text-[10px] text-[var(--role-text-muted)] shrink-0">
-                            {n.time}
-                          </span>
-                        </div>
-                        <p className="text-[var(--role-text-muted)] mt-1 leading-relaxed">
-                          {n.message}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
+                  {sampleNotifications.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-[var(--role-text-muted)]">
+                      No unread portal notifications.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2 max-h-72 overflow-y-auto">
+                      {sampleNotifications.map((n) => (
+                        <li
+                          key={n.id}
+                          className="p-3 rounded-2xl bg-[#E6E0F0]/55 dark:bg-white/6 border border-[#6F4E37]/10 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-bold text-[#2C1E15] dark:text-[#F4F1F8]">{n.title}</p>
+                            <span className="text-[10px] text-[var(--role-text-muted)] shrink-0">
+                              {n.time}
+                            </span>
+                          </div>
+                          <p className="text-[var(--role-text-muted)] mt-1 leading-relaxed">
+                            {n.message}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
             </div>
@@ -511,7 +537,7 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
                       {profile?.full_name ?? 'RESTORA Operator'}
                     </p>
                     <p className="text-[11px] text-[var(--role-text-muted)] truncate">
-                      {roleLabel} · {profile?.email ?? 'preview@restora.dining'}
+                      {roleLabel} · {profile?.email ?? 'Authenticated session'}
                     </p>
                   </div>
                   <button
@@ -575,7 +601,11 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E6E0F0]/70 dark:bg-white/8 border border-[#6F4E37]/16 dark:border-white/12 text-[11px] font-semibold text-[#4A3323] dark:text-[#E6E0F0]"
               >
                 <Database className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0" aria-hidden="true" />
-                <span>Local Shared Demo State · Synced Across Portals</span>
+                <span>
+                  {demoAllowed
+                    ? 'Local Shared Demo State · Synced Across Portals'
+                    : 'Supabase Production Connected · Live Session'}
+                </span>
               </span>
             </div>
           </div>
