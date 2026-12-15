@@ -75,8 +75,33 @@ export interface Restaurant {
   timezone?: string;
   rejection_reason?: string | null;
   distance_km?: number | null;
+  hotel_id?: string | null;
+  brand_name?: string | null;
+  branch_name?: string | null;
+  restaurant_category?: string | null;
+  state?: string | null;
+  district?: string | null;
+  pin_code?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  facilities?: string[] | null;
+  is_verified?: boolean;
+  last_verified_at?: string | null;
   created_at: string;
   operating_hours?: OperatingHours[];
+}
+
+export interface RegionalSpeciality {
+  id: string;
+  state: string;
+  city: string;
+  region_zone: string;
+  speciality_name: string;
+  cuisine_tag: string;
+  category: string;
+  description: string | null;
+  dietary: DietaryType;
+  is_featured: boolean;
 }
 
 export interface RestaurantTable {
@@ -125,6 +150,9 @@ export interface MenuItem {
   allergens: string[];
   is_available: boolean;
   is_featured: boolean;
+  is_archived?: boolean;
+  preparation_time_mins?: number | null;
+  popular_order_count?: number;
   sort_order: number;
 }
 

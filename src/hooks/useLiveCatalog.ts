@@ -21,7 +21,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { livePlatformService, type LiveHotelRow } from '../services/livePlatformService';
 import { mockPlatformService } from '../services/mockPlatformService';
 import { createRestaurantService } from '../services/restaurantService';
-import type { CustomerReview, MenuItem, Restaurant } from '../types';
+import type { CustomerReview, MenuItem, RegionalSpeciality, Restaurant } from '../types';
 import { useAuth } from './useAuth';
 
 function mapLiveHotelToRecord(row: LiveHotelRow, linkedRestaurantIds: string[]): LuxuryHotelRecord {
@@ -99,6 +99,7 @@ export function useLiveCatalog() {
   const [reviews, setReviews] = useState<CustomerReview[]>(() =>
     demoAllowed ? DEMO_REVIEWS : []
   );
+  const [regionalSpecialities, setRegionalSpecialities] = useState<RegionalSpeciality[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
     demoAllowed ? mockPlatformService.getFavoriteIds() : []
   );
@@ -119,6 +120,7 @@ export function useLiveCatalog() {
         setHotels([]);
         setMenuItems([]);
         setReviews([]);
+        setRegionalSpecialities([]);
       }
       setLoading(false);
       return;
@@ -127,12 +129,23 @@ export function useLiveCatalog() {
     setLoading(true);
     try {
       const restSvc = createRestaurantService(supabase);
-      const [liveRestaurantsRes, liveHotels, { data: liveMenus }, liveReviewsRes] = await Promise.all([
-        restSvc.searchRestaurants({}, 80),
-        livePlatformService.fetchVerifiedHotels(),
-        supabase.from('menu_items').select('*').eq('is_available', true).limit(120),
-        restSvc.getRecentReviews(20),
-      ]);
+      const [liveRestaurantsRes, liveHotels, { data: liveMenus }, liveReviewsRes, { data: liveRegional }] =
+        await Promise.all([
+          restSvc.searchRestaurants({}, 80),
+          livePlatformService.fetchVerifiedHotels(),
+          supabase
+            .from('menu_items')
+            .select('*')
+            .eq('is_available', true)
+            .or('is_archived.is.null,is_archived.eq.false')
+            .limit(160),
+          restSvc.getRecentReviews(20),
+          supabase
+            .from('regional_specialities')
+            .select('*')
+            .order('is_featured', { ascending: false })
+            .limit(60),
+        ]);
 
       const liveRestaurants = liveRestaurantsRes.data ?? [];
       const liveReviews = liveReviewsRes.data ?? [];
@@ -160,6 +173,10 @@ export function useLiveCatalog() {
 
       if (!demoAllowed || liveReviews.length > 0) {
         setReviews(liveReviews);
+      }
+
+      if (liveRegional) {
+        setRegionalSpecialities(liveRegional as RegionalSpeciality[]);
       }
     } finally {
       setLoading(false);
@@ -242,6 +259,7 @@ export function useLiveCatalog() {
     hotels,
     menuItems,
     reviews,
+    regionalSpecialities,
     favoriteIds,
     favoriteHotelIds,
     loading,

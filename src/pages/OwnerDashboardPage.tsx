@@ -80,6 +80,7 @@ import { FLOOR_STATUS_LABELS, TABLE_CATEGORY_LABELS } from '../lib/tableGeometry
 import { livePlatformService, type LiveHolidayRow } from '../services/livePlatformService';
 import { portalService } from '../services/portalService';
 import { qrMenuService } from '../services/qrMenuService';
+import { uploadRestaurantImage } from '../services/storageService';
 import type { MenuItem, Restaurant } from '../types';
 import { KitchenOrders } from './staff/KitchenOrders';
 import { OrdersManagement } from './owner/OrdersManagement';
@@ -159,12 +160,16 @@ export const OwnerDashboardPage: React.FC = () => {
     };
   }, [demoAllowed, user?.id]);
 
-  // Add dish modal state
+  // Add / Edit dish modal state
   const [addDishOpen, setAddDishOpen] = useState(false);
+  const [editingDishId, setEditingDishId] = useState<string | null>(null);
   const [newDishName, setNewDishName] = useState('');
+  const [newDishDescription, setNewDishDescription] = useState('');
   const [newDishPrice, setNewDishPrice] = useState('650');
   const [newDishCategory, setNewDishCategory] = useState(DEMO_MENU_CATEGORIES[0]?.id ?? 'cat-mains');
   const [newDishDietary, setNewDishDietary] = useState<'veg' | 'vegan' | 'non_veg'>('veg');
+  const [newDishImageUrl, setNewDishImageUrl] = useState('');
+  const [uploadingDishImage, setUploadingDishImage] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [addTableOpen, setAddTableOpen] = useState(false);
   const [newTableNumber, setNewTableNumber] = useState('T01');
@@ -303,12 +308,14 @@ export const OwnerDashboardPage: React.FC = () => {
 
     if (!demoAllowed && isSupabaseConfigured && supabase && targetRestId) {
       const { error } = await portalService.upsertMenuItem(targetRestId, {
+        ...(editingDishId ? { id: editingDishId } : {}),
         category_id: newDishCategory || '',
         name: newDishName.trim(),
-        description: 'Added from Owner Command Centre.',
+        description: newDishDescription.trim() || 'Prepared fresh in house.',
         price_cents: priceInr * 100,
         dietary: newDishDietary,
         is_available: true,
+        image_url: newDishImageUrl.trim() || null,
       });
       if (error) {
         toast({ title: 'Could not save dish in Supabase', description: error, variant: 'error' });
@@ -316,9 +323,37 @@ export const OwnerDashboardPage: React.FC = () => {
       }
       const refreshed = await portalService.getRestaurantMenu(targetRestId);
       setMenuItems(refreshed.items);
+      setEditingDishId(null);
       setNewDishName('');
+      setNewDishDescription('');
+      setNewDishImageUrl('');
       setAddDishOpen(false);
-      toast({ title: 'Dish saved to Supabase Menu', variant: 'success' });
+      toast({ title: editingDishId ? 'Dish updated in Supabase' : 'Dish saved to Supabase Menu', variant: 'success' });
+      return;
+    }
+
+    if (editingDishId) {
+      setMenuItems((prev) =>
+        prev.map((m) =>
+          m.id === editingDishId
+            ? {
+                ...m,
+                name: newDishName.trim(),
+                description: newDishDescription.trim() || m.description,
+                price_cents: priceInr * 100,
+                category_id: newDishCategory || m.category_id,
+                dietary: newDishDietary,
+                image_url: newDishImageUrl.trim() || m.image_url,
+              }
+            : m
+        )
+      );
+      setEditingDishId(null);
+      setNewDishName('');
+      setNewDishDescription('');
+      setNewDishImageUrl('');
+      setAddDishOpen(false);
+      toast({ title: 'Dish updated in Digital Menu', variant: 'success' });
       return;
     }
 
@@ -327,10 +362,10 @@ export const OwnerDashboardPage: React.FC = () => {
       restaurant_id: targetRestId || 'demo-rest-surya-mahal',
       category_id: newDishCategory || categories[0]?.id || 'cat-mains',
       name: newDishName.trim(),
-      description: 'Chef seasonal addition created in the owner portal.',
+      description: newDishDescription.trim() || 'Chef seasonal addition created in the owner portal.',
       price_cents: priceInr * 100,
       currency: 'INR',
-      image_url: null,
+      image_url: newDishImageUrl.trim() || null,
       dietary: newDishDietary,
       allergens: [],
       is_available: true,
@@ -339,6 +374,8 @@ export const OwnerDashboardPage: React.FC = () => {
     };
     setMenuItems((prev) => [created, ...prev]);
     setNewDishName('');
+    setNewDishDescription('');
+    setNewDishImageUrl('');
     setAddDishOpen(false);
     toast({ title: 'Dish added to Digital Menu', variant: 'success' });
   };
@@ -732,6 +769,22 @@ export const OwnerDashboardPage: React.FC = () => {
                       );
                     }}
                   />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingDishId(item.id);
+                      setNewDishName(item.name);
+                      setNewDishDescription(item.description ?? '');
+                      setNewDishPrice(String(Math.round(item.price_cents / 100)));
+                      setNewDishCategory(item.category_id);
+                      setNewDishDietary(item.dietary);
+                      setNewDishImageUrl(item.image_url ?? '');
+                      setAddDishOpen(true);
+                    }}
+                    className="px-2.5 py-1 rounded-xl border border-[#6F4E37]/20 text-[11px] font-bold hover:bg-[#E6E0F0]/50 cursor-pointer"
+                  >
+                    Edit
+                  </button>
                 </div>
               </div>
             ))}
@@ -1046,12 +1099,15 @@ export const OwnerDashboardPage: React.FC = () => {
         </form>
       </GlassModal>
 
-      {/* Add Dish Modal */}
+      {/* Add / Edit Dish Modal */}
       <GlassModal
         open={addDishOpen}
-        onClose={() => setAddDishOpen(false)}
-        title="Add New Dish"
-        subtitle="Creates a dish immediately in the preview Digital Menu"
+        onClose={() => {
+          setAddDishOpen(false);
+          setEditingDishId(null);
+        }}
+        title={editingDishId ? 'Edit Menu Dish' : 'Add New Dish'}
+        subtitle="Publishes directly to your Supabase Digital Menu Catalogue"
       >
         <form onSubmit={handleAddDish} className="space-y-4">
           <GlassInput
@@ -1060,6 +1116,16 @@ export const OwnerDashboardPage: React.FC = () => {
             onChange={(e) => setNewDishName(e.target.value)}
             placeholder="e.g. Saffron Malai Kofta"
           />
+          <div>
+            <label className="block text-xs font-semibold mb-1.5">Description</label>
+            <textarea
+              rows={2}
+              value={newDishDescription}
+              onChange={(e) => setNewDishDescription(e.target.value)}
+              placeholder="Signature ingredients, preparation style, pairing notes..."
+              className="w-full p-3 rounded-2xl border border-[#6F4E37]/20 bg-white/75 dark:bg-white/5 text-xs"
+            />
+          </div>
           <GlassInput
             label="Price (INR)"
             type="number"
@@ -1086,8 +1152,40 @@ export const OwnerDashboardPage: React.FC = () => {
               { value: 'non_veg', label: 'Non-Veg' },
             ]}
           />
-          <CrystalPrimaryButton type="submit" className="w-full">
-            Save Dish
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold">Dish Photograph (Supabase Storage)</label>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                const restId = activeRestaurantId || ownerRestaurants[0]?.id;
+                if (!file || !restId) return;
+                setUploadingDishImage(true);
+                const { publicUrl, error } = await uploadRestaurantImage('menu-images', restId, file);
+                setUploadingDishImage(false);
+                if (error) {
+                  toast({ title: 'Image upload failed', description: error, variant: 'error' });
+                } else if (publicUrl) {
+                  setNewDishImageUrl(publicUrl);
+                  toast({ title: 'Dish photograph uploaded', variant: 'success' });
+                }
+              }}
+              className="block w-full text-xs text-[var(--role-text-muted)]"
+            />
+            {uploadingDishImage && (
+              <p className="text-[11px] font-semibold text-[#6F4E37]">Uploading to Supabase Storage…</p>
+            )}
+            {newDishImageUrl && (
+              <img
+                src={newDishImageUrl}
+                alt="Dish preview"
+                className="h-24 w-36 object-cover rounded-xl border border-[#6F4E37]/20"
+              />
+            )}
+          </div>
+          <CrystalPrimaryButton type="submit" className="w-full" disabled={uploadingDishImage}>
+            {editingDishId ? 'Update Dish' : 'Save Dish'}
           </CrystalPrimaryButton>
         </form>
       </GlassModal>
