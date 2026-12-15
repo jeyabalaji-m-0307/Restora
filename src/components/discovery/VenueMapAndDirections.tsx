@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Compass,
   ExternalLink,
@@ -8,46 +9,30 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { CrystalPrimaryButton, CrystalSecondaryButton, GlassCard, GlassInput } from '../crystal';
+import { GOOGLE_MAPS_API_KEY, IS_GOOGLE_MAPS_CONFIGURED } from '../../config/environment';
 import {
-  buildGoogleMapsDirectionsUrl,
   INDIAN_DISCOVERY_LOCATIONS,
   type VenueGeoProfile,
 } from '../../data/indianLocationsData';
+import {
+  buildVerifiedDirectionsUrl,
+  hasValidCoordinates,
+  loadGoogleMapsApi,
+  RESTORA_GOOGLE_MAP_STYLES,
+} from '../../lib/googleMapsLoader';
 
 interface VenueMapAndDirectionsProps {
   geo: VenueGeoProfile;
   propertyCategory?: string;
 }
 
-declare global {
-  interface Window {
-    google?: {
-      maps?: {
-        Map: new (
-          el: HTMLElement,
-          opts: {
-            center: { lat: number; lng: number };
-            zoom: number;
-            mapTypeControl?: boolean;
-            streetViewControl?: boolean;
-          }
-        ) => unknown;
-        Marker: new (opts: {
-          position: { lat: number; lng: number };
-          map: unknown;
-          title: string;
-        }) => unknown;
-      };
-    };
-  }
-}
-
 export const VenueMapAndDirections: React.FC<VenueMapAndDirectionsProps> = ({
   geo,
   propertyCategory = 'RESTORA Partner Venue',
 }) => {
-  const apiKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() ?? '';
-  const hasMapsKey = Boolean(apiKey && apiKey !== 'YOUR_API_KEY');
+  const apiKey = GOOGLE_MAPS_API_KEY;
+  const hasMapsKey = IS_GOOGLE_MAPS_CONFIGURED;
+  const hasRealCoords = hasValidCoordinates(geo.latitude, geo.longitude);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const [mapReady, setMapReady] = useState(false);
@@ -61,74 +46,48 @@ export const VenueMapAndDirections: React.FC<VenueMapAndDirectionsProps> = ({
   const [geoMessage, setGeoMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!hasMapsKey || !mapContainerRef.current) return;
+    if (!hasMapsKey || !hasRealCoords || !mapContainerRef.current) return;
 
     let cancelled = false;
-    const initMap = () => {
-      if (cancelled || !mapContainerRef.current || !window.google?.maps) return;
-      try {
-        const center = { lat: geo.demoLat, lng: geo.demoLng };
-        const map = new window.google.maps.Map(mapContainerRef.current, {
+    loadGoogleMapsApi(apiKey)
+      .then((maps) => {
+        if (cancelled || !mapContainerRef.current) return;
+        const center = { lat: Number(geo.latitude), lng: Number(geo.longitude) };
+        const map = new maps.Map(mapContainerRef.current, {
           center,
           zoom: 15,
           mapTypeControl: false,
           streetViewControl: false,
+          fullscreenControl: true,
+          zoomControl: true,
+          styles: RESTORA_GOOGLE_MAP_STYLES,
         });
-        new window.google.maps.Marker({
+        new maps.Marker({
           position: center,
           map,
           title: geo.venueName,
         });
         setMapReady(true);
         setMapError(null);
-      } catch {
-        setMapError('Unable to initialize Google Maps canvas; using demo location preview.');
-      }
-    };
-
-    if (window.google?.maps) {
-      initMap();
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    const existingScript = document.querySelector<HTMLScriptElement>(
-      'script[data-restora-google-maps="1"]'
-    );
-    if (existingScript) {
-      existingScript.addEventListener('load', initMap);
-      return () => {
-        cancelled = true;
-        existingScript.removeEventListener('load', initMap);
-      };
-    }
-
-    const script = document.createElement('script');
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(
-      apiKey
-    )}&libraries=places`;
-    script.async = true;
-    script.defer = true;
-    script.dataset.restoraGoogleMaps = '1';
-    script.onload = initMap;
-    script.onerror = () => {
-      if (!cancelled) {
-        setMapError('Could not load Google Maps script. Using demo location preview instead.');
-      }
-    };
-    document.head.appendChild(script);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setMapError(
+            err instanceof Error ? err.message : 'Unable to initialize Google Maps canvas.'
+          );
+        }
+      });
 
     return () => {
       cancelled = true;
     };
-  }, [apiKey, geo.demoLat, geo.demoLng, geo.venueName, hasMapsKey]);
+  }, [apiKey, geo.latitude, geo.longitude, geo.venueName, hasMapsKey, hasRealCoords]);
 
   const handleUseMyLocation = () => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setGeoStatus('denied');
       setGeoMessage(
-        'Browser geolocation is unavailable in this environment. Enter a starting city or locality manually below.'
+        'Browser geolocation is unavailable in this environment. Enter a starting locality manually below.'
       );
       return;
     }
@@ -138,8 +97,8 @@ export const VenueMapAndDirections: React.FC<VenueMapAndDirectionsProps> = ({
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setOriginCoords({
-          lat: Number(position.coords.latitude.toFixed(5)),
-          lng: Number(position.coords.longitude.toFixed(5)),
+          lat: Number(position.coords.latitude.toFixed(6)),
+          lng: Number(position.coords.longitude.toFixed(6)),
         });
         setGeoStatus('granted');
         setGeoMessage('Current coordinates captured as your starting origin.');
@@ -162,18 +121,25 @@ export const VenueMapAndDirections: React.FC<VenueMapAndDirectionsProps> = ({
     return null;
   }, [manualOrigin, originCoords]);
 
-  const destinationString = useMemo(
-    () => `${geo.venueName}, ${geo.address}`,
-    [geo.address, geo.venueName]
+  const destinationSummary = useMemo(
+    () =>
+      hasRealCoords
+        ? `${Number(geo.latitude).toFixed(5)}, ${Number(geo.longitude).toFixed(5)} (${geo.venueName})`
+        : `${geo.venueName}, ${geo.address}`,
+    [geo.address, geo.latitude, geo.longitude, geo.venueName, hasRealCoords]
   );
 
   const googleMapsDirectionsUrl = useMemo(
     () =>
-      buildGoogleMapsDirectionsUrl({
-        destination: destinationString,
+      buildVerifiedDirectionsUrl({
+        latitude: hasRealCoords ? geo.latitude : null,
+        longitude: hasRealCoords ? geo.longitude : null,
+        name: geo.venueName,
+        address: geo.address,
+        city: geo.city,
         origin: resolvedOrigin,
       }),
-    [destinationString, resolvedOrigin]
+    [geo.address, geo.city, geo.latitude, geo.longitude, geo.venueName, hasRealCoords, resolvedOrigin]
   );
 
   return (
@@ -193,12 +159,17 @@ export const VenueMapAndDirections: React.FC<VenueMapAndDirectionsProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link to={`/direction?selected=${encodeURIComponent(geo.venueId)}`}>
+            <CrystalSecondaryButton size="sm" leftIcon={<Compass className="h-3.5 w-3.5" />}>
+              Direction Map
+            </CrystalSecondaryButton>
+          </Link>
           <CrystalSecondaryButton
             size="sm"
             leftIcon={<Navigation className="h-3.5 w-3.5" />}
             onClick={() => setDirectionsOpen((v) => !v)}
           >
-            {directionsOpen ? 'Hide Directions Setup' : 'Get Directions'}
+            {directionsOpen ? 'Hide Route Origin' : 'Set Starting Point'}
           </CrystalSecondaryButton>
           <a
             href={googleMapsDirectionsUrl}
@@ -206,52 +177,52 @@ export const VenueMapAndDirections: React.FC<VenueMapAndDirectionsProps> = ({
             rel="noopener noreferrer"
             className="h-9 px-4 rounded-2xl crystal-mocha-surface text-xs font-bold text-white inline-flex items-center gap-1.5 hover:opacity-95 transition-opacity"
           >
-            <span>Open in Google Maps</span>
+            <span>Get Directions</span>
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
         </div>
       </div>
 
-      {/* Map Canvas or Graceful Liquid Crystal Demo Preview */}
-      {hasMapsKey && !mapError ? (
+      {/* Live Google Maps JS Canvas OR Honest Requirements State (Never a Fake Map) */}
+      {hasMapsKey && hasRealCoords && !mapError ? (
         <div className="relative rounded-2xl overflow-hidden border border-[#6F4E37]/20 dark:border-white/15 h-72 bg-[#E6E0F0]/40">
           <div ref={mapContainerRef} className="h-full w-full" />
           {!mapReady && (
             <div className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-[#6F4E37] dark:text-[#E6E0F0]">
-              Loading Google Maps…
+              Loading interactive Google Map…
             </div>
           )}
         </div>
       ) : (
-        <div className="rounded-3xl border border-[#6F4E37]/18 dark:border-white/14 bg-gradient-to-br from-[#F6F4F1] via-[#E6E0F0]/65 to-[#E5E4E2]/70 dark:from-[#261D19] dark:via-[#2E2534] dark:to-[#1F1815] p-5 sm:p-6 space-y-4 relative overflow-hidden">
-          {/* Decorative Architectural Coordinate Grid */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 opacity-25 dark:opacity-15"
-            style={{
-              backgroundImage:
-                'linear-gradient(to right, rgba(111,78,55,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(111,78,55,0.22) 1px, transparent 1px)',
-              backgroundSize: '36px 36px',
-            }}
-          />
-
-          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-3xl border border-[#6F4E37]/18 dark:border-white/14 bg-white/75 dark:bg-white/5 p-5 sm:p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
               <div className="h-11 w-11 rounded-2xl crystal-mocha-surface text-white flex items-center justify-center shrink-0 shadow-md">
                 <MapPin className="h-5 w-5" />
               </div>
               <div className="space-y-1">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-[#6F4E37]/12 dark:bg-white/12 text-[10px] font-bold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0]">
-                  <Compass className="h-3 w-3" />
-                  Demo Map Preview · Coordinates Marked as Sample Data
+                  <ShieldAlert className="h-3 w-3" />
+                  {!hasMapsKey
+                    ? 'Google Maps JS API Key Not Configured'
+                    : !hasRealCoords
+                      ? 'Verified Property Coordinates Pending'
+                      : 'Google Maps Service Notice'}
                 </span>
                 <p className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
                   {geo.venueName}
                 </p>
                 <p className="text-xs text-[var(--role-text-muted)]">{geo.address}</p>
-                <p className="font-mono text-[11px] text-[#6F4E37] dark:text-[#E6E0F0]">
-                  Demo Coordinates: {geo.demoLat.toFixed(4)}° N, {geo.demoLng.toFixed(4)}° E
-                </p>
+                {hasRealCoords ? (
+                  <p className="font-mono text-[11px] text-[#6F4E37] dark:text-[#E6E0F0]">
+                    Verified Coordinates: {Number(geo.latitude).toFixed(5)},{' '}
+                    {Number(geo.longitude).toFixed(5)}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-[var(--role-text-muted)]">
+                    External Google Maps routing will use the verified property name and address.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -261,32 +232,13 @@ export const VenueMapAndDirections: React.FC<VenueMapAndDirectionsProps> = ({
                 leftIcon={<Navigation className="h-3.5 w-3.5" />}
                 onClick={() => setDirectionsOpen(true)}
               >
-                Plan Directions
+                Choose Origin &amp; Navigate
               </CrystalPrimaryButton>
             </div>
           </div>
 
-          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-            <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-black/25 border border-[#6F4E37]/12 dark:border-white/10">
-              <p className="text-[11px] font-bold text-[#6F4E37] dark:text-[#E6E0F0]">
-                City &amp; Locality
-              </p>
-              <p className="text-xs font-semibold text-[#2C1E15] dark:text-[#F4F1F8] mt-1">
-                {geo.locality}, {geo.city}, {geo.state} · PIN {geo.pinCode}
-              </p>
-            </div>
-            <div className="p-3.5 rounded-2xl bg-white/75 dark:bg-black/25 border border-[#6F4E37]/12 dark:border-white/10">
-              <p className="text-[11px] font-bold text-[#6F4E37] dark:text-[#E6E0F0]">
-                Nearby Landmarks
-              </p>
-              <p className="text-xs font-semibold text-[#2C1E15] dark:text-[#F4F1F8] mt-1">
-                {geo.landmarks.join(' · ')}
-              </p>
-            </div>
-          </div>
-
           {mapError && (
-            <p className="relative z-10 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+            <p className="text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
               <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
               <span>{mapError}</span>
             </p>
@@ -303,7 +255,7 @@ export const VenueMapAndDirections: React.FC<VenueMapAndDirectionsProps> = ({
                 Directions to {geo.venueName}
               </h4>
               <p className="text-xs text-[var(--role-text-muted)]">
-                Destination: {destinationString}
+                Destination: {destinationSummary}
               </p>
             </div>
             <CrystalSecondaryButton
@@ -364,7 +316,7 @@ export const VenueMapAndDirections: React.FC<VenueMapAndDirectionsProps> = ({
             <p className="text-[11px] text-[var(--role-text-muted)]">
               Origin:{' '}
               <strong className="text-[#2C1E15] dark:text-[#F4F1F8]">
-                {resolvedOrigin ? resolvedOrigin : 'Let Google Maps pick current location'}
+                {resolvedOrigin ? resolvedOrigin : 'Google Maps will prompt or use your current location'}
               </strong>
             </p>
             <a

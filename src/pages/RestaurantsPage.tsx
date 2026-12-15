@@ -94,9 +94,20 @@ const PRICE_OPTIONS: LiquidSelectOption[] = [
 const SORT_OPTIONS: LiquidSelectOption[] = [
   { value: 'popular', label: 'Most Popular', icon: <ArrowUpDown className="h-3.5 w-3.5" /> },
   { value: 'rating', label: 'Highest Rated' },
+  { value: 'recent', label: 'Recently Added & Verified' },
   { value: 'price_low', label: 'Price: Low to High' },
   { value: 'price_high', label: 'Price: High to Low' },
 ];
+
+const CATEGORY_TABS = [
+  'All Categories',
+  'Fine Dining',
+  'Luxury Hotel Dining',
+  'Family Restaurant',
+  'Cafe & Bakery',
+  'Resort Dining',
+  'Traditional Regional',
+] as const;
 
 const FEATURE_OPTIONS: LiquidSelectOption[] = [
   { value: 'veg', label: 'Vegetarian Options', description: 'Dedicated vegetarian & thali menus' },
@@ -123,9 +134,11 @@ export const RestaurantsPage: React.FC = () => {
 
   const [query, setQuery] = useState(searchParams.get('q') ?? '');
   const [cuisine, setCuisine] = useState(searchParams.get('cuisine') ?? 'All Cuisines');
+  const [category, setCategory] = useState(searchParams.get('category') ?? 'All Categories');
   const [location, setLocation] = useState(searchParams.get('city') ?? 'All Cities');
   const [minRating, setMinRating] = useState(searchParams.get('rating') ?? '0');
   const [priceTier, setPriceTier] = useState(searchParams.get('price') ?? '0');
+  const [verifiedOnly, setVerifiedOnly] = useState(searchParams.get('verified') === 'true');
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>(() => {
     const initial: string[] = [];
     if (searchParams.get('veg') === 'true') initial.push('veg');
@@ -133,10 +146,12 @@ export const RestaurantsPage: React.FC = () => {
     if (searchParams.get('openNow') === 'true') initial.push('openNow');
     return initial;
   });
-  const [sortBy, setSortBy] = useState<'popular' | 'rating' | 'price_low' | 'price_high'>('popular');
+  const [sortBy, setSortBy] = useState<'popular' | 'rating' | 'price_low' | 'price_high' | 'recent'>('popular');
   const {
     restaurants: allApproved,
     hotels: allHotels,
+    menuItems,
+    regionalSpecialities,
     favoriteIds,
     loading: catalogLoading,
     toggleFavorite,
@@ -228,16 +243,46 @@ export const RestaurantsPage: React.FC = () => {
     );
   };
 
+  const matchingDishRestaurantIds = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) return undefined;
+    const ids = new Set<string>();
+    for (const item of menuItems) {
+      if (
+        item.name.toLowerCase().includes(q) ||
+        (item.description ?? '').toLowerCase().includes(q)
+      ) {
+        ids.add(item.restaurant_id);
+      }
+    }
+    return ids;
+  }, [menuItems, query]);
+
+  const visibleRegionalFoods = useMemo(() => {
+    if (regionalSpecialities.length === 0) return [];
+    if (location !== 'All Cities') {
+      const cityLower = location.toLowerCase();
+      const cityMatches = regionalSpecialities.filter((item) =>
+        item.city.toLowerCase().includes(cityLower)
+      );
+      if (cityMatches.length > 0) return cityMatches.slice(0, 6);
+    }
+    return regionalSpecialities.slice(0, 8);
+  }, [location, regionalSpecialities]);
+
   const filtered = useMemo(() => {
     const base = filterRestaurants(allApproved, {
       query,
       cuisine,
       location,
+      category,
       minRating: Number(minRating) || 0,
       priceTier: Number(priceTier) || null,
       vegetarianOnly,
       availableOnly,
       openNowOnly,
+      verifiedOnly,
+      matchingDishRestaurantIds,
       sortBy,
     });
     return stepFreeOnly ? base.filter((r) => r.price_tier >= 2) : base;
@@ -246,11 +291,14 @@ export const RestaurantsPage: React.FC = () => {
     query,
     cuisine,
     location,
+    category,
     minRating,
     priceTier,
     vegetarianOnly,
     availableOnly,
     openNowOnly,
+    verifiedOnly,
+    matchingDishRestaurantIds,
     sortBy,
     stepFreeOnly,
   ]);
@@ -258,18 +306,22 @@ export const RestaurantsPage: React.FC = () => {
   const activeFilterCount =
     (query.trim() ? 1 : 0) +
     (cuisine !== 'All Cuisines' ? 1 : 0) +
+    (category !== 'All Categories' ? 1 : 0) +
     (location !== 'All Cities' ? 1 : 0) +
     (minRating !== '0' ? 1 : 0) +
     (priceTier !== '0' ? 1 : 0) +
+    (verifiedOnly ? 1 : 0) +
     (stepFreeOnly ? 1 : 0) +
     selectedFeatures.length;
 
   const resetFilters = () => {
     setQuery('');
     setCuisine('All Cuisines');
+    setCategory('All Categories');
     setLocation('All Cities');
     setMinRating('0');
     setPriceTier('0');
+    setVerifiedOnly(false);
     setSelectedFeatures([]);
     setStepFreeOnly(false);
     setSortBy('popular');
@@ -359,7 +411,7 @@ export const RestaurantsPage: React.FC = () => {
               Indian Location Discovery · State, City, Locality &amp; PIN Code
             </p>
             <h2 className="text-base font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-              14 Featured Indian Cities (Demo Coordinates &amp; Directions Ready)
+              Indian Cities, Districts, Localities &amp; PIN Codes
             </h2>
           </div>
           {location !== 'All Cities' && (
@@ -402,6 +454,31 @@ export const RestaurantsPage: React.FC = () => {
             );
           })}
         </div>
+
+        {visibleRegionalFoods.length > 0 && (
+          <div className="pt-3 border-t border-[#6F4E37]/10 dark:border-white/10 space-y-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0]">
+              Regional Food Intelligence {location !== 'All Cities' ? `· ${location}` : '· Signature Dishes Across India'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {visibleRegionalFoods.map((food) => (
+                <button
+                  key={food.id}
+                  type="button"
+                  onClick={() => {
+                    setLocation(food.city === 'Delhi NCR' ? 'Delhi' : food.city);
+                    setQuery(food.speciality_name);
+                  }}
+                  className="px-3 py-1.5 rounded-full bg-white/75 dark:bg-white/8 border border-[#6F4E37]/15 dark:border-white/15 text-[11px] font-bold text-[#2C1E15] dark:text-[#F4F1F8] hover:border-[#6F4E37]/45 transition cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Utensils className="h-3 w-3 text-[#6F4E37] dark:text-[#E6E0F0]" />
+                  <span>{food.speciality_name}</span>
+                  <span className="text-[10px] font-medium text-[var(--role-text-muted)]">· {food.city}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </GlassCard>
 
       {/* Personalized AI Taste Profile Strip */}
@@ -589,6 +666,20 @@ export const RestaurantsPage: React.FC = () => {
               selected={stepFreeOnly}
               onClick={() => setStepFreeOnly((v) => !v)}
             />
+            <LiquidGlassSelectionChip
+              label="Verified Partners"
+              icon={<Check className="h-3.5 w-3.5" />}
+              selected={verifiedOnly}
+              onClick={() => setVerifiedOnly((v) => !v)}
+            />
+            {CATEGORY_TABS.filter((c) => c !== 'All Categories').map((cat) => (
+              <LiquidGlassSelectionChip
+                key={cat}
+                label={cat}
+                selected={category === cat}
+                onClick={() => setCategory((prev) => (prev === cat ? 'All Categories' : cat))}
+              />
+            ))}
             {cuisine !== 'All Cuisines' && (
               <LiquidGlassSelectionChip
                 label={cuisine}

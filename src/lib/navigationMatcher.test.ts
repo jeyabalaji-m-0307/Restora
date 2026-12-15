@@ -6,6 +6,7 @@ const CUSTOMER_NAV_ITEMS: NavMatchItem[] = [
   { id: 'home', to: '/', exact: true, exactPaths: ['/', '/home', '/customer/home'] },
   { id: 'explore', to: '/explore' },
   { id: 'restaurants', to: '/restaurants', matchPaths: ['/restaurants', '/restaurant'] },
+  { id: 'direction', to: '/direction', matchPaths: ['/direction', '/directions'] },
   { id: 'reservations', to: '/reservations', matchPaths: ['/reservations', '/customer/reservations'] },
   { id: 'my-bookings', to: '/my-bookings', matchPaths: ['/my-bookings'] },
   { id: 'offers', to: '/offers' },
@@ -44,10 +45,12 @@ describe('normalizeNavPath', () => {
 });
 
 describe('resolveActiveNavId - Customer Navigation', () => {
-  it('matches all 8 primary top-level routes accurately', () => {
+  it('matches primary top-level routes including Direction accurately', () => {
     assert.equal(resolveActiveNavId('/', CUSTOMER_NAV_ITEMS), 'home');
     assert.equal(resolveActiveNavId('/explore', CUSTOMER_NAV_ITEMS), 'explore');
     assert.equal(resolveActiveNavId('/restaurants', CUSTOMER_NAV_ITEMS), 'restaurants');
+    assert.equal(resolveActiveNavId('/direction', CUSTOMER_NAV_ITEMS), 'direction');
+    assert.equal(resolveActiveNavId('/directions', CUSTOMER_NAV_ITEMS), 'direction');
     assert.equal(resolveActiveNavId('/reservations', CUSTOMER_NAV_ITEMS), 'reservations');
     assert.equal(resolveActiveNavId('/my-bookings', CUSTOMER_NAV_ITEMS), 'my-bookings');
     assert.equal(resolveActiveNavId('/offers', CUSTOMER_NAV_ITEMS), 'offers');

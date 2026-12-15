@@ -33,6 +33,7 @@ import {
   Star,
   Store,
   Tag,
+  Upload,
   UserCheck,
   Users,
   XCircle,
@@ -71,6 +72,7 @@ import { MultiBranchControlCenter } from '../components/operations/MultiBranchCo
 import { OffersManagementPanel } from '../components/operations/OfferAndSupplierPanels';
 import { QrManagerPanel } from '../components/operations/QrManagerPanel';
 import { AdminRestoraConnectPanel } from '../components/operations/AdminRestoraConnectPanel';
+import { AdminDataImportPanel } from '../components/operations/AdminDataImportPanel';
 import { isDemoModeEnabled } from '../config/environment';
 import { useToast } from '../components/ui';
 import {
@@ -170,29 +172,33 @@ export const AdminDashboardPage: React.FC = () => {
   const [enableQrMenus, setEnableQrMenus] = useState(true);
   const [approvalPolicy, setApprovalPolicy] = useState('manual');
   const [inspectVenue, setInspectVenue] = useState<Restaurant | null>(null);
-  const [notifications, setNotifications] = useState([
-    {
-      id: 'n1',
-      title: 'Pending venue review',
-      message: 'Deccan Nizam Courtyard (Hyderabad) submitted FSSAI & menu imagery for onboarding.',
-      time: '12m ago',
-      unread: true,
-    },
-    {
-      id: 'n2',
-      title: 'High weekend reservation volume',
-      message: 'Jaipur & Udaipur partner venues reached 92% Friday–Sunday capacity.',
-      time: '1h ago',
-      unread: true,
-    },
-    {
-      id: 'n3',
-      title: 'QR digital menu adoption milestone',
-      message: '7 of 7 approved venues now serve active contactless table QR menus.',
-      time: '3h ago',
-      unread: false,
-    },
-  ]);
+  const [notifications, setNotifications] = useState(
+    demoAllowed
+      ? [
+          {
+            id: 'n1',
+            title: 'Pending venue review',
+            message: 'Deccan Nizam Courtyard (Hyderabad) submitted FSSAI & menu imagery for onboarding.',
+            time: '12m ago',
+            unread: true,
+          },
+          {
+            id: 'n2',
+            title: 'High weekend reservation volume',
+            message: 'Jaipur & Udaipur partner venues reached 92% Friday–Sunday capacity.',
+            time: '1h ago',
+            unread: true,
+          },
+          {
+            id: 'n3',
+            title: 'QR digital menu adoption milestone',
+            message: '7 of 7 approved venues now serve active contactless table QR menus.',
+            time: '3h ago',
+            unread: false,
+          },
+        ]
+      : []
+  );
 
   const {
     branches,
@@ -213,6 +219,7 @@ export const AdminDashboardPage: React.FC = () => {
     { label: 'Restaurant Owners', to: '/admin/owners', icon: <Building2 className="h-4 w-4" /> },
     { label: 'Staff', to: '/admin/staff', icon: <UserCheck className="h-4 w-4" /> },
     { label: 'Approvals', to: '/admin/approvals', icon: <ClipboardCheck className="h-4 w-4" />, badge: pendingCount || undefined },
+    { label: 'Data Import & Enrich', to: '/admin/import', icon: <Upload className="h-4 w-4" /> },
     { label: 'QR System Oversight', to: '/admin/qr-manager', icon: <QrCode className="h-4 w-4" /> },
     { label: 'RESTORA Connect', to: '/admin/connect', icon: <Share2 className="h-4 w-4" /> },
     { label: 'Review Moderation', to: '/admin/reviews', icon: <MessageSquare className="h-4 w-4" /> },
@@ -233,6 +240,7 @@ export const AdminDashboardPage: React.FC = () => {
     if (pathname.startsWith('/admin/owners')) return 'owners';
     if (pathname.startsWith('/admin/staff')) return 'staff';
     if (pathname.startsWith('/admin/approvals')) return 'approvals';
+    if (pathname.startsWith('/admin/import')) return 'import';
     if (pathname.startsWith('/admin/qr-manager')) return 'qr-manager';
     if (pathname.startsWith('/admin/connect')) return 'connect';
     if (pathname.startsWith('/admin/reviews')) return 'reviews';
@@ -1164,6 +1172,11 @@ export const AdminDashboardPage: React.FC = () => {
           </GlassCard>
           <IncidentAndActivityCenter defaultTab="timeline" portalContext="admin" />
         </div>
+      )}
+
+      {/* DATA IMPORT & ENRICHMENT PIPELINE */}
+      {section === 'import' && (
+        <AdminDataImportPanel onCatalogUpdated={() => void loadAdminSupabase()} />
       )}
 
       {/* ANALYTICS (RESTORA INSIGHTS) */}

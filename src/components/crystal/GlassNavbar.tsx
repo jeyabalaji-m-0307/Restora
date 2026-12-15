@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Navigation,
   Sun,
   Tags,
   UserRound,
@@ -53,6 +54,14 @@ const PRIMARY_NAV_ITEMS: LiquidNavItem[] = [
     icon: <Utensils className="h-3.5 w-3.5" />,
   },
   {
+    id: 'direction',
+    label: 'Direction',
+    shortLabel: 'Direction',
+    to: '/direction',
+    matchPaths: ['/direction', '/directions'],
+    icon: <Navigation className="h-3.5 w-3.5" />,
+  },
+  {
     id: 'reservations',
     label: 'Reservations',
     shortLabel: 'Reserve',
@@ -93,11 +102,11 @@ const PRIMARY_NAV_ITEMS: LiquidNavItem[] = [
 ];
 
 const TABLET_LG_NAV_ITEMS: LiquidNavItem[] = PRIMARY_NAV_ITEMS.filter((item) =>
-  ['home', 'explore', 'restaurants', 'reservations'].includes(item.id)
+  ['home', 'explore', 'restaurants', 'direction', 'reservations'].includes(item.id)
 );
 
 const TABLET_MD_NAV_ITEMS: LiquidNavItem[] = PRIMARY_NAV_ITEMS.filter((item) =>
-  ['home', 'explore', 'restaurants'].includes(item.id)
+  ['home', 'explore', 'restaurants', 'direction'].includes(item.id)
 );
 
 const MOBILE_DOCK_ITEMS: LiquidNavItem[] = [
@@ -124,6 +133,14 @@ const MOBILE_DOCK_ITEMS: LiquidNavItem[] = [
     to: '/restaurants',
     matchPaths: ['/restaurants', '/restaurant'],
     icon: <Utensils className="h-4 w-4" />,
+  },
+  {
+    id: 'direction',
+    label: 'Direction',
+    shortLabel: 'Direction',
+    to: '/direction',
+    matchPaths: ['/direction', '/directions'],
+    icon: <Navigation className="h-4 w-4" />,
   },
   {
     id: 'my-bookings',
@@ -370,7 +387,7 @@ export const GlassNavbar: React.FC = () => {
             <RestoraLogo size="sm" light={mode === 'dark'} brandLabel={brandName} />
           </Link>
 
-          {/* Desktop 8-Button Grouped Nav with Liquid Crystal Sliding Lens (xl+) */}
+          {/* Desktop Grouped Nav with Liquid Crystal Sliding Lens (xl+) */}
           <div className="hidden xl:flex items-center justify-center min-w-0">
             <LiquidGlassNavigation
               items={PRIMARY_NAV_ITEMS}

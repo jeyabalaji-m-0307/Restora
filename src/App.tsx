@@ -1,5 +1,5 @@
-import React, { Suspense, lazy } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import React, { Suspense, lazy, useEffect } from 'react';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ToastProvider } from './components/ui';
 import { AuthProvider } from './hooks/useAuth';
 import { LocationProvider } from './hooks/useLocation';
@@ -51,7 +51,10 @@ import { SignupRestaurantPage } from './pages/SignupRestaurantPage';
 import { RoleNotAllowedPage } from './pages/RoleNotAllowedPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
-// Lazy-load heavy Three.js 3D Virtual Dining engine and management portal workspaces
+// Lazy-load heavy Three.js 3D Virtual Dining engine, Google Maps Direction view, and portal workspaces
+const DirectionPage = lazy(() =>
+  import('./pages/customer/DirectionPage').then((m) => ({ default: m.DirectionPage }))
+);
 const VirtualDiningPage = lazy(() =>
   import('./pages/customer/VirtualDiningPage').then((m) => ({ default: m.VirtualDiningPage }))
 );
@@ -64,6 +67,41 @@ const StaffDashboardPage = lazy(() =>
 const OwnerDashboardPage = lazy(() =>
   import('./pages/OwnerDashboardPage').then((m) => ({ default: m.OwnerDashboardPage }))
 );
+
+const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
+  { prefix: '/owner', title: 'Owner Command Centre | RESTORA' },
+  { prefix: '/admin', title: 'Admin Network Centre | RESTORA' },
+  { prefix: '/staff', title: 'Staff Portal | RESTORA' },
+  { prefix: '/direction', title: 'Direction & Google Maps Navigation | RESTORA' },
+  { prefix: '/restaurants', title: 'Discover Restaurants Across India | RESTORA' },
+  { prefix: '/restaurant', title: 'Restaurant & Digital Menu | RESTORA' },
+  { prefix: '/hotels', title: 'Hotel & Hospitality Profile | RESTORA' },
+  { prefix: '/explore', title: 'Explore Indian Cities & Hospitality | RESTORA' },
+  { prefix: '/reservations', title: 'Table Reservations | RESTORA' },
+  { prefix: '/my-bookings', title: 'My Bookings & Order Tracking | RESTORA' },
+  { prefix: '/virtual-dining', title: '3D Virtual Dining Room | RESTORA' },
+  { prefix: '/menu', title: 'Digital QR Menu | RESTORA' },
+  { prefix: '/profile', title: 'Customer Profile | RESTORA' },
+  { prefix: '/offers', title: 'Dining Privileges & Offers | RESTORA' },
+  { prefix: '/favorites', title: 'Saved Restaurants | RESTORA' },
+  { prefix: '/support', title: 'Customer Support | RESTORA' },
+  { prefix: '/legal', title: 'Legal & Privacy | RESTORA' },
+  { prefix: '/signup/restaurant', title: 'Register Your Restaurant | RESTORA' },
+  { prefix: '/about', title: 'About RESTORA — Where Dining Meets Digital.' },
+];
+
+const RouteDocumentTitle: React.FC = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const match = ROUTE_TITLES.find((r) => pathname.startsWith(r.prefix));
+    document.title = match ? match.title : 'RESTORA — Where Dining Meets Digital.';
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonical) {
+      canonical.href = `${window.location.origin}${pathname}`;
+    }
+  }, [pathname]);
+  return null;
+};
 
 const RouteLoadingFallback: React.FC = () => (
   <div className="min-h-[60vh] flex items-center justify-center p-6">
@@ -93,6 +131,7 @@ export default function App() {
                       <VirtualDiningProvider>
                         <CustomerPaymentsProvider>
                           <BrowserRouter>
+                        <RouteDocumentTitle />
                         <Suspense fallback={<RouteLoadingFallback />}>
                         <Routes>
                           {/* ========================================================= */}
@@ -107,6 +146,8 @@ export default function App() {
                             <Route path="/partners" element={<PartnerPortfolioPage />} />
                             <Route path="/partners/:groupId" element={<PartnerPortfolioPage />} />
                             <Route path="/restaurants" element={<RestaurantsPage />} />
+                            <Route path="/direction" element={<DirectionPage />} />
+                            <Route path="/directions" element={<DirectionPage />} />
                             <Route path="/restaurant/:id" element={<RestaurantDetailPage />} />
                             <Route path="/restaurants/:id" element={<RestaurantDetailPage />} />
                             <Route path="/hotels/:id" element={<HotelDetailPage />} />

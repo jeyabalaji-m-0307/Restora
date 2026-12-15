@@ -41,9 +41,11 @@ export function createRestaurantService(client: SupabaseClient | null) {
       let query = client
         .from('restaurants')
         .select(
-          `id, owner_id, slug, name, description, cuisine, city, neighborhood, address, phone, email,
-           price_tier, rating_avg, review_count, cover_image_url, logo_url, gallery_urls, status,
-           is_accepting_reservations, default_booking_duration_minutes, special_offer_label, timezone, created_at,
+          `id, owner_id, hotel_id, slug, name, brand_name, branch_name, restaurant_category, description, cuisine,
+           city, district, state, pin_code, neighborhood, address, latitude, longitude, phone, email, website_url,
+           price_tier, rating_avg, review_count, cover_image_url, logo_url, gallery_urls, facilities, status,
+           is_verified, last_verified_at, is_accepting_reservations, default_booking_duration_minutes,
+           special_offer_label, timezone, created_at,
            operating_hours:restaurant_operating_hours(id, restaurant_id, day_of_week, open_time, close_time, is_closed)`
         )
         .eq('status', 'approved')
@@ -217,9 +219,11 @@ export function createRestaurantService(client: SupabaseClient | null) {
         const { data, error } = await client
           .from('restaurants')
           .select(
-            `id, owner_id, slug, name, description, cuisine, city, neighborhood, address, phone, email, website_url,
-             price_tier, rating_avg, review_count, cover_image_url, logo_url, gallery_urls, status,
-             is_accepting_reservations, default_booking_duration_minutes, special_offer_label, timezone, created_at`
+            `id, owner_id, hotel_id, slug, name, brand_name, branch_name, restaurant_category, description, cuisine,
+             city, district, state, pin_code, neighborhood, address, latitude, longitude, phone, email, website_url,
+             price_tier, rating_avg, review_count, cover_image_url, logo_url, gallery_urls, facilities, status,
+             is_verified, last_verified_at, is_accepting_reservations, default_booking_duration_minutes,
+             special_offer_label, timezone, created_at`
           )
           .eq('id', id)
           .eq('status', 'approved')
@@ -250,9 +254,11 @@ export function createRestaurantService(client: SupabaseClient | null) {
         const { data: restaurantData, error: restError } = await client
           .from('restaurants')
           .select(
-            `id, owner_id, slug, name, description, cuisine, city, neighborhood, address, phone, email, website_url,
-             price_tier, rating_avg, review_count, cover_image_url, logo_url, gallery_urls, status,
-             is_accepting_reservations, default_booking_duration_minutes, special_offer_label, timezone, created_at`
+            `id, owner_id, hotel_id, slug, name, brand_name, branch_name, restaurant_category, description, cuisine,
+             city, district, state, pin_code, neighborhood, address, latitude, longitude, phone, email, website_url,
+             price_tier, rating_avg, review_count, cover_image_url, logo_url, gallery_urls, facilities, status,
+             is_verified, last_verified_at, is_accepting_reservations, default_booking_duration_minutes,
+             special_offer_label, timezone, created_at`
           )
           .eq('id', id)
           .eq('status', 'approved')
@@ -280,9 +286,10 @@ export function createRestaurantService(client: SupabaseClient | null) {
           client
             .from('menu_items')
             .select(
-              'id, restaurant_id, category_id, name, description, price_cents, currency, image_url, dietary, allergens, is_available, is_featured, sort_order'
+              'id, restaurant_id, category_id, name, description, price_cents, currency, image_url, dietary, allergens, is_available, is_featured, is_archived, preparation_time_mins, popular_order_count, sort_order'
             )
             .eq('restaurant_id', id)
+            .or('is_archived.is.null,is_archived.eq.false')
             .order('sort_order', { ascending: true }),
           client
             .from('reviews')

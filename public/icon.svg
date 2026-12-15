@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="RESTORA Monogram">
+  <defs>
+    <linearGradient id="restoraMocha" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6F4E37" />
+      <stop offset="55%" stop-color="#4A3323" />
+      <stop offset="100%" stop-color="#2C1E15" />
+    </linearGradient>
+    <linearGradient id="restoraGlass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E6E0F0" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#E5E4E2" stop-opacity="0.88" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#restoraMocha)" />
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="url(#restoraGlass)" stroke-opacity="0.35" stroke-width="6" />
+  <text x="256" y="308" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="238" font-weight="700" fill="url(#restoraGlass)">R</text>
+  <circle cx="384" cy="140" r="18" fill="#E6E0F0" fill-opacity="0.85" />
+</svg>

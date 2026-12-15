@@ -41,6 +41,11 @@ export interface LuxuryHotelRecord {
   starRating: number;
   guestScore: number;
   reviewCount: number;
+  latitude?: number | null;
+  longitude?: number | null;
+  pinCode?: string | null;
+  state?: string | null;
+  isVerified?: boolean;
   heroImage: string;
   lobbyImage: string;
   diningHighlightImage: string;

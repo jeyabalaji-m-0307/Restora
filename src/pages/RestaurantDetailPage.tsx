@@ -27,6 +27,7 @@ import {
   type TimeSlotOption,
 } from '../components/crystal';
 import { VenueMapAndDirections } from '../components/discovery/VenueMapAndDirections';
+import { EditorialMenuCatalogue } from '../components/menu/EditorialMenuCatalogue';
 import { LiveRestaurantActivity } from '../components/operations/LiveRestaurantActivity';
 import { VerifiedReviewsSection } from '../components/reviews/VerifiedReviewsSection';
 import { FloorPlanCanvas } from '../components/tables/FloorPlanCanvas';
@@ -192,7 +193,6 @@ export const RestaurantDetailPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState(() =>
     searchParams.get('tab') === 'maps' ? 'maps' : 'menu'
   );
-  const [selectedCategory, setSelectedCategory] = useState('all');
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
 
   const effectiveTables = !isDemoModeEnabled() && liveFloorTables.length > 0 ? liveFloorTables : tables;
@@ -256,16 +256,15 @@ export const RestaurantDetailPage: React.FC = () => {
     return urls;
   }, [restaurant]);
 
+  const effectiveCategories = isDemoModeEnabled()
+    ? DEMO_MENU_CATEGORIES
+    : liveMenuCategories;
+
   const sourceMenuItems = isDemoModeEnabled()
     ? DEMO_MENU_ITEMS
     : liveVenueMenu.length > 0
     ? liveVenueMenu
     : catalogMenuItems.filter((m) => m.restaurant_id === restaurant.id);
-
-  const menuItems = useMemo(() => {
-    if (selectedCategory === 'all') return sourceMenuItems;
-    return sourceMenuItems.filter((item) => item.category_id === selectedCategory);
-  }, [selectedCategory, sourceMenuItems]);
 
   const popularDishes = useMemo(
     () => sourceMenuItems.filter((item) => item.is_featured).slice(0, 4),
@@ -638,7 +637,7 @@ export const RestaurantDetailPage: React.FC = () => {
               onChange={setActiveTab}
               layoutGroupId="restaurant-detail-tabs"
               tabs={[
-                { id: 'menu', label: 'Menu & Pre-Order', count: DEMO_MENU_ITEMS.length },
+                { id: 'menu', label: 'Menu & Pre-Order', count: sourceMenuItems.length },
                 { id: 'popular', label: 'Popular Dishes', count: popularDishes.length },
                 { id: 'maps', label: 'Maps & Directions' },
                 { id: 'reviews', label: 'Verified Reviews', count: venueReviewCount },
@@ -647,125 +646,26 @@ export const RestaurantDetailPage: React.FC = () => {
             />
 
             {activeTab === 'menu' && (
-              <GlassCard className="p-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <LiquidGlassTabs
-                    activeId={selectedCategory}
-                    onChange={setSelectedCategory}
-                    layoutGroupId="restaurant-menu-categories"
-                    size="sm"
-                    tabs={[
-                      { id: 'all', label: 'All Courses', count: DEMO_MENU_ITEMS.length },
-                      ...DEMO_MENU_CATEGORIES.map((cat) => ({
-                        id: cat.id,
-                        label: cat.name,
-                      })),
-                    ]}
-                  />
-                  {draft.foodCart.length > 0 && (
-                    <CrystalPrimaryButton
-                      size="sm"
-                      leftIcon={<ShoppingBag className="h-3.5 w-3.5" />}
-                      onClick={() => {
-                        updateRestaurantDraft(restaurant.id, { step: 'review' });
-                        document
-                          .getElementById('reservation-panel')
-                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      }}
-                    >
-                      Review Order ({draft.foodCart.reduce((s, i) => s + i.quantity, 0)})
-                    </CrystalPrimaryButton>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {menuItems.map((item) => {
-                    const existingLine = draft.foodCart.find((l) => l.dishId === item.id);
-                    const qty = existingLine?.quantity ?? 0;
-                    return (
-                      <div
-                        key={item.id}
-                        className="p-4 rounded-2xl bg-white/65 dark:bg-white/5 border border-[#6F4E37]/12 dark:border-white/10 flex gap-3.5 group"
-                      >
-                        {item.image_url && (
-                          <div className="h-18 w-18 rounded-2xl overflow-hidden shrink-0">
-                            <img
-                              src={item.image_url}
-                              alt={item.name}
-                              loading="lazy"
-                              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                            />
-                          </div>
-                        )}
-                        <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
-                          <div>
-                            <div className="flex items-start justify-between gap-2">
-                              <h3 className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                                {item.name}
-                              </h3>
-                              <span className="text-xs font-extrabold text-[#6F4E37] dark:text-[#E6E0F0] tabular-nums shrink-0">
-                                {formatINR(item.price_cents / 100)}
-                              </span>
-                            </div>
-                            <p className="text-xs text-[var(--role-text-muted)] mt-1 line-clamp-2">
-                              {item.description}
-                            </p>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-[11px] font-semibold text-[#6F4E37] dark:text-[#E6E0F0]">
-                              {item.dietary === 'veg'
-                                ? 'Vegetarian'
-                                : item.dietary === 'vegan'
-                                ? 'Plant-Based'
-                                : 'Non-Vegetarian'}
-                            </p>
-                            {qty === 0 ? (
-                              <button
-                                type="button"
-                                onClick={() => handleAddMenuDish(item)}
-                                className="h-8 px-3 rounded-xl crystal-glass text-[11px] font-bold text-[#4A3323] dark:text-[#E6E0F0] hover:border-[#6F4E37]/45 inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <Plus className="h-3 w-3" />
-                                <span>Add</span>
-                              </button>
-                            ) : (
-                              <div className="inline-flex items-center gap-1 rounded-xl bg-[#6F4E37] text-white px-1.5 py-1">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    existingLine &&
-                                    updateDishQtyInRestaurantDraft(
-                                      restaurant.id,
-                                      existingLine.lineKey,
-                                      -1
-                                    )
-                                  }
-                                  aria-label={`Remove ${item.name}`}
-                                  className="h-5 w-5 rounded-lg hover:bg-white/15 flex items-center justify-center cursor-pointer"
-                                >
-                                  <Minus className="h-3 w-3" />
-                                </button>
-                                <span className="w-5 text-center text-xs font-bold tabular-nums">
-                                  {qty}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleAddMenuDish(item)}
-                                  aria-label={`Add another ${item.name}`}
-                                  className="h-5 w-5 rounded-lg hover:bg-white/15 flex items-center justify-center cursor-pointer"
-                                >
-                                  <Plus className="h-3 w-3" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </GlassCard>
+              <EditorialMenuCatalogue
+                restaurantName={restaurant.name}
+                categories={effectiveCategories}
+                items={sourceMenuItems}
+                cart={draft.foodCart}
+                specialInstructions={draft.specialRequests}
+                onUpdateSpecialInstructions={(notes) =>
+                  updateRestaurantDraft(restaurant.id, { specialRequests: notes })
+                }
+                onAddItem={handleAddMenuDish}
+                onUpdateQty={(lineKey, delta) =>
+                  updateDishQtyInRestaurantDraft(restaurant.id, lineKey, delta)
+                }
+                onProceedToCheckout={() => {
+                  updateRestaurantDraft(restaurant.id, { step: 'review' });
+                  document
+                    .getElementById('reservation-panel')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+              />
             )}
 
             {activeTab === 'maps' && (

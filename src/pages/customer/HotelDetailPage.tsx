@@ -71,7 +71,11 @@ export const HotelDetailPage: React.FC = () => {
             id: hotel.id,
             name: hotel.name,
             city: hotel.city,
+            state: hotel.state ?? hotel.region,
+            pinCode: hotel.pinCode,
             address: hotel.address,
+            latitude: hotel.latitude,
+            longitude: hotel.longitude,
           })
         : null,
     [hotel]

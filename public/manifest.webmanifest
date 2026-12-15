@@ -1,0 +1,20 @@
+{
+  "name": "RESTORA — Where Dining Meets Digital",
+  "short_name": "RESTORA",
+  "description": "Indian Hospitality Discovery, Table Reservations, Digital QR Menus & Live Kitchen Operations.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F6",
+  "theme_color": "#6F4E37",
+  "orientation": "any",
+  "categories": ["food", "lifestyle", "hospitality", "travel"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

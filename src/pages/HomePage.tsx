@@ -11,6 +11,7 @@ import {
   Clock,
   Compass,
   MapPin,
+  Navigation,
   QrCode,
   Search,
   Sparkles,
@@ -278,6 +279,7 @@ export const HomePage: React.FC = () => {
     hotels,
     menuItems,
     reviews,
+    regionalSpecialities,
     favoriteIds,
     toggleFavorite,
   } = useLiveCatalog();
@@ -461,6 +463,14 @@ export const HomePage: React.FC = () => {
               >
                 <QrCode className="h-4 w-4 text-[#E6E0F0]" />
                 <span>QR Digital Menu</span>
+              </Link>
+              <Link
+                to="/direction"
+                data-testid="hero-direction-cta"
+                className="inline-flex items-center gap-2 h-12 px-5 rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/22 text-sm font-semibold text-white transition-all whitespace-nowrap"
+              >
+                <Navigation className="h-4 w-4 text-[#E6E0F0]" />
+                <span>Direction</span>
               </Link>
             </div>
           </motion.div>
@@ -717,6 +727,82 @@ export const HomePage: React.FC = () => {
                   isFavorite={favoriteIds.includes(rest.id)}
                   onToggleFavorite={handleToggleFavorite}
                 />
+              ))}
+            </div>
+          )}
+        </section>
+      </ScrollReveal>
+
+      {/* =====================================================================
+          2B. REGIONAL FOOD INTELLIGENCE & CATEGORIES ACROSS INDIA
+         ===================================================================== */}
+      <ScrollReveal>
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0]">
+                Regional Food Discovery
+              </p>
+              <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
+                Regional Specialties &amp; Dining Styles
+              </h2>
+              <p className="text-sm text-[var(--role-text-muted)] max-w-2xl">
+                Explore authentic city specialties across India and filter verified restaurants by hospitality category.
+              </p>
+            </div>
+            <Link to="/restaurants">
+              <CrystalSecondaryButton rightIcon={<ArrowRight className="h-4 w-4" />}>
+                Browse Directory
+              </CrystalSecondaryButton>
+            </Link>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {[
+              'Fine Dining',
+              'Luxury Hotel Dining',
+              'Family Restaurant',
+              'Cafe & Bakery',
+              'Resort Dining',
+              'Traditional Regional',
+            ].map((cat) => (
+              <Link
+                key={cat}
+                to={`/restaurants?category=${encodeURIComponent(cat)}`}
+                className="px-4 py-2 rounded-full crystal-glass text-xs font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] hover:border-[#6F4E37]/45 transition"
+              >
+                {cat}
+              </Link>
+            ))}
+            <Link
+              to="/restaurants?verified=true"
+              className="px-4 py-2 rounded-full crystal-mocha-surface text-xs font-extrabold text-white"
+            >
+              Newly Verified
+            </Link>
+          </div>
+
+          {regionalSpecialities.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {regionalSpecialities.slice(0, 8).map((item) => (
+                <Link
+                  key={item.id}
+                  to={`/restaurants?city=${encodeURIComponent(item.city === 'Delhi NCR' ? 'Delhi' : item.city)}&q=${encodeURIComponent(item.speciality_name)}`}
+                  className="group crystal-glass rounded-3xl p-4 space-y-2 hover:border-[#6F4E37]/40 transition"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                    <span className="text-[#6F4E37] dark:text-[#E6E0F0]">{item.city} · {item.state}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-white/80 dark:bg-white/10 text-[10px]">
+                      {item.dietary === 'veg' ? 'Veg' : item.dietary === 'vegan' ? 'Vegan' : 'Non-Veg'}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] group-hover:text-[#6F4E37] dark:group-hover:text-[#E6E0F0]">
+                    {item.speciality_name}
+                  </h3>
+                  <p className="text-xs text-[var(--role-text-muted)] line-clamp-2">
+                    {item.description || `${item.cuisine_tag} specialty in ${item.city}.`}
+                  </p>
+                </Link>
               ))}
             </div>
           )}

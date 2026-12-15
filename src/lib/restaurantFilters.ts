@@ -5,12 +5,15 @@ export interface RestaurantFilterCriteria {
   query?: string;
   cuisine?: string;
   location?: string;
+  category?: string;
   minRating?: number;
   priceTier?: number | null;
   vegetarianOnly?: boolean;
   availableOnly?: boolean;
   openNowOnly?: boolean;
-  sortBy?: 'popular' | 'rating' | 'price_low' | 'price_high';
+  verifiedOnly?: boolean;
+  matchingDishRestaurantIds?: Set<string>;
+  sortBy?: 'popular' | 'rating' | 'price_low' | 'price_high' | 'recent';
 }
 
 const VEG_FRIENDLY_CUISINES = [
@@ -38,11 +41,18 @@ export function filterRestaurants(
   const q = (criteria.query ?? '').trim().toLowerCase();
   const cuisine = (criteria.cuisine ?? '').trim().toLowerCase();
   const location = (criteria.location ?? '').trim().toLowerCase();
+  const category = (criteria.category ?? '').trim().toLowerCase();
 
   const filtered = restaurants.filter((r) => {
     if (q) {
-      const hay = `${r.name} ${r.cuisine} ${r.city} ${r.neighborhood ?? ''} ${r.description ?? ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      const hay = `${r.name} ${r.brand_name ?? ''} ${r.branch_name ?? ''} ${r.restaurant_category ?? ''} ${r.cuisine} ${r.city} ${r.district ?? ''} ${r.state ?? ''} ${r.pin_code ?? ''} ${r.neighborhood ?? ''} ${r.address ?? ''} ${r.description ?? ''}`.toLowerCase();
+      const dishMatch = criteria.matchingDishRestaurantIds?.has(r.id) ?? false;
+      if (!hay.includes(q) && !dishMatch) return false;
+    }
+
+    if (category && category !== 'all' && category !== 'all categories') {
+      const catHay = `${r.restaurant_category ?? ''} ${r.cuisine} ${r.description ?? ''}`.toLowerCase();
+      if (!catHay.includes(category)) return false;
     }
 
     if (cuisine && cuisine !== 'all' && cuisine !== 'all cuisines') {
@@ -52,6 +62,10 @@ export function filterRestaurants(
     if (location && location !== 'all' && location !== 'all cities') {
       const cityToken = location.split(',')[0].trim();
       if (!r.city.toLowerCase().includes(cityToken)) return false;
+    }
+
+    if (criteria.verifiedOnly && !r.is_verified && r.status !== 'approved') {
+      return false;
     }
 
     if (criteria.minRating && criteria.minRating > 0) {
@@ -84,6 +98,8 @@ export function filterRestaurants(
     sorted.sort((a, b) => a.price_tier - b.price_tier);
   } else if (criteria.sortBy === 'price_high') {
     sorted.sort((a, b) => b.price_tier - a.price_tier);
+  } else if (criteria.sortBy === 'recent') {
+    sorted.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   } else {
     sorted.sort((a, b) => (b.review_count ?? 0) - (a.review_count ?? 0));
   }
