@@ -1,9 +1,7 @@
 // ============================================================================
 // Supabase Edge Function: restora-ai-chat
 // Grounded RESTORA AI Concierge using live Supabase restaurants, menu items,
-// Indian locations, and authenticated caller reservations/orders.
-// Uses server-side GEMINI_API_KEY when set; otherwise returns an honest,
-// strictly database-grounded structured answer without fabricating facts.
+// and authenticated caller reservations/orders.
 // ============================================================================
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
@@ -44,8 +42,6 @@ Deno.serve(async (req: Request) => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    // Optional authentication check so guests can discover public venues safely,
-    // while authenticated customers/owners get their own reservations/orders grounded.
     let callerId: string | null = null;
     let callerRole: string | null = null;
     const authHeader = req.headers.get('Authorization');
@@ -65,10 +61,9 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // Fetch verified approved restaurants from Supabase
     let restQuery = adminClient
       .from('restaurants')
-      .select('id, name, cuisine_type, city, state, address, price_tier, rating_avg, review_count, opening_hours, is_open')
+      .select('id, name, cuisine, city, state, address, price_tier, rating_avg, review_count, is_accepting_reservations')
       .eq('status', 'approved')
       .limit(15);
     if (body.city) {
@@ -76,10 +71,9 @@ Deno.serve(async (req: Request) => {
     }
     const { data: restaurants } = await restQuery;
 
-    // Fetch menu items if a restaurant_id is provided or top items otherwise
     let menuQuery = adminClient
       .from('menu_items')
-      .select('name, price_cents, is_vegetarian, is_vegan, is_available, restaurant_id')
+      .select('name, price_cents, dietary, is_available, restaurant_id')
       .eq('is_available', true)
       .limit(20);
     if (body.restaurant_id) {
@@ -87,14 +81,13 @@ Deno.serve(async (req: Request) => {
     }
     const { data: menuItems } = await menuQuery;
 
-    // If caller is logged in, fetch ONLY their reservations & orders
     let callerReservations: unknown[] = [];
     let callerOrders: unknown[] = [];
     if (callerId) {
       const [{ data: resRows }, { data: ordRows }] = await Promise.all([
         adminClient
           .from('reservations')
-          .select('confirmation_code, status, reservation_date, reservation_time, party_size, restaurants(name, city)')
+          .select('booking_code, status, reservation_date, start_time, party_size, restaurants(name, city)')
           .eq('customer_profile_id', callerId)
           .order('reservation_date', { ascending: false })
           .limit(5),
@@ -119,7 +112,6 @@ Deno.serve(async (req: Request) => {
     };
 
     if (!geminiApiKey) {
-      // Honest grounded database fallback when GEMINI_API_KEY is not configured
       const restCount = (restaurants ?? []).length;
       const lowerMsg = userMessage.toLowerCase();
       let reply = '';
@@ -140,7 +132,7 @@ Deno.serve(async (req: Request) => {
       } else {
         const names = (restaurants ?? [])
           .slice(0, 5)
-          .map((r) => `${r.name} (${r.city}${r.cuisine_type ? ` · ${r.cuisine_type}` : ''})`)
+          .map((r) => `${r.name} (${r.city}${r.cuisine ? ` · ${r.cuisine}` : ''})`)
           .join(', ');
         reply = `Found ${restCount} verified restaurant(s) in RESTORA: ${names}. Use the table selector on a venue page to check live seat availability. (Note: Server-side GEMINI_API_KEY is not configured yet, so responses use direct database grounding.)`;
       }

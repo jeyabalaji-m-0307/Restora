@@ -562,11 +562,11 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
           preferences: {
             ...EMPTY_GUEST_CUSTOMER.preferences,
             seatingAtmosphere:
-              (prefs?.seating_atmosphere as CustomerPreferences['seatingAtmosphere']) || 'indoor',
-            highlightVegetarian: prefs?.highlight_vegetarian ?? true,
-            chefTastingInvites: prefs?.chef_tasting_invites ?? false,
-            tableReadyAlerts: prefs?.table_ready_alerts ?? true,
-            seasonalOffers: prefs?.seasonal_offers ?? false,
+              (prefs?.seating_atmosphere as CustomerPreferences['seatingAtmosphere']) || 'rooftop',
+            highlightVegetarian: true,
+            chefTastingInvites: prefs?.consent_marketing ?? false,
+            tableReadyAlerts: true,
+            seasonalOffers: prefs?.consent_marketing ?? false,
           },
         },
         payments: livePayments.map((p) => ({
@@ -652,10 +652,7 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
       if (!demoAllowed && profile?.id) {
         void livePlatformService.saveCustomerPreferences(profile.id, {
           seating_atmosphere: patch.seatingAtmosphere,
-          highlight_vegetarian: patch.highlightVegetarian,
-          chef_tasting_invites: patch.chefTastingInvites,
-          table_ready_alerts: patch.tableReadyAlerts,
-          seasonal_offers: patch.seasonalOffers,
+          consent_marketing: patch.seasonalOffers ?? patch.chefTastingInvites,
         });
       }
       setState((prev) => ({

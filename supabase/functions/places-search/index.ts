@@ -2,7 +2,6 @@
 // Supabase Edge Function: places-search
 // Queries Supabase verified restaurants + indian_locations, and optionally
 // enriches with Google Places API (New) when GOOGLE_MAPS_SERVER_KEY is set.
-// Never fabricates Google Places data if no API key is configured.
 // ============================================================================
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
@@ -39,22 +38,23 @@ Deno.serve(async (req: Request) => {
 
     let locQuery = adminClient
       .from('indian_locations')
-      .select('id, state_name, state_code, is_union_territory, district_name, city_name, locality_name, pin_code, latitude, longitude')
+      .select('id, country, state, state_code, is_union_territory, district, city, locality, pin_code, latitude, longitude, is_active')
+      .eq('is_active', true)
       .limit(25);
 
-    if (body.state) locQuery = locQuery.ilike('state_name', `%${body.state}%`);
-    if (body.city) locQuery = locQuery.ilike('city_name', `%${body.city}%`);
+    if (body.state) locQuery = locQuery.ilike('state', `%${body.state}%`);
+    if (body.city) locQuery = locQuery.ilike('city', `%${body.city}%`);
     if (body.pin_code) locQuery = locQuery.ilike('pin_code', `%${body.pin_code}%`);
     if (body.query) {
       const q = body.query.trim();
       locQuery = locQuery.or(
-        `city_name.ilike.%${q}%,locality_name.ilike.%${q}%,district_name.ilike.%${q}%,state_name.ilike.%${q}%,pin_code.ilike.%${q}%`
+        `city.ilike.%${q}%,locality.ilike.%${q}%,district.ilike.%${q}%,state.ilike.%${q}%,pin_code.ilike.%${q}%`
       );
     }
 
     let restQuery = adminClient
       .from('restaurants')
-      .select('id, name, cuisine_type, address, city, state, pin_code, latitude, longitude, cover_image_url, rating_avg, is_open')
+      .select('id, name, cuisine, address, city, state, pin_code, latitude, longitude, cover_image_url, rating_avg, is_accepting_reservations')
       .eq('status', 'approved')
       .limit(20);
     if (body.city) restQuery = restQuery.ilike('city', `%${body.city}%`);

@@ -76,15 +76,15 @@ export const IndiaLocationSelector: React.FC<IndiaLocationSelectorProps> = ({
 
     // Prefer authoritative Supabase rows when present
     for (const row of liveLocations) {
-      const key = `${row.state_code}-${row.city_name}-${row.locality_name ?? ''}-${row.pin_code ?? ''}`.toLowerCase();
+      const key = `${row.state_code}-${row.city}-${row.locality ?? ''}-${row.pin_code ?? ''}`.toLowerCase();
       map.set(key, {
         country: 'India',
-        state: row.state_name,
+        state: row.state,
         stateCode: row.state_code,
         isUnionTerritory: row.is_union_territory,
-        district: row.district_name,
-        city: row.city_name,
-        locality: row.locality_name ?? row.city_name,
+        district: row.district,
+        city: row.city,
+        locality: row.locality ?? row.city,
         pinCode: row.pin_code ?? '000000',
         lat: Number(row.latitude ?? 0),
         lng: Number(row.longitude ?? 0),

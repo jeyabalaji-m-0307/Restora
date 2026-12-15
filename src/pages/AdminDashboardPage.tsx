@@ -137,12 +137,14 @@ export const AdminDashboardPage: React.FC = () => {
 
   const loadAdminSupabase = async () => {
     if (demoAllowed || !isSupabaseConfigured || !supabase) return;
-    const [overview, telemetry] = await Promise.all([
+    const [overviewRes, telemetry] = await Promise.all([
       portalService.getAdminOverview(),
       livePlatformService.fetchAdminTelemetry(),
     ]);
-    setRestaurants(overview.restaurants);
-    setLiveUsers(overview.users);
+    if (overviewRes.data) {
+      setRestaurants(overviewRes.data.restaurants);
+      setLiveUsers(overviewRes.data.users);
+    }
     setAuditLogs(telemetry.auditLogs);
     setLivePayments(telemetry.payments);
     setLiveRefunds(telemetry.refunds);
@@ -247,11 +249,11 @@ export const AdminDashboardPage: React.FC = () => {
   const updateVenueStatus = async (id: string, status: Restaurant['status']) => {
     if (!demoAllowed && isSupabaseConfigured && supabase && status) {
       const mapped = status === 'rejected' || status === 'suspended' || status === 'approved' ? status : 'approved';
-      const res = await portalService.adminReviewRestaurant(
-        id,
-        mapped,
-        mapped === 'approved' ? undefined : `Updated to ${mapped} by Super Admin`
-      );
+      const res = await portalService.adminReviewRestaurant({
+        restaurant_id: id,
+        decision: mapped,
+        rejection_reason: mapped === 'approved' ? undefined : `Updated to ${mapped} by Super Admin`,
+      });
       if (res.error) {
         toast({ title: 'Could not update status in Supabase', description: res.error, variant: 'error' });
         return;

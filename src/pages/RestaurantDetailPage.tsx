@@ -128,12 +128,15 @@ export const RestaurantDetailPage: React.FC = () => {
             id: t.id,
             tableNumber: t.table_number,
             name: t.label ?? `Table ${t.table_number}`,
-            section: t.section,
+            section: (t.section === 'Courtyard' || t.section === 'Garden' || t.section === 'Rooftop'
+              ? t.section
+              : 'AC Hall') as DemoFloorTable['section'],
             capacity: t.capacity,
+            minPartySize: t.min_party_size ?? 1,
             status: t.status === 'inactive' ? 'unavailable' : t.status,
             x: 16 + (idx % 4) * 22,
             y: 22 + Math.floor(idx / 4) * 26,
-            shape: t.capacity >= 6 ? 'rect' : 'round',
+            shape: (t.capacity >= 6 ? 'rectangular' : 'round') as DemoFloorTable['shape'],
             qrToken: t.qr_code?.token ?? t.id,
             tableCategory: t.capacity >= 6 ? 'six_seater' : t.capacity <= 2 ? 'two_seater' : 'four_seater',
             assignedWaiter: t.assigned_staff_name ?? 'Floor Host',

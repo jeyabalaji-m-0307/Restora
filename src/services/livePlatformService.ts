@@ -21,44 +21,41 @@ export interface LiveHotelRow {
   slug: string;
   owner_id: string | null;
   name: string;
-  brand_group: string | null;
+  property_category: string | null;
   description: string | null;
-  address: string;
+  address: string | null;
   city: string;
   district: string | null;
   state: string;
   pin_code: string | null;
-  locality: string | null;
   latitude: number | null;
   longitude: number | null;
   phone: string | null;
   email: string | null;
   website_url: string | null;
-  star_rating: number;
+  star_rating: number | null;
   cover_image_url: string | null;
   gallery_urls: string[];
   amenities: string[];
-  check_in_time: string | null;
-  check_out_time: string | null;
-  verification_status: 'pending' | 'verified' | 'rejected' | 'suspended';
-  source_type: string;
-  is_active: boolean;
+  status: 'pending' | 'approved' | 'rejected' | 'suspended';
+  is_verified: boolean;
+  data_source: string;
   created_at: string;
 }
 
 export interface LiveIndianLocationRow {
   id: string;
-  country_name: string;
-  state_name: string;
+  country: string;
+  state: string;
   state_code: string;
   is_union_territory: boolean;
-  district_name: string;
-  city_name: string;
-  locality_name: string | null;
+  district: string;
+  city: string;
+  locality: string | null;
   pin_code: string | null;
   latitude: number | null;
   longitude: number | null;
-  is_major_hub: boolean;
+  is_active: boolean;
 }
 
 export interface LivePaymentRow {
@@ -102,10 +99,10 @@ export interface LiveRefundRow {
 
 export interface LiveUserAddressRow {
   id: string;
-  profile_id: string;
+  user_id: string;
   label: string;
-  address_line_1: string;
-  address_line_2: string | null;
+  address_line1: string;
+  address_line2: string | null;
   locality: string | null;
   city: string;
   district: string | null;
@@ -116,25 +113,23 @@ export interface LiveUserAddressRow {
 }
 
 export interface LiveCustomerPreferencesRow {
-  profile_id: string;
-  seating_atmosphere: string;
-  highlight_vegetarian: boolean;
-  chef_tasting_invites: boolean;
-  table_ready_alerts: boolean;
-  seasonal_offers: boolean;
+  user_id: string;
+  seating_atmosphere: string | null;
+  spice_preference: string | null;
+  preferred_city: string | null;
   favorite_cuisines: string[];
   dietary_preferences: string[];
-  dpdp_consent_analytics: boolean;
-  dpdp_consent_marketing: boolean;
-  consent_updated_at: string;
+  consent_analytics: boolean;
+  consent_marketing: boolean;
+  updated_at: string;
 }
 
 export interface LiveBranchRow {
   id: string;
   restaurant_id: string;
-  branch_name: string;
+  name: string;
+  branch_code: string | null;
   address: string | null;
-  locality: string | null;
   city: string;
   district: string | null;
   state: string;
@@ -150,13 +145,14 @@ export interface LiveHolidayRow {
   id: string;
   restaurant_id: string;
   holiday_date: string;
-  title: string;
-  is_full_day_closed: boolean;
+  reason: string | null;
+  is_closed: boolean;
 }
 
 export interface LiveAuditLogRow {
   id: string;
-  actor_profile_id: string | null;
+  actor_user_id: string | null;
+  actor_role: string | null;
   action: string;
   entity_type: string;
   entity_id: string | null;
@@ -224,8 +220,7 @@ export const livePlatformService = {
     let q = supabase
       .from('hotels')
       .select('*')
-      .eq('verification_status', 'verified')
-      .eq('is_active', true)
+      .eq('status', 'approved')
       .order('star_rating', { ascending: false });
     if (city) q = q.ilike('city', `%${city}%`);
     const { data, error } = await q;
@@ -256,17 +251,17 @@ export const livePlatformService = {
     let q = supabase
       .from('indian_locations')
       .select('*')
-      .order('is_major_hub', { ascending: false })
-      .order('city_name', { ascending: true })
+      .eq('is_active', true)
+      .order('city', { ascending: true })
       .limit(filters?.limit ?? 100);
 
-    if (filters?.state) q = q.ilike('state_name', `%${filters.state}%`);
-    if (filters?.city) q = q.ilike('city_name', `%${filters.city}%`);
+    if (filters?.state) q = q.ilike('state', `%${filters.state}%`);
+    if (filters?.city) q = q.ilike('city', `%${filters.city}%`);
     if (filters?.pinCode) q = q.ilike('pin_code', `%${filters.pinCode}%`);
     if (filters?.query?.trim()) {
       const term = filters.query.trim();
       q = q.or(
-        `city_name.ilike.%${term}%,locality_name.ilike.%${term}%,district_name.ilike.%${term}%,state_name.ilike.%${term}%,pin_code.ilike.%${term}%`
+        `city.ilike.%${term}%,locality.ilike.%${term}%,district.ilike.%${term}%,state.ilike.%${term}%,pin_code.ilike.%${term}%`
       );
     }
     const { data, error } = await q;
@@ -341,7 +336,7 @@ export const livePlatformService = {
     const { data, error } = await supabase
       .from('saved_restaurants')
       .select('restaurant_id')
-      .eq('profile_id', profileId);
+      .eq('customer_profile_id', profileId);
     if (error) return [];
     return (data ?? []).map((r) => String(r.restaurant_id));
   },
@@ -357,13 +352,13 @@ export const livePlatformService = {
     if (shouldSave) {
       const { error } = await supabase
         .from('saved_restaurants')
-        .upsert({ profile_id: profileId, restaurant_id: restaurantId });
+        .upsert({ customer_profile_id: profileId, restaurant_id: restaurantId });
       return { error: error?.message ?? null };
     } else {
       const { error } = await supabase
         .from('saved_restaurants')
         .delete()
-        .eq('profile_id', profileId)
+        .eq('customer_profile_id', profileId)
         .eq('restaurant_id', restaurantId);
       return { error: error?.message ?? null };
     }
@@ -374,7 +369,7 @@ export const livePlatformService = {
     const { data, error } = await supabase
       .from('user_addresses')
       .select('*')
-      .eq('profile_id', profileId)
+      .eq('user_id', profileId)
       .order('is_default', { ascending: false })
       .order('created_at', { ascending: false });
     if (error) return [];
@@ -383,15 +378,15 @@ export const livePlatformService = {
 
   async saveUserAddress(
     profileId: string,
-    address: Omit<LiveUserAddressRow, 'id' | 'profile_id' | 'created_at'>
+    address: Omit<LiveUserAddressRow, 'id' | 'user_id' | 'created_at'>
   ): Promise<{ error: string | null }> {
     if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
     if (address.is_default) {
-      await supabase.from('user_addresses').update({ is_default: false }).eq('profile_id', profileId);
+      await supabase.from('user_addresses').update({ is_default: false }).eq('user_id', profileId);
     }
     const { error } = await supabase.from('user_addresses').insert({
       ...address,
-      profile_id: profileId,
+      user_id: profileId,
     });
     return { error: error?.message ?? null };
   },
@@ -407,7 +402,7 @@ export const livePlatformService = {
     const { data, error } = await supabase
       .from('customer_preferences')
       .select('*')
-      .eq('profile_id', profileId)
+      .eq('user_id', profileId)
       .maybeSingle();
     if (error || !data) return null;
     return data as LiveCustomerPreferencesRow;
@@ -415,13 +410,13 @@ export const livePlatformService = {
 
   async saveCustomerPreferences(
     profileId: string,
-    prefs: Partial<Omit<LiveCustomerPreferencesRow, 'profile_id'>>
+    prefs: Partial<Omit<LiveCustomerPreferencesRow, 'user_id'>>
   ): Promise<{ error: string | null }> {
     if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
     const { error } = await supabase.from('customer_preferences').upsert({
-      profile_id: profileId,
+      user_id: profileId,
       ...prefs,
-      consent_updated_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     });
     return { error: error?.message ?? null };
   },
@@ -649,7 +644,7 @@ export const livePlatformService = {
   },
 
   async upsertRestaurantBranch(
-    branch: Partial<LiveBranchRow> & { restaurant_id: string; branch_name: string; city: string; state: string }
+    branch: Partial<LiveBranchRow> & { restaurant_id: string; name: string; city: string; state: string }
   ): Promise<{ error: string | null }> {
     if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
     const { error } = await supabase.from('restaurant_branches').upsert(branch);
@@ -670,8 +665,8 @@ export const livePlatformService = {
   async addRestaurantHoliday(payload: {
     restaurant_id: string;
     holiday_date: string;
-    title: string;
-    is_full_day_closed?: boolean;
+    reason: string;
+    is_closed?: boolean;
   }): Promise<{ error: string | null }> {
     if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
     const { error } = await supabase.from('restaurant_holidays').insert(payload);
@@ -712,7 +707,7 @@ export const livePlatformService = {
       supabase.from('refunds').select('*').order('created_at', { ascending: false }).limit(30),
       supabase.from('hotels').select('*').order('created_at', { ascending: false }).limit(30),
       supabase.from('indian_locations').select('*', { count: 'exact', head: true }),
-      supabase.from('data_deletion_requests').select('*').order('created_at', { ascending: false }).limit(20),
+      supabase.from('data_deletion_requests').select('*').order('requested_at', { ascending: false }).limit(20),
     ]);
 
     return {
@@ -727,12 +722,12 @@ export const livePlatformService = {
 
   async adminUpdateHotelStatus(
     hotelId: string,
-    status: 'verified' | 'rejected' | 'suspended'
+    status: 'approved' | 'rejected' | 'suspended'
   ): Promise<{ error: string | null }> {
     if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
     const { error } = await supabase
       .from('hotels')
-      .update({ verification_status: status })
+      .update({ status, is_verified: status === 'approved' })
       .eq('id', hotelId);
     return { error: error?.message ?? null };
   },

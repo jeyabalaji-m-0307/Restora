@@ -1,10 +1,5 @@
 // ============================================================================
 // Supabase Edge Function: delete-customer-data (DPDP Act Compliance Workflow)
-// Allows an authenticated user to:
-//   1. Export all their persisted RESTORA data (JSON portability).
-//   2. Submit a formal DPDP deletion / anonymization request, removing non-ledger
-//      preferences/saved items and logging the audit trail while preserving
-//      statutory GST payment invoices as required by Indian tax law.
 // ============================================================================
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
@@ -56,14 +51,16 @@ Deno.serve(async (req: Request) => {
         { data: addresses },
         { data: preferences },
         { data: savedRestaurants },
+        { data: savedHotels },
         { data: reservations },
         { data: orders },
         { data: payments },
       ] = await Promise.all([
         adminClient.from('profiles').select('*').eq('id', userId).maybeSingle(),
-        adminClient.from('user_addresses').select('*').eq('profile_id', userId),
-        adminClient.from('customer_preferences').select('*').eq('profile_id', userId).maybeSingle(),
-        adminClient.from('saved_restaurants').select('*').eq('profile_id', userId),
+        adminClient.from('user_addresses').select('*').eq('user_id', userId),
+        adminClient.from('customer_preferences').select('*').eq('user_id', userId).maybeSingle(),
+        adminClient.from('saved_restaurants').select('*').eq('customer_profile_id', userId),
+        adminClient.from('saved_hotels').select('*').eq('customer_profile_id', userId),
         adminClient.from('reservations').select('*').eq('customer_profile_id', userId),
         adminClient.from('orders').select('*, order_items(*)').eq('customer_profile_id', userId),
         adminClient.from('payments').select('*').eq('customer_profile_id', userId),
@@ -83,6 +80,7 @@ Deno.serve(async (req: Request) => {
           addresses: addresses ?? [],
           preferences,
           saved_restaurants: savedRestaurants ?? [],
+          saved_hotels: savedHotels ?? [],
           reservations: reservations ?? [],
           orders: orders ?? [],
           payments: payments ?? [],
@@ -91,18 +89,17 @@ Deno.serve(async (req: Request) => {
     }
 
     if (body.action === 'request_deletion') {
-      // Remove optional customer personalization tables immediately
       await Promise.all([
-        adminClient.from('saved_restaurants').delete().eq('profile_id', userId),
-        adminClient.from('saved_hotels').delete().eq('profile_id', userId),
-        adminClient.from('user_addresses').delete().eq('profile_id', userId),
-        adminClient.from('customer_preferences').delete().eq('profile_id', userId),
+        adminClient.from('saved_restaurants').delete().eq('customer_profile_id', userId),
+        adminClient.from('saved_hotels').delete().eq('customer_profile_id', userId),
+        adminClient.from('user_addresses').delete().eq('user_id', userId),
+        adminClient.from('customer_preferences').delete().eq('user_id', userId),
       ]);
 
       const { data: reqRow, error: insErr } = await adminClient
         .from('data_deletion_requests')
         .insert({
-          profile_id: userId,
+          user_id: userId,
           email: userData.user.email ?? 'unknown',
           reason: body.reason ?? 'Customer requested deletion under DPDP Act.',
           status: 'pending',

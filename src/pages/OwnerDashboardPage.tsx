@@ -147,6 +147,8 @@ export const OwnerDashboardPage: React.FC = () => {
           role: s.staff_role === 'kitchen' ? 'kitchen' : s.staff_role === 'host' ? 'host' : 'waiter',
           shift: s.is_active ? 'Active Shift' : 'Inactive',
           phone: s.profile?.phone ?? '',
+          assignedTables: [],
+          isActive: s.is_active,
         }))
       );
     });
@@ -265,18 +267,13 @@ export const OwnerDashboardPage: React.FC = () => {
     const targetRestId = activeRestaurantId || ownerRestaurants[0]?.id;
 
     if (!demoAllowed && isSupabaseConfigured && supabase && targetRestId) {
-      const { error } = await portalService.upsertMenuItem({
-        restaurant_id: targetRestId,
+      const { error } = await portalService.upsertMenuItem(targetRestId, {
         category_id: newDishCategory || '',
         name: newDishName.trim(),
         description: 'Added from Owner Command Centre.',
         price_cents: priceInr * 100,
-        currency: 'INR',
         dietary: newDishDietary,
-        allergens: [],
         is_available: true,
-        is_featured: true,
-        sort_order: menuItems.length + 1,
       });
       if (error) {
         toast({ title: 'Could not save dish in Supabase', description: error, variant: 'error' });
@@ -793,8 +790,8 @@ export const OwnerDashboardPage: React.FC = () => {
                       const res = await livePlatformService.addRestaurantHoliday({
                         restaurant_id: activeRestaurantId,
                         holiday_date: newHolidayDate,
-                        title: newHolidayTitle.trim(),
-                        is_full_day_closed: true,
+                        reason: newHolidayTitle.trim(),
+                        is_closed: true,
                       });
                       if (!res.error) {
                         const rows = await livePlatformService.fetchRestaurantHolidays(activeRestaurantId);
@@ -815,7 +812,7 @@ export const OwnerDashboardPage: React.FC = () => {
                         key={h.id}
                         className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-[#E6E0F0]/70 dark:bg-white/10 text-xs font-semibold"
                       >
-                        {h.holiday_date} · {h.title}
+                        {h.holiday_date} · {h.reason ?? 'Closed'}
                         <button
                           type="button"
                           onClick={async () => {

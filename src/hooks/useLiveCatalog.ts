@@ -40,7 +40,7 @@ function mapLiveHotelToRecord(row: LiveHotelRow, linkedRestaurantIds: string[]):
   return {
     id: row.id,
     name: row.name,
-    propertyCategory: row.brand_group || 'Verified Hospitality Property',
+    propertyCategory: row.property_category || 'Verified Hospitality Property',
     country: 'India',
     countryCode: 'IN',
     currencyCode: 'INR',
@@ -58,13 +58,13 @@ function mapLiveHotelToRecord(row: LiveHotelRow, linkedRestaurantIds: string[]):
     lobbyImage: gallery[0]?.src ?? fallbackImg,
     diningHighlightImage: gallery[1]?.src ?? fallbackImg,
     gallery: gallery.length > 0 ? gallery : [{ title: row.name, category: 'Architecture', src: fallbackImg, alt: row.name }],
-    description: row.description || `Verified partner property at ${row.address}, ${row.city}, ${row.state}.`,
+    description: row.description || `Verified partner property in ${row.city}, ${row.state}.`,
     amenities: Array.isArray(row.amenities) ? row.amenities : [],
     guestFacilities: Array.isArray(row.amenities) ? row.amenities : [],
     locationSummary: {
-      landmark: row.locality || row.district || row.city,
+      landmark: row.district || row.city,
       transferTime: row.pin_code ? `PIN ${row.pin_code}` : row.state,
-      neighborhoodNote: row.address,
+      neighborhoodNote: row.address || `${row.city}, ${row.state}`,
     },
     diningExperiences: [],
     atmosphereTags: ['heritage'],
@@ -72,11 +72,11 @@ function mapLiveHotelToRecord(row: LiveHotelRow, linkedRestaurantIds: string[]):
     occasions: ['Fine Dining', 'Private Celebration'],
     featuredRestaurantIds: linkedRestaurantIds,
     primaryVirtualRestaurantId: linkedRestaurantIds[0] ?? '',
-    address: `${row.address}, ${row.city}, ${row.state}${row.pin_code ? ` ${row.pin_code}` : ''}`,
+    address: `${row.address ?? row.city}, ${row.city}, ${row.state}${row.pin_code ? ` ${row.pin_code}` : ''}`,
     conciergePhone: row.phone || 'Contact venue directly',
     highlights: [
       { label: 'Location', value: `${row.city}, ${row.state}` },
-      { label: 'Verification', value: row.verification_status === 'verified' ? 'Verified Partner' : row.verification_status },
+      { label: 'Verification', value: row.is_verified || row.status === 'approved' ? 'Verified Partner' : row.status },
     ],
     reviews: [],
   };
@@ -127,7 +127,7 @@ export function useLiveCatalog() {
     try {
       const restSvc = createRestaurantService(supabase);
       const [liveRestaurantsRes, liveHotels, { data: liveMenus }, liveReviewsRes] = await Promise.all([
-        restSvc.listRestaurants({}, 80),
+        restSvc.searchRestaurants({}, 80),
         livePlatformService.fetchVerifiedHotels(),
         supabase.from('menu_items').select('*').eq('is_available', true).limit(120),
         restSvc.getRecentReviews(20),
@@ -142,12 +142,12 @@ export function useLiveCatalog() {
 
       if (!demoAllowed || liveHotels.length > 0) {
         setHotels(
-          liveHotels.map((h) =>
+          liveHotels.map((h: LiveHotelRow) =>
             mapLiveHotelToRecord(
               h,
               liveRestaurants
-                .filter((r) => (r as unknown as { hotel_id?: string }).hotel_id === h.id)
-                .map((r) => r.id)
+                .filter((r: Restaurant) => (r as unknown as { hotel_id?: string }).hotel_id === h.id)
+                .map((r: Restaurant) => r.id)
             )
           )
         );
@@ -222,12 +222,12 @@ export function useLiveCatalog() {
       setFavoriteHotelIds(next);
       if (profile?.id && supabase) {
         if (!currentlySaved) {
-          await supabase.from('saved_hotels').upsert({ profile_id: profile.id, hotel_id: hotelId });
+          await supabase.from('saved_hotels').upsert({ customer_profile_id: profile.id, hotel_id: hotelId });
         } else {
           await supabase
             .from('saved_hotels')
             .delete()
-            .eq('profile_id', profile.id)
+            .eq('customer_profile_id', profile.id)
             .eq('hotel_id', hotelId);
         }
       }

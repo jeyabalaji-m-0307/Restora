@@ -217,13 +217,11 @@ export const QrMenuPage: React.FC = () => {
   const liveMenuItemsList = useMemo<MenuItem[]>(() => {
     if (demoAllowed) return DEMO_MENU_ITEMS;
     if (!liveRpcMenu) return [];
-    const list: MenuItem[] = [...(liveRpcMenu.uncategorized_items ?? [])];
-    for (const cat of liveRpcMenu.categories ?? []) {
-      for (const it of cat.items ?? []) {
-        list.push(it);
-      }
-    }
-    return list;
+    return (liveRpcMenu.items ?? []).map((it, idx) => ({
+      ...it,
+      restaurant_id: liveRpcMenu.restaurant.id,
+      sort_order: idx + 1,
+    }));
   }, [demoAllowed, liveRpcMenu]);
 
   useEffect(() => {
