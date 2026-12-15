@@ -1,15 +1,14 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
+import { useLocation } from 'react-router-dom';
 import {
   BarChart3,
   BookOpen,
   Box,
   Building2,
   CalendarCheck,
+  ChefHat,
   ClipboardList,
   Clock,
-  Copy,
   CreditCard,
   FolderKanban,
   LayoutDashboard,
@@ -21,11 +20,9 @@ import {
   Plus,
   QrCode,
   Receipt,
-  RefreshCw,
   Settings,
   ShieldAlert,
   Sparkles,
-  Star,
   Tag,
   UserCheck,
   Users,
@@ -56,6 +53,7 @@ import { OwnerCommandOverview } from '../components/operations/OwnerCommandOverv
 import { OwnerPaymentsDashboard } from '../components/operations/OwnerPaymentsDashboard';
 import { OwnerReviewsPanel } from '../components/operations/OwnerReviewsPanel';
 import { OwnerVirtualStudio } from '../components/operations/OwnerVirtualStudio';
+import { QrManagerPanel } from '../components/operations/QrManagerPanel';
 import { SmartBillingCenter } from '../components/operations/SmartBillingCenter';
 import { StaffCommandCenter } from '../components/operations/StaffCommandCenter';
 import { SustainabilityWasteTracker } from '../components/operations/SustainabilityWasteTracker';
@@ -77,6 +75,7 @@ import { useRestoraEcosystem } from '../hooks/useRestoraEcosystem';
 import { RoleShellLayout, type RoleNavItem } from '../layouts/RoleShellLayout';
 import { FLOOR_STATUS_LABELS, TABLE_CATEGORY_LABELS } from '../lib/tableGeometry';
 import type { MenuItem } from '../types';
+import { KitchenOrders } from './staff/KitchenOrders';
 import { OrdersManagement } from './owner/OrdersManagement';
 
 export const OwnerDashboardPage: React.FC = () => {
@@ -140,6 +139,7 @@ export const OwnerDashboardPage: React.FC = () => {
     { label: 'Food Categories', to: '/owner/categories', icon: <FolderKanban className="h-4 w-4" /> },
     { label: 'Smart Inventory', to: '/owner/inventory', icon: <Package className="h-4 w-4" />, badge: lowInventoryCount || undefined },
     { label: 'Orders', to: '/owner/orders', icon: <ClipboardList className="h-4 w-4" />, badge: orders.length },
+    { label: 'Kitchen Display (KDS)', to: '/owner/kitchen', icon: <ChefHat className="h-4 w-4" /> },
     { label: 'Payments', to: '/owner/payments', icon: <CreditCard className="h-4 w-4" />, badge: payments.length },
     { label: 'Smart Billing', to: '/owner/billing', icon: <Receipt className="h-4 w-4" /> },
     { label: 'Offers & Promos', to: '/owner/offers', icon: <Tag className="h-4 w-4" /> },
@@ -166,6 +166,7 @@ export const OwnerDashboardPage: React.FC = () => {
     if (pathname.startsWith('/owner/categories')) return 'categories';
     if (pathname.startsWith('/owner/inventory')) return 'inventory';
     if (pathname.startsWith('/owner/orders')) return 'orders';
+    if (pathname.startsWith('/owner/kitchen')) return 'kitchen';
     if (pathname.startsWith('/owner/payments')) return 'payments';
     if (pathname.startsWith('/owner/billing')) return 'billing';
     if (pathname.startsWith('/owner/offers')) return 'offers';
@@ -452,52 +453,7 @@ export const OwnerDashboardPage: React.FC = () => {
       {section === 'virtual-studio' && <OwnerVirtualStudio />}
 
       {/* QR CODE MANAGER */}
-      {section === 'qr-manager' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {tables.map((t) => {
-            const url = `${window.location.origin}/menu/${t.qrToken}`;
-            return (
-              <GlassCard key={t.id} variant="strong" className="p-5 flex flex-col items-center text-center space-y-3">
-                <div>
-                  <p className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0]">{t.section}</p>
-                  <h3 className="text-base font-extrabold">{t.tableNumber} · {t.name}</h3>
-                </div>
-                <div className="p-3 rounded-2xl bg-white border border-[#6F4E37]/15">
-                  <QRCodeSVG value={url} size={128} fgColor="#3B281B" bgColor="#FFFFFF" />
-                </div>
-                <p className="font-mono text-[11px] text-[var(--role-text-muted)] truncate max-w-full">
-                  /menu/{t.qrToken}
-                </p>
-                <div className="w-full grid grid-cols-2 gap-2">
-                  <CrystalSecondaryButton
-                    size="sm"
-                    leftIcon={<Copy className="h-3.5 w-3.5" />}
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(url);
-                      toast({ title: `Copied QR link for ${t.tableNumber}`, variant: 'info' });
-                    }}
-                  >
-                    Copy
-                  </CrystalSecondaryButton>
-                  <CrystalSecondaryButton
-                    size="sm"
-                    leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-                    onClick={() => handleRotateQr(t.id)}
-                  >
-                    Rotate
-                  </CrystalSecondaryButton>
-                </div>
-                <Link
-                  to={`/menu/${t.qrToken}`}
-                  className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
-                >
-                  Preview Live QR Menu →
-                </Link>
-              </GlassCard>
-            );
-          })}
-        </div>
-      )}
+      {section === 'qr-manager' && <QrManagerPanel mode="owner" />}
 
       {/* DIGITAL MENU */}
       {section === 'menu' && (
@@ -602,6 +558,9 @@ export const OwnerDashboardPage: React.FC = () => {
 
       {/* ORDERS (Dedicated Owner Orders Management Module) */}
       {section === 'orders' && <OrdersManagement />}
+
+      {/* KITCHEN DISPLAY SYSTEM (OWNER ACCESS) */}
+      {section === 'kitchen' && <KitchenOrders />}
 
       {/* PAYMENTS ANALYTICS & DEMO REFUND DASHBOARD */}
       {section === 'payments' && <OwnerPaymentsDashboard />}

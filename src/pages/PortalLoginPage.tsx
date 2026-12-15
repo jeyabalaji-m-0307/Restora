@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import {
   ArrowLeft,
   ArrowRight,
   Eye,
   EyeOff,
+  Globe2,
   Lock,
   Mail,
   Shield,
@@ -22,7 +23,9 @@ import {
 } from '../components/crystal';
 import { useToast } from '../components/ui';
 import { LOGIN_SCENES } from '../config/media';
+import { RESTORA_PORTALS } from '../config/portals';
 import { useAuth } from '../hooks/useAuth';
+import { sanitizeRedirectPath } from '../lib/roleGuards';
 import type { UserRole } from '../types';
 
 export type PortalType = 'admin' | 'staff' | 'owner';
@@ -86,9 +89,15 @@ const PORTAL_META: Record<
 
 export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) => {
   const meta = PORTAL_META[portal];
+  const portalDef = RESTORA_PORTALS[portal];
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { demoLogin } = useAuth();
   const { toast } = useToast();
+
+  const rawNext = sanitizeRedirectPath(searchParams.get('next'));
+  const targetRoute =
+    rawNext && rawNext.startsWith(`/${portal}/`) ? rawNext : meta.targetRoute;
 
   const [email, setEmail] = useState(meta.defaultEmail);
   const [password, setPassword] = useState('restora2026');
@@ -106,14 +115,14 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
     setError(null);
     setLoading(true);
     window.setTimeout(() => {
-      demoLogin(meta.demoRole);
+      demoLogin(meta.demoRole, { email });
       setLoading(false);
       toast({
         title: `Signed into ${meta.title.replace(' Login', '')}`,
         description: 'Frontend preview session active.',
         variant: 'success',
       });
-      navigate(meta.targetRoute);
+      navigate(targetRoute, { replace: true });
     }, 320);
   };
 
@@ -121,10 +130,10 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
     demoLogin(meta.demoRole);
     toast({
       title: `Preview workspace ready`,
-      description: `Opening ${meta.targetRoute}`,
+      description: `Opening ${targetRoute}`,
       variant: 'info',
     });
-    navigate(meta.targetRoute);
+    navigate(targetRoute, { replace: true });
   };
 
   return (
@@ -154,6 +163,13 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
           <p className="text-sm sm:text-base text-[#E5E4E2]/88 leading-relaxed max-w-lg">
             {meta.subtitle}
           </p>
+
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-black/25 border border-white/15 text-[11px] font-mono text-[#E6E0F0]/90">
+            <Globe2 className="h-3.5 w-3.5" />
+            <span>
+              Local: {portalDef.localBasePath} · Target Subdomain: {portalDef.productionDomain}
+            </span>
+          </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2 text-xs text-[#E5E4E2]/85">
             <Link

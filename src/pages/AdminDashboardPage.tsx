@@ -26,7 +26,9 @@ import {
   LifeBuoy,
   MapPin,
   MessageSquare,
+  QrCode,
   Settings,
+  Share2,
   ShieldCheck,
   Star,
   Store,
@@ -67,6 +69,8 @@ import {
 import { IncidentAndActivityCenter } from '../components/operations/IncidentAndActivityCenter';
 import { MultiBranchControlCenter } from '../components/operations/MultiBranchControlCenter';
 import { OffersManagementPanel } from '../components/operations/OfferAndSupplierPanels';
+import { QrManagerPanel } from '../components/operations/QrManagerPanel';
+import { AdminRestoraConnectPanel } from '../components/operations/AdminRestoraConnectPanel';
 import { useToast } from '../components/ui';
 import {
   DEMO_ADMIN_ACTIVITY,
@@ -169,6 +173,8 @@ export const AdminDashboardPage: React.FC = () => {
     { label: 'Restaurant Owners', to: '/admin/owners', icon: <Building2 className="h-4 w-4" /> },
     { label: 'Staff', to: '/admin/staff', icon: <UserCheck className="h-4 w-4" /> },
     { label: 'Approvals', to: '/admin/approvals', icon: <ClipboardCheck className="h-4 w-4" />, badge: pendingCount || undefined },
+    { label: 'QR System Oversight', to: '/admin/qr-manager', icon: <QrCode className="h-4 w-4" /> },
+    { label: 'RESTORA Connect', to: '/admin/connect', icon: <Share2 className="h-4 w-4" /> },
     { label: 'Review Moderation', to: '/admin/reviews', icon: <MessageSquare className="h-4 w-4" /> },
     { label: 'Platform Offers', to: '/admin/offers', icon: <Tag className="h-4 w-4" /> },
     { label: 'Support Tickets', to: '/admin/support', icon: <LifeBuoy className="h-4 w-4" />, badge: openTicketsCount || undefined },
@@ -187,6 +193,8 @@ export const AdminDashboardPage: React.FC = () => {
     if (pathname.startsWith('/admin/owners')) return 'owners';
     if (pathname.startsWith('/admin/staff')) return 'staff';
     if (pathname.startsWith('/admin/approvals')) return 'approvals';
+    if (pathname.startsWith('/admin/qr-manager')) return 'qr-manager';
+    if (pathname.startsWith('/admin/connect')) return 'connect';
     if (pathname.startsWith('/admin/reviews')) return 'reviews';
     if (pathname.startsWith('/admin/offers')) return 'offers';
     if (pathname.startsWith('/admin/support')) return 'support';
@@ -1007,6 +1015,12 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* BRANCH NETWORK */}
       {section === 'branches' && <MultiBranchControlCenter mode="admin" />}
+
+      {/* GLOBAL QR SYSTEM OVERSIGHT */}
+      {section === 'qr-manager' && <QrManagerPanel mode="admin" />}
+
+      {/* RESTORA CONNECT DEMO MANAGER */}
+      {section === 'connect' && <AdminRestoraConnectPanel />}
 
       {/* REVIEW MODERATION */}
       {section === 'reviews' && <AdminReviewModerationPanel />}

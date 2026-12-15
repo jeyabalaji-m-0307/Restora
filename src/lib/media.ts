@@ -65,12 +65,19 @@ export const TRENDING_CATEGORIES: TrendingCategoryItem[] = [
 ];
 
 export const POPULAR_CITIES: string[] = [
-  'Udaipur, Rajasthan',
-  'Jaipur, Rajasthan',
-  'Goa',
-  'Mumbai, Maharashtra',
-  'New Delhi',
   'Chennai, Tamil Nadu',
+  'Coimbatore, Tamil Nadu',
+  'Madurai, Tamil Nadu',
+  'Tiruchirappalli, Tamil Nadu',
+  'Tirunelveli, Tamil Nadu',
+  'Thoothukudi, Tamil Nadu',
+  'Bengaluru, Karnataka',
   'Kochi, Kerala',
   'Hyderabad, Telangana',
+  'Mumbai, Maharashtra',
+  'Goa',
+  'New Delhi',
+  'Jaipur, Rajasthan',
+  'Kolkata, West Bengal',
+  'Udaipur, Rajasthan',
 ];

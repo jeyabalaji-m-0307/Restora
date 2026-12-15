@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
-import { ArrowLeft, Eye, EyeOff, Lock, Mail, Sparkles, User } from 'lucide-react';
+import { ArrowLeft, BookmarkCheck, Eye, EyeOff, Lock, Mail, Sparkles, User } from 'lucide-react';
 import { RestoraLogo } from '../components/brand/RestoraLogo';
 import {
   CrystalPrimaryButton,
@@ -12,6 +12,7 @@ import {
 import { useToast } from '../components/ui';
 import { LOGIN_SCENES } from '../config/media';
 import { useAuth } from '../hooks/useAuth';
+import { sanitizeRedirectPath } from '../lib/roleGuards';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address.'),
@@ -84,8 +85,12 @@ const AuthBackdropShell: React.FC<{
 
 export const CustomerLoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { demoLogin } = useAuth();
   const { toast } = useToast();
+
+  const nextPath = sanitizeRedirectPath(searchParams.get('next'));
+  const returnTarget = nextPath || '/my-bookings';
 
   const [email, setEmail] = useState('ananya.sharma@restora.demo');
   const [password, setPassword] = useState('restora123');
@@ -103,14 +108,16 @@ export const CustomerLoginPage: React.FC = () => {
     setError(null);
     setLoading(true);
     window.setTimeout(() => {
-      demoLogin('customer');
+      demoLogin('customer', { email });
       setLoading(false);
       toast({
         title: 'Welcome back to RESTORA',
-        description: 'Frontend preview session started.',
+        description: nextPath
+          ? 'Resuming your saved table and dining selection.'
+          : 'Frontend preview session started.',
         variant: 'success',
       });
-      navigate('/my-bookings');
+      navigate(returnTarget, { replace: true });
     }, 350);
   };
 
@@ -119,6 +126,15 @@ export const CustomerLoginPage: React.FC = () => {
       title="Customer Sign In"
       subtitle="Access your reservations, favorite restaurants, and personalized dining offers."
     >
+      {nextPath && (
+        <div className="rounded-2xl p-3.5 bg-[#E6E0F0]/75 dark:bg-white/10 border border-[#6F4E37]/20 flex items-start gap-2.5 text-xs text-[#2C1E15] dark:text-[#F4F1F8]">
+          <BookmarkCheck className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong>Selections preserved:</strong> Sign in or continue as a preview diner to return
+            directly to your saved table, seats, and food order.
+          </p>
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <GlassInput
           label="Email Address"
@@ -167,8 +183,12 @@ export const CustomerLoginPage: React.FC = () => {
           leftIcon={<Sparkles className="h-4 w-4" />}
           onClick={() => {
             demoLogin('customer');
-            toast({ title: 'Entered Preview Diner Account', variant: 'info' });
-            navigate('/my-bookings');
+            toast({
+              title: 'Entered Preview Diner Account',
+              description: nextPath ? 'Returning to your saved dining flow.' : undefined,
+              variant: 'info',
+            });
+            navigate(returnTarget, { replace: true });
           }}
         >
           Continue as Preview Diner
@@ -177,7 +197,10 @@ export const CustomerLoginPage: React.FC = () => {
 
       <p className="text-xs text-center text-[var(--role-text-muted)]">
         New to RESTORA?{' '}
-        <Link to="/register" className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline">
+        <Link
+          to={nextPath ? `/register?next=${encodeURIComponent(nextPath)}` : '/register'}
+          className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+        >
           Create an account
         </Link>
       </p>
@@ -187,8 +210,12 @@ export const CustomerLoginPage: React.FC = () => {
 
 export const CustomerRegisterPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { demoLogin } = useAuth();
   const { toast } = useToast();
+
+  const nextPath = sanitizeRedirectPath(searchParams.get('next'));
+  const returnTarget = nextPath || '/profile';
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -208,14 +235,16 @@ export const CustomerRegisterPage: React.FC = () => {
     setError(null);
     setLoading(true);
     window.setTimeout(() => {
-      demoLogin('customer');
+      demoLogin('customer', { fullName, email });
       setLoading(false);
       toast({
         title: 'Account created (Preview)',
-        description: `Welcome to RESTORA, ${fullName.trim()}.`,
+        description: nextPath
+          ? `Welcome, ${fullName.trim()}. Resuming your booking.`
+          : `Welcome to RESTORA, ${fullName.trim()}.`,
         variant: 'success',
       });
-      navigate('/profile');
+      navigate(returnTarget, { replace: true });
     }, 350);
   };
 
@@ -224,6 +253,15 @@ export const CustomerRegisterPage: React.FC = () => {
       title="Create Your Account"
       subtitle="Join RESTORA to reserve exact tables and save your favorite culinary destinations."
     >
+      {nextPath && (
+        <div className="rounded-2xl p-3.5 bg-[#E6E0F0]/75 dark:bg-white/10 border border-[#6F4E37]/20 flex items-start gap-2.5 text-xs text-[#2C1E15] dark:text-[#F4F1F8]">
+          <BookmarkCheck className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong>Your reservation draft is waiting:</strong> After creating your demo account,
+            you will return directly to complete your booking.
+          </p>
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <GlassInput
           label="Full Name"
@@ -280,7 +318,10 @@ export const CustomerRegisterPage: React.FC = () => {
 
       <p className="text-xs text-center text-[var(--role-text-muted)]">
         Already have an account?{' '}
-        <Link to="/login" className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline">
+        <Link
+          to={nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login'}
+          className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+        >
           Sign in
         </Link>
       </p>

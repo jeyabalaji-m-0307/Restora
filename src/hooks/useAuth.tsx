@@ -24,12 +24,13 @@ interface AuthContextValue {
   updatePassword: (newPassword: string) => Promise<AuthActionResult>;
   refreshProfile: () => Promise<Profile | null>;
   /** Demo role session helper — cleanly replaced when Supabase Auth session is active */
-  demoLogin: (role: UserRole) => void;
+  demoLogin: (role: UserRole, overrides?: { fullName?: string; email?: string }) => void;
   switchDemoRole: (role: UserRole) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 const DEMO_ROLE_STORAGE_KEY = 'restora_demo_role';
+const DEMO_IDENTITY_STORAGE_KEY = 'restora_demo_identity';
 
 const DEMO_PROFILES: Record<UserRole, Profile> = {
   customer: {
@@ -112,6 +113,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [demoRole, setDemoRole] = useState<UserRole | null>(() => readStoredDemoRole());
+  const [demoIdentity, setDemoIdentity] = useState<{ fullName?: string; email?: string } | null>(
+    () => {
+      try {
+        const raw = window.localStorage.getItem(DEMO_IDENTITY_STORAGE_KEY);
+        return raw ? (JSON.parse(raw) as { fullName?: string; email?: string }) : null;
+      } catch {
+        return null;
+      }
+    }
+  );
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
 
   const loadProfile = useCallback(async (userId: string | undefined): Promise<Profile | null> => {
@@ -161,14 +172,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [loadProfile]);
 
-  const demoLogin = useCallback((nextRole: UserRole) => {
-    setDemoRole(nextRole);
-    try {
-      window.localStorage.setItem(DEMO_ROLE_STORAGE_KEY, nextRole);
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
+  const demoLogin = useCallback(
+    (nextRole: UserRole, overrides?: { fullName?: string; email?: string }) => {
+      setDemoRole(nextRole);
+      const cleanOverrides =
+        overrides && (overrides.fullName?.trim() || overrides.email?.trim())
+          ? {
+              fullName: overrides.fullName?.trim() || undefined,
+              email: overrides.email?.trim() || undefined,
+            }
+          : null;
+      setDemoIdentity(cleanOverrides);
+      try {
+        window.localStorage.setItem(DEMO_ROLE_STORAGE_KEY, nextRole);
+        if (cleanOverrides) {
+          window.localStorage.setItem(DEMO_IDENTITY_STORAGE_KEY, JSON.stringify(cleanOverrides));
+        } else {
+          window.localStorage.removeItem(DEMO_IDENTITY_STORAGE_KEY);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    },
+    []
+  );
 
   const switchDemoRole = useCallback(
     (nextRole: UserRole) => {
@@ -247,8 +274,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = useCallback(async () => {
     setDemoRole(null);
+    setDemoIdentity(null);
     try {
       window.localStorage.removeItem(DEMO_ROLE_STORAGE_KEY);
+      window.localStorage.removeItem(DEMO_IDENTITY_STORAGE_KEY);
     } catch {
       // ignore
     }
@@ -294,7 +323,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const effectiveProfile = hasLiveSession
     ? profile
     : demoRole
-    ? DEMO_PROFILES[demoRole]
+    ? {
+        ...DEMO_PROFILES[demoRole],
+        full_name: demoIdentity?.fullName || DEMO_PROFILES[demoRole].full_name,
+        email: demoIdentity?.email || DEMO_PROFILES[demoRole].email,
+      }
     : null;
 
   return (

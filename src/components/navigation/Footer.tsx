@@ -116,6 +116,14 @@ export const Footer: React.FC = () => {
                   About RESTORA
                 </Link>
               </li>
+              <li>
+                <Link
+                  to="/connect"
+                  className="hover:text-[#6F4E37] dark:hover:text-white transition-colors font-semibold text-[#6F4E37] dark:text-[#E6E0F0]"
+                >
+                  RESTORA Connect (Demo)
+                </Link>
+              </li>
             </ul>
           </div>
 

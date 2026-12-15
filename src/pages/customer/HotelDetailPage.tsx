@@ -23,9 +23,12 @@ import {
   CrystalSecondaryButton,
   GlassCard,
   GlassModal,
+  LiquidGlassTabs,
 } from '../../components/crystal';
+import { VenueMapAndDirections } from '../../components/discovery/VenueMapAndDirections';
 import { useToast } from '../../components/ui';
 import { LuxuryPicture } from '../../components/visual/LuxuryPicture';
+import { resolveVenueGeoProfile } from '../../data/indianLocationsData';
 import { getLuxuryHotelById, LUXURY_HOTELS } from '../../data/luxuryHotelsData';
 import { useVirtualDining } from '../../hooks/useVirtualDining';
 import {
@@ -88,6 +91,18 @@ export const HotelDetailPage: React.FC = () => {
   }, [hotel, layouts]);
 
   const networkContext = useMemo(() => getPropertyNetworkContext(hotel), [hotel]);
+  const [hotelSectionTab, setHotelSectionTab] = useState<'overview' | 'maps'>('overview');
+  const hotelGeo = useMemo(
+    () =>
+      resolveVenueGeoProfile({
+        id: hotel.id,
+        name: hotel.name,
+        city: hotel.city,
+        neighborhood: hotel.region,
+        address: networkContext.formattedAddress,
+      }),
+    [hotel.city, hotel.id, hotel.name, hotel.region, networkContext.formattedAddress]
+  );
 
   const relatedHotels = useMemo(
     () => LUXURY_HOTELS.filter((h) => h.id !== hotel.id).slice(0, 3),
@@ -543,6 +558,26 @@ export const HotelDetailPage: React.FC = () => {
               ))}
             </div>
           </div>
+        )}
+      </section>
+
+      {/* Property Tab Switcher: Overview & Maps */}
+      <section className="space-y-4">
+        <LiquidGlassTabs
+          activeId={hotelSectionTab}
+          onChange={(id) => setHotelSectionTab(id === 'maps' ? 'maps' : 'overview')}
+          layoutGroupId="hotel-detail-section-tabs"
+          tabs={[
+            { id: 'overview', label: 'Property Overview & Spaces' },
+            { id: 'maps', label: 'Maps & Directions' },
+          ]}
+        />
+
+        {hotelSectionTab === 'maps' && (
+          <VenueMapAndDirections
+            geo={hotelGeo}
+            propertyCategory={`${hotel.propertyCategory} · ${hotel.starRating}-Star Hotel`}
+          />
         )}
       </section>
 

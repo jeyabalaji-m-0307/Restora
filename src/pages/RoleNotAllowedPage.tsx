@@ -1,7 +1,7 @@
 import React from 'react';
 import { ShieldAlert, ArrowRight, RefreshCw } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { getDefaultRouteForRole } from '../lib/roleGuards';
+import { getDefaultRouteForRole, getLoginRouteForRole } from '../lib/roleGuards';
 import { ButtonLink } from '../components/ui';
 import { RestoraLogo } from '../components/brand/RestoraLogo';
 import type { UserRole } from '../types';
@@ -54,7 +54,11 @@ export const RoleNotAllowedPage: React.FC<{ requiredRoles?: UserRole[] }> = ({
           <ButtonLink to={homePath} rightIcon={<ArrowRight className="h-4 w-4" />}>
             Go to My Workspace
           </ButtonLink>
-          <ButtonLink to="/login" variant="outline" leftIcon={<RefreshCw className="h-4 w-4" />}>
+          <ButtonLink
+            to={getLoginRouteForRole(requiredRoles[0])}
+            variant="outline"
+            leftIcon={<RefreshCw className="h-4 w-4" />}
+          >
             Switch Role Login
           </ButtonLink>
         </div>
