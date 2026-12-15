@@ -255,7 +255,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
     const notifQuery = supabase
       .from('notifications')
       .select('*')
-      .eq('recipient_profile_id', user.id)
+      .eq('user_id', user.id)
       .order('created_at', { ascending: false })
       .limit(40);
 
@@ -822,7 +822,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
       void supabase
         .from('notifications')
         .update({ is_read: true })
-        .eq('recipient_profile_id', user.id);
+        .eq('user_id', user.id);
     }
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   }, [demoAllowed, user?.id]);

@@ -54,8 +54,8 @@ export const PrivacyPolicyPage: React.FC = () => {
     }
     setSavingConsent(true);
     const res = await livePlatformService.saveCustomerPreferences(profile.id, {
-      dpdp_consent_analytics: analyticsConsent,
-      dpdp_consent_marketing: marketingConsent,
+      consent_analytics: analyticsConsent,
+      consent_marketing: marketingConsent,
     });
     setSavingConsent(false);
     if (res.error) {

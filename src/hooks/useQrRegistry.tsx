@@ -43,7 +43,7 @@ export const QrRegistryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     const { data, error } = await supabase
       .from('qr_codes')
       .select(
-        'id, restaurant_id, table_id, token, is_active, created_at, updated_at, last_scanned_at, scan_count, branch_id, restaurants(name, city), restaurant_tables(table_number, label, section, capacity)'
+        'id, restaurant_id, table_id, token, is_active, created_at, updated_at, last_scanned_at, branch_id, restaurants(name, city), restaurant_tables(table_number, label, section, capacity)'
       )
       .order('created_at', { ascending: false });
 
@@ -72,7 +72,7 @@ export const QrRegistryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         createdAt: String(row.created_at),
         updatedAt: String(row.updated_at ?? row.created_at),
         lastScannedAt: row.last_scanned_at ? String(row.last_scanned_at) : null,
-        scanCount: Number(row.scan_count ?? 0),
+        scanCount: 0,
       };
     });
     setRecords(mapped);

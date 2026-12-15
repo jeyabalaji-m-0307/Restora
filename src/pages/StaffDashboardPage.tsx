@@ -103,8 +103,8 @@ export const StaffDashboardPage: React.FC = () => {
     if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return;
     let active = true;
     void portalService.getStaffMembership(user.id).then((res) => {
-      if (!active || !res.data?.restaurant?.name) return;
-      setLiveAssignedVenue(res.data.restaurant.name);
+      if (!active || !res.restaurant?.name) return;
+      setLiveAssignedVenue(res.restaurant.name);
     });
     return () => {
       active = false;
