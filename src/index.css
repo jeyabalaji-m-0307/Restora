@@ -1,0 +1,534 @@
+@import "tailwindcss";
+@custom-variant dark (&:is(.dark, .dark *));
+
+@theme {
+  /* Mandatory RESTORA Liquid Crystal Palette */
+  --color-mocha: #6F4E37;
+  --color-mocha-deep: #4A3323;
+  --color-mocha-hover: #5A3E2B;
+  --color-mocha-soft: #8B6952;
+  --color-platinum: #E5E4E2;
+  --color-platinum-light: #F5F4F2;
+  --color-platinum-border: #D6D4D0;
+  --color-lavender: #E6E0F0;
+  --color-lavender-mist: #F3EFF9;
+  --color-lavender-deep: #D2C8E4;
+
+  --font-display: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ============================================================================
+   RESTORA LIQUID CRYSTAL GLASSMORPHISM TOKENS
+   Palette: Mocha Brown (#6F4E37) · Platinum Silver (#E5E4E2) · Pale Lavender (#E6E0F0)
+   ============================================================================ */
+:root {
+  --brand-accent: #6F4E37;
+  --brand-accent-hover: #583D2A;
+  --brand-accent-soft: #EFE8E3;
+  --brand-secondary: #8B6952;
+
+  --crystal-mocha: #6F4E37;
+  --crystal-mocha-dark: #3B281B;
+  --crystal-platinum: #E5E4E2;
+  --crystal-lavender: #E6E0F0;
+
+  --role-bg: #EDE9F5;
+  --role-surface: rgba(246, 245, 243, 0.78);
+  --role-surface-solid: #F7F6F4;
+  --role-surface-alt: rgba(230, 224, 240, 0.56);
+  --role-text: #2C1E15;
+  --role-text-muted: rgba(59, 40, 27, 0.68);
+  --role-border: rgba(111, 78, 55, 0.14);
+
+  /* Glass layering tokens */
+  --glass-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.76) 0%,
+    rgba(229, 228, 226, 0.58) 54%,
+    rgba(230, 224, 240, 0.62) 100%
+  );
+  --glass-bg-strong: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(229, 228, 226, 0.76) 60%,
+    rgba(230, 224, 240, 0.74) 100%
+  );
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-ring: rgba(111, 78, 55, 0.14);
+  --glass-shadow:
+    0 14px 36px -12px rgba(74, 51, 35, 0.14),
+    0 2px 6px rgba(74, 51, 35, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --glass-shadow-hover:
+    0 22px 46px -14px rgba(74, 51, 35, 0.2),
+    0 4px 10px rgba(74, 51, 35, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+  /* Tonal semantic tokens harmonized with Mocha / Platinum / Lavender */
+  --status-pending: #A16B2F;
+  --status-confirmed: #3E6B52;
+  --status-rejected: #9E3A33;
+  --status-cancelled: #6E6A67;
+  --status-completed: #564C78;
+  --status-no-show: #7A5C8F;
+  --status-available: #3E6B52;
+  --status-occupied: #9E3A33;
+  --status-reserved: #A16B2F;
+  --status-cleaning: #5D6A8A;
+}
+
+/* Harmonized tonal variations for all 4 roles (still strictly Mocha/Platinum/Lavender) */
+[data-role-theme="customer"],
+[data-role-theme="owner"],
+[data-role-theme="staff"],
+[data-role-theme="admin"] {
+  --role-bg: #EDE9F5;
+  --role-surface: rgba(246, 245, 243, 0.8);
+  --role-surface-alt: rgba(230, 224, 240, 0.56);
+  --role-text: #2C1E15;
+  --role-text-muted: rgba(59, 40, 27, 0.68);
+  --role-border: rgba(111, 78, 55, 0.14);
+}
+
+/* RESTORA Night Mode (Deep Espresso Mocha + Charcoal + Platinum Glass + Dusk Lavender Reflections) */
+.dark,
+html.dark,
+html.dark[data-role-theme],
+.dark [data-role-theme] {
+  --role-bg: #16110F;
+  --role-surface: rgba(38, 29, 25, 0.84);
+  --role-surface-solid: #231A16;
+  --role-surface-alt: rgba(54, 44, 58, 0.56);
+  --role-text: #F5F2F8;
+  --role-text-muted: rgba(229, 228, 226, 0.74);
+  --role-border: rgba(229, 228, 226, 0.16);
+  --glass-bg: linear-gradient(
+    145deg,
+    rgba(48, 37, 31, 0.8) 0%,
+    rgba(35, 28, 32, 0.76) 54%,
+    rgba(46, 39, 56, 0.74) 100%
+  );
+  --glass-bg-strong: linear-gradient(
+    145deg,
+    rgba(54, 41, 34, 0.92) 0%,
+    rgba(36, 30, 36, 0.88) 58%,
+    rgba(45, 38, 54, 0.88) 100%
+  );
+  --glass-border: rgba(230, 224, 240, 0.2);
+  --glass-ring: rgba(229, 228, 226, 0.14);
+  --glass-shadow:
+    0 20px 44px -14px rgba(0, 0, 0, 0.56),
+    0 2px 8px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(230, 224, 240, 0.18);
+  --glass-shadow-hover:
+    0 26px 52px -14px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(230, 224, 240, 0.26);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--role-bg);
+    color: var(--role-text);
+    scroll-behavior: smooth;
+    transition: background-color 260ms ease, color 220ms ease;
+  }
+
+  body {
+    background-image:
+      radial-gradient(at 10% 8%, rgba(230, 224, 240, 0.92) 0px, transparent 48%),
+      radial-gradient(at 88% 12%, rgba(229, 228, 226, 0.85) 0px, transparent 44%),
+      radial-gradient(at 52% 92%, rgba(111, 78, 55, 0.08) 0px, transparent 52%);
+    background-attachment: fixed;
+    transition: background-color 260ms ease, color 220ms ease;
+  }
+
+  .dark body {
+    background-image:
+      radial-gradient(at 12% 10%, rgba(111, 78, 55, 0.28) 0px, transparent 46%),
+      radial-gradient(at 86% 14%, rgba(230, 224, 240, 0.11) 0px, transparent 44%),
+      radial-gradient(at 50% 90%, rgba(111, 78, 55, 0.18) 0px, transparent 55%);
+  }
+
+  h1, h2, h3, .font-serif-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+}
+
+/* ============================================================================
+   LIQUID CRYSTAL GLASS UTILITIES
+   ============================================================================ */
+.crystal-glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  outline: 1px solid var(--glass-ring);
+}
+
+.crystal-glass-strong {
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  outline: 1px solid var(--glass-ring);
+}
+
+.crystal-popover {
+  background: linear-gradient(
+    148deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(229, 228, 226, 0.86) 52%,
+    rgba(230, 224, 240, 0.9) 100%
+  );
+  backdrop-filter: blur(26px) saturate(150%);
+  -webkit-backdrop-filter: blur(26px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  outline: 1px solid rgba(111, 78, 55, 0.16);
+  box-shadow:
+    0 24px 54px -14px rgba(74, 51, 35, 0.24),
+    0 6px 16px -4px rgba(74, 51, 35, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.dark .crystal-popover {
+  background: linear-gradient(
+    148deg,
+    rgba(56, 42, 35, 0.95) 0%,
+    rgba(40, 32, 38, 0.94) 55%,
+    rgba(47, 38, 55, 0.94) 100%
+  );
+  border: 1px solid rgba(230, 224, 240, 0.22);
+  outline: 1px solid rgba(229, 228, 226, 0.14);
+  box-shadow:
+    0 28px 60px -14px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(230, 224, 240, 0.2);
+}
+
+.crystal-glass-hover {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease, border-color 220ms ease;
+}
+
+.crystal-glass-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--glass-shadow-hover);
+}
+
+.crystal-mocha-surface {
+  background: linear-gradient(135deg, #6F4E37 0%, #583D2A 58%, #473020 100%);
+  box-shadow:
+    0 12px 28px -10px rgba(74, 51, 35, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.crystal-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.crystal-sheen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0.08) 38%,
+    transparent 62%
+  );
+  pointer-events: none;
+}
+
+.dark .crystal-sheen::before {
+  background: linear-gradient(
+    115deg,
+    rgba(230, 224, 240, 0.12) 0%,
+    rgba(230, 224, 240, 0.03) 36%,
+    transparent 60%
+  );
+}
+
+/* ============================================================================
+   LIQUID CRYSTAL SLIDING LENS NAVIGATION
+   Apple-inspired optical glass lens tinted with Mocha (#6F4E37),
+   Platinum (#E5E4E2), and Pale Lavender (#E6E0F0).
+   ============================================================================ */
+.liquid-crystal-nav-rail {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.42) 0%,
+    rgba(229, 228, 226, 0.48) 54%,
+    rgba(230, 224, 240, 0.46) 100%
+  );
+  border: 1px solid rgba(111, 78, 55, 0.11);
+  box-shadow:
+    inset 0 1px 2px rgba(74, 51, 35, 0.06),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.dark .liquid-crystal-nav-rail {
+  background: linear-gradient(
+    160deg,
+    rgba(42, 32, 27, 0.56) 0%,
+    rgba(34, 28, 34, 0.54) 55%,
+    rgba(46, 38, 54, 0.52) 100%
+  );
+  border: 1px solid rgba(230, 224, 240, 0.13);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.34),
+    inset 0 -1px 0 rgba(230, 224, 240, 0.08);
+}
+
+.liquid-crystal-lens {
+  background: linear-gradient(
+    152deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(230, 224, 240, 0.66) 44%,
+    rgba(229, 228, 226, 0.54) 76%,
+    rgba(111, 78, 55, 0.16) 100%
+  );
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(111, 78, 55, 0.24);
+  box-shadow:
+    0 10px 24px -8px rgba(74, 51, 35, 0.28),
+    0 3px 8px -2px rgba(111, 78, 55, 0.15),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1.5px 1px rgba(111, 78, 55, 0.18),
+    inset 1px 0 0 rgba(255, 255, 255, 0.68);
+}
+
+.dark .liquid-crystal-lens {
+  background: linear-gradient(
+    152deg,
+    rgba(230, 224, 240, 0.26) 0%,
+    rgba(111, 78, 55, 0.44) 50%,
+    rgba(229, 228, 226, 0.15) 100%
+  );
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgba(230, 224, 240, 0.34);
+  box-shadow:
+    0 12px 28px -8px rgba(0, 0, 0, 0.62),
+    0 3px 10px -2px rgba(111, 78, 55, 0.3),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1.5px 1px rgba(26, 20, 18, 0.45),
+    inset 1px 0 0 rgba(230, 224, 240, 0.22);
+}
+
+.liquid-crystal-lens-specular {
+  background: linear-gradient(
+    108deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.08) 26%,
+    rgba(255, 255, 255, 0.62) 50%,
+    rgba(230, 224, 240, 0.28) 64%,
+    transparent 82%
+  );
+}
+
+.dark .liquid-crystal-lens-specular {
+  background: linear-gradient(
+    108deg,
+    transparent 0%,
+    rgba(230, 224, 240, 0.06) 28%,
+    rgba(255, 255, 255, 0.32) 50%,
+    rgba(230, 224, 240, 0.14) 64%,
+    transparent 82%
+  );
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Subtle architectural grid for admin analytics backdrop */
+.admin-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(111, 78, 55, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(111, 78, 55, 0.05) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+/* Cinematic slow zoom & pan */
+@keyframes restoraKenBurns {
+  0% {
+    transform: scale(1) translate3d(0%, 0%, 0);
+  }
+  100% {
+    transform: scale(1.07) translate3d(-1.2%, -0.8%, 0);
+  }
+}
+
+.animate-ken-burns {
+  animation: restoraKenBurns 20s ease-out infinite alternate;
+  will-change: transform;
+}
+
+/* Infinite cuisine marquee */
+@keyframes restoraMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: restoraMarquee 36s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* Refined Liquid Crystal button shine sweep */
+@keyframes buttonShine {
+  0% {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+  }
+}
+
+.btn-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-120%) skewX(-20deg);
+  pointer-events: none;
+}
+
+.btn-shine:hover::after {
+  animation: buttonShine 0.75s ease-out;
+}
+
+/* 3D Isometric Floor Plan helpers */
+.floor-3d-stage {
+  perspective: 1300px;
+  perspective-origin: 50% 42%;
+}
+
+.floor-3d-plane {
+  transform-style: preserve-3d;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.table-3d-extrude {
+  transform-style: preserve-3d;
+  box-shadow:
+    0 6px 0 rgba(74, 51, 35, 0.2),
+    0 12px 24px rgba(74, 51, 35, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .animate-ken-burns,
+  .animate-marquee {
+    animation: none !important;
+  }
+}
+
+/* RESTORA 3.0 User-Controlled Accessibility Preferences */
+html.restora-large-text {
+  font-size: 112%;
+}
+
+html.restora-high-contrast {
+  --role-text: #140C07;
+  --role-text-muted: rgba(34, 21, 13, 0.88);
+  --role-border: rgba(74, 51, 35, 0.42);
+  --glass-ring: rgba(74, 51, 35, 0.36);
+}
+
+html.dark.restora-high-contrast {
+  --role-text: #FFFFFF;
+  --role-text-muted: rgba(245, 242, 248, 0.92);
+  --role-border: rgba(230, 224, 240, 0.42);
+  --glass-ring: rgba(230, 224, 240, 0.36);
+}
+
+html.restora-high-contrast :focus-visible {
+  outline: 3px solid #6F4E37 !important;
+  outline-offset: 2px;
+}
+
+html.dark.restora-high-contrast :focus-visible {
+  outline: 3px solid #E6E0F0 !important;
+  outline-offset: 2px;
+}
+
+html.restora-reduced-motion *,
+html.restora-reduced-motion *::before,
+html.restora-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* RESTORA 5.0 Print-Friendly Business Insights Reports */
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  html {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #140c07 !important;
+  }
+
+  .crystal-glass,
+  .crystal-glass-strong {
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: 1px solid #d6d4d0 !important;
+    break-inside: avoid;
+  }
+
+  .restora-print-report {
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+}
+
+

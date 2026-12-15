@@ -1,0 +1,6 @@
+{
+  "name": "RESTORA",
+  "description": "Discover. Reserve. Experience. Restaurant discovery, table reservation, QR digital menu, and restaurant management platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

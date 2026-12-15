@@ -1,0 +1,637 @@
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { motion } from 'motion/react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Loader2,
+  Receipt,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+  XCircle,
+} from 'lucide-react';
+import {
+  CrystalPrimaryButton,
+  CrystalSecondaryButton,
+  GlassCard,
+  LiquidGlassSelect,
+} from '../../components/crystal';
+import {
+  PaymentMethodSelector,
+  type SelectedPaymentOption,
+} from '../../components/payments/PaymentMethodSelector';
+import {
+  PaymentStatusBadge,
+  TransactionReceiptModal,
+} from '../../components/profile/TransactionReceiptModal';
+import { useToast } from '../../components/ui';
+import { formatINR } from '../../data/indianDemoData';
+import { useCustomerPayments } from '../../hooks/useCustomerPayments';
+import { useOrderTracking } from '../../hooks/useOrderTracking';
+import { useRestoraEcosystem } from '../../hooks/useRestoraEcosystem';
+import {
+  isVenueSettlementProvider,
+  PAYMENT_CATEGORY_LABELS,
+  validateAlternativeBalancePayment,
+  type DemoPaymentRecord,
+  type DemoPaymentStatus,
+  type PaymentLineItem,
+} from '../../services/payments/paymentRules';
+
+interface CheckoutBillCandidate {
+  id: string;
+  label: string;
+  restaurantId: string;
+  restaurantName: string;
+  orderId?: string;
+  reservationId?: string;
+  tableNumber?: string;
+  items: PaymentLineItem[];
+}
+
+const WORKFLOW_STEPS = [
+  '1. Bill',
+  '2. Method',
+  '3. Verify',
+  '4. Process',
+  '5. Receipt',
+];
+
+export const CheckoutPage: React.FC = () => {
+  const { orderId: routeOrderId } = useParams<{ orderId?: string }>();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const { toast } = useToast();
+
+  const { orders, bookings } = useOrderTracking();
+  const { availablePoints } = useRestoraEcosystem();
+  const {
+    customer,
+    savedMethods,
+    totalGiftCardBalanceInr,
+    processDemoPayment,
+  } = useCustomerPayments();
+
+  // Build live bill candidates from active orders and reservations
+  const billCandidates = useMemo<CheckoutBillCandidate[]>(() => {
+    const list: CheckoutBillCandidate[] = [];
+
+    for (const ord of orders) {
+      list.push({
+        id: `order:${ord.id}`,
+        label: `${ord.orderNumber} · ${ord.restaurantName} (Table ${ord.tableNumber})`,
+        restaurantId: ord.restaurantId,
+        restaurantName: ord.restaurantName,
+        orderId: ord.orderNumber,
+        reservationId: ord.bookingCode,
+        tableNumber: ord.tableNumber,
+        items: ord.items.map((it) => ({
+          name: it.name,
+          quantity: it.quantity,
+          unitPriceInr: it.unitPriceInr,
+        })),
+      });
+    }
+
+    for (const res of bookings) {
+      if (res.status === 'cancelled') continue;
+      const alreadyHasOrder = orders.some((o) => o.reservationId === res.id);
+      if (alreadyHasOrder) continue;
+      list.push({
+        id: `res:${res.id}`,
+        label: `${res.bookingCode} · ${res.restaurantName} (Table ${res.tableNumber} Deposit)`,
+        restaurantId: res.restaurantId,
+        restaurantName: res.restaurantName,
+        reservationId: res.bookingCode,
+        tableNumber: res.tableNumber,
+        items: [
+          {
+            name: `Curated Table Dining Cover (${res.partySize} Guests)`,
+            quantity: res.partySize,
+            unitPriceInr: 450,
+          },
+          {
+            name: 'Chef Welcome Tasting Amuse-Bouche',
+            quantity: 1,
+            unitPriceInr: 480,
+          },
+        ],
+      });
+    }
+
+    if (list.length === 0) {
+      list.push({
+        id: 'sample:surya',
+        label: 'ORD-DEMO · Surya Mahal Lake Courtyard (Table R-01)',
+        restaurantId: 'demo-rest-surya-mahal',
+        restaurantName: 'Surya Mahal Lake Courtyard',
+        orderId: 'ORD-4099',
+        reservationId: 'RST-849201',
+        tableNumber: 'R-01',
+        items: [
+          { name: 'Mewari Lal Maas', quantity: 1, unitPriceInr: 890 },
+          { name: '24-Hour Copper Handi Dal Makhani', quantity: 1, unitPriceInr: 620 },
+          { name: 'Kesar Thandai Flight', quantity: 2, unitPriceInr: 290 },
+        ],
+      });
+    }
+
+    return list;
+  }, [bookings, orders]);
+
+  const initialCandidateId = useMemo(() => {
+    const queryOrder = routeOrderId ?? searchParams.get('order');
+    const queryRes = searchParams.get('reservation');
+    if (queryOrder) {
+      const match = billCandidates.find(
+        (c) => c.id === `order:${queryOrder}` || c.orderId === queryOrder
+      );
+      if (match) return match.id;
+    }
+    if (queryRes) {
+      const matchByOrder = orders.find((o) => o.reservationId === queryRes);
+      if (matchByOrder) {
+        const match = billCandidates.find((c) => c.id === `order:${matchByOrder.id}`);
+        if (match) return match.id;
+      }
+      const matchRes = billCandidates.find((c) => c.id === `res:${queryRes}`);
+      if (matchRes) return matchRes.id;
+    }
+    return billCandidates[0]?.id ?? '';
+  }, [billCandidates, orders, routeOrderId, searchParams]);
+
+  const [selectedBillId, setSelectedBillId] = useState(initialCandidateId);
+  const activeBill = useMemo(
+    () => billCandidates.find((c) => c.id === selectedBillId) ?? billCandidates[0],
+    [billCandidates, selectedBillId]
+  );
+
+  // Preferred saved method default
+  const preferredSaved = savedMethods.find((m) => m.isPreferred) ?? savedMethods[0];
+  const [selectedMethod, setSelectedMethod] = useState<SelectedPaymentOption>(() => ({
+    category: preferredSaved?.type ?? 'upi',
+    provider: preferredSaved?.provider ?? 'Google Pay',
+    maskedIdentifier: preferredSaved?.maskedIdentifier ?? 'ananya***@okhdfcbank',
+    subDetail: 'Preferred saved demo method',
+  }));
+
+  const [promoApplied, setPromoApplied] = useState(true);
+  const [simulatedOutcome, setSimulatedOutcome] = useState<'auto' | DemoPaymentStatus>('auto');
+  const [processing, setProcessing] = useState(false);
+  const [completedRecord, setCompletedRecord] = useState<DemoPaymentRecord | null>(null);
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+
+  // Compute transparent INR totals
+  const subtotalInr = useMemo(
+    () => activeBill.items.reduce((sum, it) => sum + it.quantity * it.unitPriceInr, 0),
+    [activeBill.items]
+  );
+  const taxInr = Math.round(subtotalInr * 0.05);
+  const serviceChargeInr = Math.round(subtotalInr * 0.05);
+  const discountInr = promoApplied ? Math.min(250, Math.round(subtotalInr * 0.1)) : 0;
+  const finalAmountInr = Math.max(0, subtotalInr + taxInr + serviceChargeInr - discountInr);
+
+  const isCashLike = isVenueSettlementProvider(selectedMethod.provider);
+
+  const balanceValidation = useMemo(
+    () =>
+      validateAlternativeBalancePayment({
+        provider: selectedMethod.provider,
+        finalAmountInr,
+        giftCardBalanceInr: totalGiftCardBalanceInr,
+        availableRewardPoints: availablePoints,
+      }),
+    [availablePoints, finalAmountInr, selectedMethod.provider, totalGiftCardBalanceInr]
+  );
+
+  const activeStepIndex = completedRecord ? 4 : processing ? 3 : 2;
+
+  const handleConfirmDemoPayment = () => {
+    setCheckoutError(null);
+    if (!balanceValidation.allowed && simulatedOutcome !== 'failed_demo') {
+      setCheckoutError(balanceValidation.message);
+      return;
+    }
+
+    setProcessing(true);
+
+    window.setTimeout(() => {
+      const resolvedOutcome: DemoPaymentStatus | undefined =
+        simulatedOutcome === 'auto' ? undefined : simulatedOutcome;
+
+      const result = processDemoPayment({
+        restaurantId: activeBill.restaurantId,
+        restaurantName: activeBill.restaurantName,
+        orderId: activeBill.orderId,
+        reservationId: activeBill.reservationId,
+        tableNumber: activeBill.tableNumber,
+        items: activeBill.items,
+        subtotalInr,
+        taxInr,
+        serviceChargeInr,
+        discountInr,
+        amount: finalAmountInr,
+        paymentMethod: selectedMethod.category,
+        provider: selectedMethod.provider,
+        maskedIdentifier: selectedMethod.maskedIdentifier,
+        outcome: resolvedOutcome,
+      });
+
+      setProcessing(false);
+
+      if (!result.ok || !result.record) {
+        setCheckoutError(result.error ?? 'Could not complete demo payment.');
+        return;
+      }
+
+      setCompletedRecord(result.record);
+      toast({
+        title:
+          result.record.status === 'paid_demo'
+            ? `Demo Payment Confirmed · ${result.record.demoTransactionReference}`
+            : result.record.status === 'pending'
+            ? `Pending Payment Recorded · ${result.record.demoTransactionReference}`
+            : `Demo Payment Status: ${result.record.status.replace(/_/g, ' ')}`,
+        description: `${formatINR(result.record.amount)} via ${result.record.provider}`,
+        variant:
+          result.record.status === 'failed_demo'
+            ? 'error'
+            : result.record.status === 'pending'
+            ? 'info'
+            : 'success',
+      });
+    }, 750);
+  };
+
+  return (
+    <div
+      className="pt-6 sm:pt-8 pb-24 md:pb-16 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6"
+      data-testid="restora-checkout-page"
+    >
+      {/* Top Bar */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <Link
+            to="/my-bookings"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Back to My Bookings</span>
+          </Link>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
+            RESTORA Payments 1.0 Checkout
+          </h1>
+          <p className="text-xs text-[var(--role-text-muted)]">
+            Simulated frontend payment experience · No real banking credentials or payment gateways
+            are charged.
+          </p>
+        </div>
+
+        {/* Stepper Indicator */}
+        <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl crystal-glass">
+          {WORKFLOW_STEPS.map((label, idx) => {
+            const done = idx <= activeStepIndex;
+            return (
+              <span
+                key={label}
+                className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition-colors ${
+                  done
+                    ? 'crystal-mocha-surface text-white'
+                    : 'text-[var(--role-text-muted)]'
+                }`}
+              >
+                {label}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Processing / Completed Result View */}
+      {completedRecord ? (
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+          <GlassCard
+            variant="strong"
+            className="p-6 sm:p-8 max-w-2xl mx-auto text-center space-y-5"
+            data-testid="checkout-confirmation-card"
+          >
+            <div className="mx-auto h-16 w-16 rounded-full crystal-glass flex items-center justify-center">
+              {completedRecord.status === 'paid_demo' ? (
+                <CheckCircle2 className="h-9 w-9 text-emerald-600 dark:text-emerald-400" />
+              ) : completedRecord.status === 'pending' ? (
+                <Clock className="h-9 w-9 text-amber-600 dark:text-amber-400" />
+              ) : (
+                <XCircle className="h-9 w-9 text-[#9E3A33] dark:text-[#F4A6A0]" />
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex justify-center">
+                <PaymentStatusBadge status={completedRecord.status} />
+              </div>
+              <h2 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                {completedRecord.status === 'paid_demo'
+                  ? 'Demo Payment Successful'
+                  : completedRecord.status === 'pending'
+                  ? 'Pending Settlement Recorded'
+                  : 'Simulated Payment Failed'}
+              </h2>
+              <p className="text-xs text-[var(--role-text-muted)] max-w-md mx-auto">
+                {completedRecord.status === 'paid_demo'
+                  ? 'Your simulated settlement has been added to Payment History and synced with Owner and Staff billing portals.'
+                  : completedRecord.status === 'pending'
+                  ? 'Your table bill is queued as Pending. Floor staff can mark it collected at your table or counter.'
+                  : 'No funds were moved. You may retry with any other simulated payment method.'}
+              </p>
+            </div>
+
+            <div className="rounded-2xl p-4 bg-white/75 dark:bg-white/6 border border-[#6F4E37]/15 dark:border-white/12 grid grid-cols-1 sm:grid-cols-2 gap-3 text-left text-xs">
+              <div>
+                <p className="text-[11px] text-[var(--role-text-muted)]">Demo Transaction Ref</p>
+                <p
+                  className="font-mono font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] mt-0.5"
+                  data-testid="checkout-tx-ref"
+                >
+                  {completedRecord.demoTransactionReference}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-[var(--role-text-muted)]">Amount Payable (INR)</p>
+                <p className="font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] tabular-nums mt-0.5">
+                  {formatINR(completedRecord.amount)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-[var(--role-text-muted)]">Venue &amp; Table</p>
+                <p className="font-bold text-[#2C1E15] dark:text-[#F4F1F8] mt-0.5">
+                  {completedRecord.restaurantName}
+                  {completedRecord.tableNumber ? ` · Table ${completedRecord.tableNumber}` : ''}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] text-[var(--role-text-muted)]">Payment Method</p>
+                <p className="font-bold text-[#2C1E15] dark:text-[#F4F1F8] mt-0.5">
+                  {completedRecord.provider} (
+                  {PAYMENT_CATEGORY_LABELS[completedRecord.paymentMethod]})
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+              <CrystalPrimaryButton
+                size="sm"
+                leftIcon={<Receipt className="h-3.5 w-3.5" />}
+                onClick={() => setReceiptOpen(true)}
+                data-testid="checkout-view-receipt-btn"
+              >
+                View Printable Receipt
+              </CrystalPrimaryButton>
+              <CrystalSecondaryButton
+                size="sm"
+                onClick={() => navigate('/profile/payment-history')}
+              >
+                Open Payment History
+              </CrystalSecondaryButton>
+              <CrystalSecondaryButton
+                size="sm"
+                onClick={() => {
+                  setCompletedRecord(null);
+                  setCheckoutError(null);
+                }}
+              >
+                Pay Another Bill
+              </CrystalSecondaryButton>
+            </div>
+          </GlassCard>
+        </motion.div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left 7 cols: Active Bill Selector & 5-Category Payment Selector */}
+          <div className="lg:col-span-7 xl:col-span-8 space-y-5">
+            <GlassCard variant="strong" className="p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                    Select Active Order or Reservation Bill
+                  </h2>
+                  <p className="text-xs text-[var(--role-text-muted)]">
+                    Linked directly to your live RESTORA bookings and table orders.
+                  </p>
+                </div>
+              </div>
+
+              <LiquidGlassSelect
+                ariaLabel="Choose order or reservation to pay"
+                value={activeBill.id}
+                onChange={setSelectedBillId}
+                options={billCandidates.map((c) => ({
+                  value: c.id,
+                  label: c.label,
+                }))}
+              />
+            </GlassCard>
+
+            <GlassCard variant="strong" className="p-5 sm:p-6 space-y-4">
+              <div>
+                <h2 className="text-base font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                  Choose Payment Method
+                </h2>
+                <p className="text-xs text-[var(--role-text-muted)]">
+                  Select from UPI, masked demo cards, Net Banking, digital wallets, Cash/Counter,
+                  Gift Cards, or Reward Points.
+                </p>
+              </div>
+
+              <PaymentMethodSelector
+                selected={selectedMethod}
+                onSelect={(opt) => {
+                  setSelectedMethod(opt);
+                  setCheckoutError(null);
+                }}
+                finalAmountInr={finalAmountInr}
+                restaurantName={activeBill.restaurantName}
+                savedMethods={savedMethods}
+                giftCardBalanceInr={totalGiftCardBalanceInr}
+                availableRewardPoints={availablePoints}
+              />
+            </GlassCard>
+
+            {/* Demo Simulation Outcome Control */}
+            <GlassCard variant="lavender" className="p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0]" />
+                  <div>
+                    <p className="text-xs font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                      Frontend Simulation Mode
+                    </p>
+                    <p className="text-[11px] text-[var(--role-text-muted)]">
+                      Test any checkout outcome without touching real payment gateways.
+                    </p>
+                  </div>
+                </div>
+                <div className="w-56">
+                  <LiquidGlassSelect
+                    ariaLabel="Simulated payment outcome"
+                    size="sm"
+                    value={simulatedOutcome}
+                    onChange={(v) => setSimulatedOutcome(v as 'auto' | DemoPaymentStatus)}
+                    options={[
+                      {
+                        value: 'auto',
+                        label: isCashLike ? 'Default (Pending)' : 'Default (Paid Demo)',
+                      },
+                      { value: 'paid_demo', label: 'Simulate Paid (Demo)' },
+                      { value: 'pending', label: 'Simulate Pending' },
+                      { value: 'partially_paid_demo', label: 'Simulate Partially Paid' },
+                      { value: 'failed_demo', label: 'Simulate Failure (Demo)' },
+                    ]}
+                  />
+                </div>
+              </div>
+            </GlassCard>
+          </div>
+
+          {/* Right 5 cols: Sticky INR Order Summary & Confirm Button */}
+          <div className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-24 space-y-4">
+            <GlassCard variant="strong" className="p-5 sm:p-6 space-y-4">
+              <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#6F4E37]/12 dark:border-white/10">
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0]">
+                    {activeBill.restaurantName}
+                  </p>
+                  <p className="text-xs text-[var(--role-text-muted)] mt-0.5 font-mono">
+                    {activeBill.orderId || activeBill.reservationId}
+                    {activeBill.tableNumber ? ` · Table ${activeBill.tableNumber}` : ''}
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-xl bg-[#E6E0F0]/80 dark:bg-white/10 text-[10px] font-extrabold uppercase text-[#4A3323] dark:text-[#E6E0F0]">
+                  INR (₹)
+                </span>
+              </div>
+
+              {/* Items List */}
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1 text-xs">
+                {activeBill.items.map((item, idx) => (
+                  <div
+                    key={`${item.name}-${idx}`}
+                    className="flex items-start justify-between gap-2"
+                  >
+                    <span className="text-[#2C1E15] dark:text-[#F4F1F8]">
+                      <span className="font-bold">{item.quantity}×</span> {item.name}
+                    </span>
+                    <span className="font-bold tabular-nums shrink-0">
+                      {formatINR(item.quantity * item.unitPriceInr)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Privilege Discount Toggle */}
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#E6E0F0]/55 dark:bg-white/6 border border-[#6F4E37]/12 dark:border-white/10 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-bold text-[#4A3323] dark:text-[#E6E0F0]">
+                  <Tag className="h-3.5 w-3.5" />
+                  <span>RESTORA {customer.membershipTier} Privilege (Demo)</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPromoApplied((v) => !v)}
+                  className="text-[11px] font-extrabold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline cursor-pointer"
+                >
+                  {promoApplied ? 'Applied (Remove)' : 'Apply 10%'}
+                </button>
+              </div>
+
+              {/* Breakdown */}
+              <div className="space-y-1.5 pt-2 border-t border-[#6F4E37]/12 dark:border-white/10 text-xs">
+                <div className="flex justify-between text-[var(--role-text-muted)]">
+                  <span>Subtotal</span>
+                  <span className="tabular-nums">{formatINR(subtotalInr)}</span>
+                </div>
+                <div className="flex justify-between text-[var(--role-text-muted)]">
+                  <span>GST (5%)</span>
+                  <span className="tabular-nums">{formatINR(taxInr)}</span>
+                </div>
+                <div className="flex justify-between text-[var(--role-text-muted)]">
+                  <span>Service Charge (5%)</span>
+                  <span className="tabular-nums">{formatINR(serviceChargeInr)}</span>
+                </div>
+                {discountInr > 0 && (
+                  <div className="flex justify-between text-emerald-700 dark:text-emerald-300 font-semibold">
+                    <span>Privilege Discount</span>
+                    <span className="tabular-nums">−{formatINR(discountInr)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-base font-extrabold pt-2.5 border-t border-[#6F4E37]/15 dark:border-white/12 text-[#2C1E15] dark:text-white">
+                  <span>Final Payable</span>
+                  <span className="tabular-nums" data-testid="checkout-final-amount">
+                    {formatINR(finalAmountInr)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Selected Method Preview */}
+              <div className="p-3 rounded-2xl bg-white/70 dark:bg-white/6 border border-[#6F4E37]/12 dark:border-white/10 text-xs space-y-0.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[var(--role-text-muted)]">
+                  Selected Payment Method
+                </p>
+                <p className="font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                  {selectedMethod.provider}
+                </p>
+                {selectedMethod.maskedIdentifier && (
+                  <p className="font-mono text-[11px] text-[var(--role-text-muted)]">
+                    {selectedMethod.maskedIdentifier}
+                  </p>
+                )}
+              </div>
+
+              {checkoutError && (
+                <div
+                  role="alert"
+                  className="rounded-xl px-3.5 py-2.5 bg-[#9E3A33]/12 border border-[#9E3A33]/30 text-xs font-semibold text-[#9E3A33] dark:text-[#F4A6A0]"
+                >
+                  {checkoutError}
+                </div>
+              )}
+
+              <CrystalPrimaryButton
+                size="lg"
+                className="w-full"
+                disabled={processing}
+                onClick={handleConfirmDemoPayment}
+                data-testid="confirm-demo-payment-btn"
+                leftIcon={
+                  processing ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CreditCard className="h-4 w-4" />
+                  )
+                }
+              >
+                {processing
+                  ? 'Processing Demo Payment...'
+                  : isCashLike
+                  ? `Confirm ${selectedMethod.provider} · ${formatINR(finalAmountInr)}`
+                  : `Confirm Demo Payment · ${formatINR(finalAmountInr)}`}
+              </CrystalPrimaryButton>
+
+              <p className="text-[10px] text-center text-[var(--role-text-muted)] flex items-center justify-center gap-1">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
+                <span>Simulated frontend payment · No real financial credentials collected</span>
+              </p>
+            </GlassCard>
+          </div>
+        </div>
+      )}
+
+      <TransactionReceiptModal
+        payment={receiptOpen ? completedRecord : null}
+        onClose={() => setReceiptOpen(false)}
+      />
+    </div>
+  );
+};

@@ -1,0 +1,220 @@
+import React, { Suspense, lazy } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { ToastProvider } from './components/ui';
+import { AuthProvider } from './hooks/useAuth';
+import { LocationProvider } from './hooks/useLocation';
+import { OrderTrackingProvider } from './hooks/useOrderTracking';
+import { RestoraEcosystemProvider } from './hooks/useRestoraEcosystem';
+import { Restora3EcosystemProvider } from './hooks/useRestora3Ecosystem';
+import { VirtualDiningProvider } from './hooks/useVirtualDining';
+import { CustomerPaymentsProvider } from './hooks/useCustomerPayments';
+import { ThemeProvider } from './hooks/useTheme';
+import { PublicLayout } from './layouts/PublicLayout';
+import { HomePage } from './pages/HomePage';
+import { RestaurantsPage } from './pages/RestaurantsPage';
+import { RestaurantDetailPage } from './pages/RestaurantDetailPage';
+import { HotelDetailPage } from './pages/customer/HotelDetailPage';
+import {
+  AboutPage,
+  ExplorePage,
+  FavoritesPage,
+  MyBookingsPage,
+  OffersPage,
+} from './pages/CustomerExtraPages';
+import { ProfileDashboardPage } from './pages/customer/ProfileDashboardPage';
+import { CheckoutPage } from './pages/customer/CheckoutPage';
+import { GroupDiningPage } from './pages/customer/GroupDiningPage';
+import { SupportCenterPage } from './pages/customer/SupportCenterPage';
+import { RewardsPage } from './pages/customer/RewardsPage';
+import { WaitlistPage } from './pages/customer/WaitlistPage';
+import { PrivateDiningPage } from './pages/customer/PrivateDiningPage';
+import { ReservationsHubPage } from './pages/customer/ReservationsHubPage';
+import { PartnerPortfolioPage } from './pages/customer/PartnerPortfolioPage';
+import {
+  CustomerForgotPasswordPage,
+  CustomerLoginPage,
+  CustomerRegisterPage,
+} from './pages/CustomerAuthPages';
+import { PortalLoginPage } from './pages/PortalLoginPage';
+import { QrMenuPage } from './pages/QrMenuPage';
+import { SetupPage } from './pages/SetupPage';
+import { RoleNotAllowedPage } from './pages/RoleNotAllowedPage';
+import { NotFoundPage } from './pages/NotFoundPage';
+
+// Lazy-load heavy Three.js 3D Virtual Dining engine and management portal workspaces
+const VirtualDiningPage = lazy(() =>
+  import('./pages/customer/VirtualDiningPage').then((m) => ({ default: m.VirtualDiningPage }))
+);
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+);
+const StaffDashboardPage = lazy(() =>
+  import('./pages/StaffDashboardPage').then((m) => ({ default: m.StaffDashboardPage }))
+);
+const OwnerDashboardPage = lazy(() =>
+  import('./pages/OwnerDashboardPage').then((m) => ({ default: m.OwnerDashboardPage }))
+);
+
+const RouteLoadingFallback: React.FC = () => (
+  <div className="min-h-[60vh] flex items-center justify-center p-6">
+    <div className="crystal-glass-strong rounded-3xl px-7 py-6 text-center space-y-2 max-w-sm border border-[#6F4E37]/16 dark:border-white/12">
+      <div className="h-8 w-8 rounded-full border-2 border-[#6F4E37]/25 border-t-[#6F4E37] dark:border-white/20 dark:border-t-[#E6E0F0] animate-spin mx-auto" />
+      <p className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+        Preparing RESTORA Experience…
+      </p>
+      <p className="text-xs text-[var(--role-text-muted)]">
+        Loading workspace modules and architectural assets
+      </p>
+    </div>
+  </div>
+);
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <LocationProvider>
+            <OrderTrackingProvider>
+              <RestoraEcosystemProvider>
+                <Restora3EcosystemProvider>
+                  <VirtualDiningProvider>
+                    <CustomerPaymentsProvider>
+                      <BrowserRouter>
+                        <Suspense fallback={<RouteLoadingFallback />}>
+                        <Routes>
+                          {/* ========================================================= */}
+                          {/* CUSTOMER PUBLIC & DINER ROUTES                            */}
+                          {/* ========================================================= */}
+                          <Route element={<PublicLayout />}>
+                            <Route path="/" element={<HomePage />} />
+                            <Route path="/home" element={<HomePage />} />
+                            <Route path="/about" element={<AboutPage />} />
+                            <Route path="/explore" element={<ExplorePage />} />
+                            <Route path="/global-network" element={<ExplorePage />} />
+                            <Route path="/partners" element={<PartnerPortfolioPage />} />
+                            <Route path="/partners/:groupId" element={<PartnerPortfolioPage />} />
+                            <Route path="/restaurants" element={<RestaurantsPage />} />
+                            <Route path="/restaurant/:id" element={<RestaurantDetailPage />} />
+                            <Route path="/restaurants/:id" element={<RestaurantDetailPage />} />
+                            <Route path="/hotels/:id" element={<HotelDetailPage />} />
+                            <Route path="/hotel/:id" element={<HotelDetailPage />} />
+                            <Route path="/virtual-dining" element={<VirtualDiningPage />} />
+                            <Route path="/virtual-dining/:id" element={<VirtualDiningPage />} />
+                            <Route path="/reservations" element={<ReservationsHubPage />} />
+                          <Route path="/my-bookings" element={<MyBookingsPage />} />
+                          <Route path="/offers" element={<OffersPage />} />
+                          <Route path="/favorites" element={<FavoritesPage />} />
+                          <Route path="/profile" element={<ProfileDashboardPage />} />
+                          <Route path="/profile/:section" element={<ProfileDashboardPage />} />
+                          <Route path="/checkout" element={<CheckoutPage />} />
+                          <Route path="/checkout/:orderId" element={<CheckoutPage />} />
+                          <Route path="/group-dining" element={<GroupDiningPage />} />
+                          <Route path="/support" element={<SupportCenterPage />} />
+                          <Route path="/rewards" element={<RewardsPage />} />
+                          <Route path="/waitlist" element={<WaitlistPage />} />
+                          <Route path="/private-dining" element={<PrivateDiningPage />} />
+                          <Route path="/customer/home" element={<HomePage />} />
+                          <Route path="/customer/reservations" element={<ReservationsHubPage />} />
+                          <Route path="/customer/favorites" element={<FavoritesPage />} />
+                          <Route path="/customer/profile" element={<ProfileDashboardPage />} />
+                          <Route path="/setup" element={<SetupPage />} />
+                        </Route>
+
+                    {/* Customer Authentication */}
+                    <Route path="/login" element={<CustomerLoginPage />} />
+                    <Route path="/login/customer" element={<CustomerLoginPage />} />
+                    <Route path="/register" element={<CustomerRegisterPage />} />
+                    <Route path="/signup" element={<CustomerRegisterPage />} />
+                    <Route path="/signup/restaurant" element={<PortalLoginPage portal="owner" />} />
+                    <Route path="/forgot-password" element={<CustomerForgotPasswordPage />} />
+                    <Route path="/reset-password" element={<CustomerForgotPasswordPage />} />
+
+                    {/* ========================================================= */}
+                    {/* ADMIN PORTAL (/admin shows dedicated login, NEVER /)      */}
+                    {/* ========================================================= */}
+                    <Route path="/admin" element={<PortalLoginPage portal="admin" />} />
+                    <Route path="/admin/login" element={<PortalLoginPage portal="admin" />} />
+                    <Route path="/login/admin" element={<PortalLoginPage portal="admin" />} />
+                    <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+                    <Route path="/admin/restaurants" element={<AdminDashboardPage />} />
+                    <Route path="/admin/hotels" element={<AdminDashboardPage />} />
+                    <Route path="/admin/customers" element={<AdminDashboardPage />} />
+                    <Route path="/admin/owners" element={<AdminDashboardPage />} />
+                    <Route path="/admin/staff" element={<AdminDashboardPage />} />
+                    <Route path="/admin/approvals" element={<AdminDashboardPage />} />
+                    <Route path="/admin/reports" element={<AdminDashboardPage />} />
+                    <Route path="/admin/analytics" element={<AdminDashboardPage />} />
+                    <Route path="/admin/notifications" element={<AdminDashboardPage />} />
+                    <Route path="/admin/settings" element={<AdminDashboardPage />} />
+                    <Route path="/admin/*" element={<AdminDashboardPage />} />
+
+                    {/* ========================================================= */}
+                    {/* STAFF PORTAL (/staff shows dedicated login, NEVER /)      */}
+                    {/* ========================================================= */}
+                    <Route path="/staff" element={<PortalLoginPage portal="staff" />} />
+                    <Route path="/staff/login" element={<PortalLoginPage portal="staff" />} />
+                    <Route path="/login/staff" element={<PortalLoginPage portal="staff" />} />
+                    <Route path="/staff/dashboard" element={<StaffDashboardPage />} />
+                    <Route path="/staff/tables" element={<StaffDashboardPage />} />
+                    <Route path="/staff/customers" element={<StaffDashboardPage />} />
+                    <Route path="/staff/orders" element={<StaffDashboardPage />} />
+                    <Route path="/staff/kitchen" element={<StaffDashboardPage />} />
+                    <Route path="/staff/waitlist" element={<StaffDashboardPage />} />
+                    <Route path="/staff/billing" element={<StaffDashboardPage />} />
+                    <Route path="/staff/tasks" element={<StaffDashboardPage />} />
+                    <Route path="/staff/requests" element={<StaffDashboardPage />} />
+                    <Route path="/staff/notifications" element={<StaffDashboardPage />} />
+                    <Route path="/staff/history" element={<StaffDashboardPage />} />
+                    <Route path="/staff/profile" element={<StaffDashboardPage />} />
+                    <Route path="/staff/*" element={<StaffDashboardPage />} />
+
+                    {/* ========================================================= */}
+                    {/* OWNER PORTAL (/owner shows dedicated login, NEVER /)      */}
+                    {/* ========================================================= */}
+                    <Route path="/owner" element={<PortalLoginPage portal="owner" />} />
+                    <Route path="/owner/login" element={<PortalLoginPage portal="owner" />} />
+                    <Route path="/login/owner" element={<PortalLoginPage portal="owner" />} />
+                    <Route path="/owner/dashboard" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/reservations" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/waitlist" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/events" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/tables" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/floor-plan" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/virtual-studio" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/qr-manager" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/menu" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/categories" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/inventory" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/orders" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/payments" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/billing" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/staff" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/waiter-assignments" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/analytics" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/reviews" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/settings" element={<OwnerDashboardPage />} />
+                    <Route path="/owner/*" element={<OwnerDashboardPage />} />
+
+                    {/* ========================================================= */}
+                    {/* MOBILE-FIRST QR DIGITAL MENU                              */}
+                    {/* ========================================================= */}
+                    <Route path="/menu/:token" element={<QrMenuPage />} />
+
+                    {/* Access Denied & 404 */}
+                    <Route path="/unauthorized" element={<RoleNotAllowedPage />} />
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Routes>
+                  </Suspense>
+                </BrowserRouter>
+              </CustomerPaymentsProvider>
+              </VirtualDiningProvider>
+                </Restora3EcosystemProvider>
+            </RestoraEcosystemProvider>
+            </OrderTrackingProvider>
+          </LocationProvider>
+        </AuthProvider>
+      </ToastProvider>
+    </ThemeProvider>
+  );
+}
