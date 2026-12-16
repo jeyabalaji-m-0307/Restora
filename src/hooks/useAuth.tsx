@@ -4,10 +4,15 @@ import { buildAuthRedirectUrl } from '../config/appUrl';
 import { isDemoModeEnabled } from '../config/environment';
 import {
   SUSPENDED_ACCOUNT_MESSAGE,
+  classifyAuthError,
   isDuplicateEmailResponse,
   isEmailNotConfirmedError,
   mapAuthErrorMessage,
 } from '../lib/authErrors';
+import {
+  getRemainingCooldownSeconds,
+  recordAuthCooldown,
+} from '../lib/authRateLimit';
 import {
   PORTAL_ALLOWED_ROLES,
   type AuthPortalKey,
@@ -18,6 +23,8 @@ import type { Profile, UserRole } from '../types';
 
 interface AuthActionResult {
   error: string | null;
+  errorCode?: string;
+  retryAfterSeconds?: number;
   role?: UserRole;
   allowedPortals?: AuthPortalKey[];
   requiresEmailConfirmation?: boolean;
@@ -239,6 +246,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
   const initialResolvedRef = useRef(false);
+  const inFlightOpsRef = useRef<Set<'signIn' | 'signUp' | 'resend' | 'reset'>>(new Set());
 
   const loadProfile = useCallback(async (authUser: User | null | undefined): Promise<Profile | null> => {
     if (!authUser?.id || !supabase) {
@@ -410,6 +418,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       }
 
+      if (inFlightOpsRef.current.has('signIn')) {
+        return { error: 'Sign-in is already in progress. Please wait.' };
+      }
+      inFlightOpsRef.current.add('signIn');
+
       try {
         const { data, error } = await supabase.auth.signInWithPassword({
           email: email.trim().toLowerCase(),
@@ -417,9 +430,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
 
         if (error) {
-          const needsVerify = isEmailNotConfirmedError(error.message);
+          const errObj = error as { message?: string; code?: string; status?: number };
+          const classified = classifyAuthError(errObj);
+          const needsVerify =
+            classified.category === 'email_not_confirmed' || isEmailNotConfirmedError(error.message);
           return {
-            error: mapAuthErrorMessage(error.message),
+            error: classified.message,
+            errorCode: classified.category,
+            retryAfterSeconds: classified.retryAfterSeconds || undefined,
             requiresEmailConfirmation: needsVerify,
           };
         }
@@ -462,9 +480,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           allowedPortals: deriveAllowedPortalsForRole(loaded.role),
         };
       } catch (err) {
+        const classified = classifyAuthError(err instanceof Error ? err.message : 'Network error');
         return {
-          error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+          error: classified.message,
+          errorCode: classified.category,
         };
+      } finally {
+        inFlightOpsRef.current.delete('signIn');
       }
     },
     [loadProfile]
@@ -487,6 +509,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const cleanName = fullName.trim();
       const cleanPhone = (phone ?? '').trim();
 
+      const activeCooldown = getRemainingCooldownSeconds('signup', cleanEmail);
+      if (activeCooldown > 0) {
+        return {
+          error: `Please wait ${activeCooldown} seconds before submitting another registration request.`,
+          errorCode: 'over_email_send_rate_limit',
+          retryAfterSeconds: activeCooldown,
+        };
+      }
+
+      if (inFlightOpsRef.current.has('signUp')) {
+        return { error: 'Registration request already in progress. Please wait.' };
+      }
+      inFlightOpsRef.current.add('signUp');
+
       try {
         const { data, error } = await supabase.auth.signUp({
           email: cleanEmail,
@@ -501,9 +537,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
 
         if (error) {
+          const errObj = error as { message?: string; code?: string; status?: number };
+          const classified = classifyAuthError(errObj);
+          if (classified.isRateLimit) {
+            recordAuthCooldown('signup', cleanEmail, classified.retryAfterSeconds || 60);
+          }
           return {
-            error: mapAuthErrorMessage(error.message),
-            isDuplicateEmail: error.message.toLowerCase().includes('already'),
+            error: classified.message,
+            errorCode: classified.category,
+            retryAfterSeconds: classified.retryAfterSeconds || undefined,
+            isDuplicateEmail: classified.category === 'user_already_exists',
           };
         }
 
@@ -511,6 +554,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return {
             error:
               'An account with this email address already exists. Please sign in or reset your password.',
+            errorCode: 'user_already_exists',
             isDuplicateEmail: true,
           };
         }
@@ -526,11 +570,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           };
         }
 
-        return { error: null, role: 'customer', requiresEmailConfirmation: true };
-      } catch (err) {
+        // Start 60s verification email resend cooldown immediately upon confirmation email dispatch
+        recordAuthCooldown('resend', cleanEmail, 60);
         return {
-          error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+          error: null,
+          role: 'customer',
+          requiresEmailConfirmation: true,
+          retryAfterSeconds: 60,
         };
+      } catch (err) {
+        const classified = classifyAuthError(err instanceof Error ? err.message : 'Network error');
+        return {
+          error: classified.message,
+          errorCode: classified.category,
+        };
+      } finally {
+        inFlightOpsRef.current.delete('signUp');
       }
     },
     [loadProfile]
@@ -540,22 +595,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!isSupabaseConfigured || !supabase) {
       return { error: 'Authentication service is not configured.' };
     }
+    const cleanEmail = email.trim().toLowerCase();
+    const activeCooldown = getRemainingCooldownSeconds('resend', cleanEmail);
+    if (activeCooldown > 0) {
+      return {
+        error: `Please wait ${activeCooldown} seconds before requesting another verification email.`,
+        errorCode: 'over_email_send_rate_limit',
+        retryAfterSeconds: activeCooldown,
+      };
+    }
+    if (inFlightOpsRef.current.has('resend')) {
+      return { error: 'Verification email dispatch is already in progress.' };
+    }
+    inFlightOpsRef.current.add('resend');
+
     try {
       const { error } = await supabase.auth.resend({
         type: 'signup',
-        email: email.trim().toLowerCase(),
+        email: cleanEmail,
         options: {
           emailRedirectTo: buildAuthRedirectUrl('/auth/callback?flow=signup'),
         },
       });
       if (error) {
-        return { error: mapAuthErrorMessage(error.message) };
+        const errObj = error as { message?: string; code?: string; status?: number };
+        const classified = classifyAuthError(errObj);
+        if (classified.isRateLimit) {
+          recordAuthCooldown('resend', cleanEmail, classified.retryAfterSeconds || 60);
+        }
+        return {
+          error: classified.message,
+          errorCode: classified.category,
+          retryAfterSeconds: classified.retryAfterSeconds || undefined,
+        };
       }
-      return { error: null };
+      recordAuthCooldown('resend', cleanEmail, 60);
+      return { error: null, retryAfterSeconds: 60 };
     } catch (err) {
+      const classified = classifyAuthError(err instanceof Error ? err.message : 'Network error');
       return {
-        error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+        error: classified.message,
+        errorCode: classified.category,
       };
+    } finally {
+      inFlightOpsRef.current.delete('resend');
     }
   }, []);
 
@@ -586,16 +669,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         error: 'Supabase Auth is not configured yet. Configure your environment variables first.',
       };
     }
+    const cleanEmail = email.trim().toLowerCase();
+    const activeCooldown = getRemainingCooldownSeconds('recovery', cleanEmail);
+    if (activeCooldown > 0) {
+      return {
+        error: `Please wait ${activeCooldown} seconds before requesting another password reset email.`,
+        errorCode: 'over_email_send_rate_limit',
+        retryAfterSeconds: activeCooldown,
+      };
+    }
+    if (inFlightOpsRef.current.has('reset')) {
+      return { error: 'Password reset request is already in progress.' };
+    }
+    inFlightOpsRef.current.add('reset');
+
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo: buildAuthRedirectUrl('/auth/callback?flow=recovery'),
       });
-      if (error) return { error: mapAuthErrorMessage(error.message) };
-      return { error: null };
+      if (error) {
+        const errObj = error as { message?: string; code?: string; status?: number };
+        const classified = classifyAuthError(errObj);
+        if (classified.isRateLimit) {
+          recordAuthCooldown('recovery', cleanEmail, classified.retryAfterSeconds || 60);
+        }
+        return {
+          error: classified.message,
+          errorCode: classified.category,
+          retryAfterSeconds: classified.retryAfterSeconds || undefined,
+        };
+      }
+      recordAuthCooldown('recovery', cleanEmail, 60);
+      return { error: null, retryAfterSeconds: 60 };
     } catch (err) {
+      const classified = classifyAuthError(err instanceof Error ? err.message : 'Network error');
       return {
-        error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+        error: classified.message,
+        errorCode: classified.category,
       };
+    } finally {
+      inFlightOpsRef.current.delete('reset');
     }
   }, []);
 
