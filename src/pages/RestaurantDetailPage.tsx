@@ -36,12 +36,13 @@ import { MultiStepReservationPanel } from '../components/reservations/MultiStepR
 import { RestaurantCard, useToast } from '../components/ui';
 import { isDemoModeEnabled } from '../config/environment';
 import {
-  DEMO_MENU_CATEGORIES,
-  DEMO_MENU_ITEMS,
   formatINR,
   type DemoFloorTable,
   type DemoReservation,
 } from '../data/indianDemoData';
+import {
+  RECOVERED_SHOWCASE_MENU_CATEGORIES,
+} from '../data/showcaseRecovery';
 import { resolveVenueGeoProfile } from '../data/indianLocationsData';
 import { useAuth } from '../hooks/useAuth';
 import { useBookingDraft } from '../hooks/useBookingDraft';
@@ -103,12 +104,8 @@ export const RestaurantDetailPage: React.FC = () => {
     [allRestaurants, id]
   );
 
-  const [liveMenuCategories, setLiveMenuCategories] = useState<MenuCategory[]>(() =>
-    isDemoModeEnabled() ? DEMO_MENU_CATEGORIES : []
-  );
-  const [liveVenueMenu, setLiveVenueMenu] = useState<MenuItem[]>(() =>
-    isDemoModeEnabled() ? DEMO_MENU_ITEMS : []
-  );
+  const [liveMenuCategories, setLiveMenuCategories] = useState<MenuCategory[]>([]);
+  const [liveVenueMenu, setLiveVenueMenu] = useState<MenuItem[]>([]);
   const [liveFloorTables, setLiveFloorTables] = useState<DemoFloorTable[]>(tables);
 
   useEffect(() => {
@@ -256,15 +253,18 @@ export const RestaurantDetailPage: React.FC = () => {
     return urls;
   }, [restaurant]);
 
-  const effectiveCategories = isDemoModeEnabled()
-    ? DEMO_MENU_CATEGORIES
-    : liveMenuCategories;
+  const effectiveCategories = useMemo(() => {
+    if (liveMenuCategories.length > 0) return liveMenuCategories;
+    const showcaseCats = RECOVERED_SHOWCASE_MENU_CATEGORIES.filter(
+      (c) => c.restaurant_id === restaurant.id
+    );
+    return showcaseCats;
+  }, [liveMenuCategories, restaurant.id]);
 
-  const sourceMenuItems = isDemoModeEnabled()
-    ? DEMO_MENU_ITEMS
-    : liveVenueMenu.length > 0
-    ? liveVenueMenu
-    : catalogMenuItems.filter((m) => m.restaurant_id === restaurant.id);
+  const sourceMenuItems = useMemo(() => {
+    if (liveVenueMenu.length > 0) return liveVenueMenu;
+    return catalogMenuItems.filter((m) => m.restaurant_id === restaurant.id);
+  }, [catalogMenuItems, liveVenueMenu, restaurant.id]);
 
   const popularDishes = useMemo(
     () => sourceMenuItems.filter((item) => item.is_featured).slice(0, 4),
@@ -279,7 +279,7 @@ export const RestaurantDetailPage: React.FC = () => {
     });
   };
 
-  const handleAddMenuDish = (item: (typeof DEMO_MENU_ITEMS)[number]) => {
+  const handleAddMenuDish = (item: MenuItem) => {
     const priceInr = Math.round(item.price_cents / 100);
     addDishToRestaurantDraft(restaurant.id, {
       dishId: item.id,
@@ -644,14 +644,30 @@ export const RestaurantDetailPage: React.FC = () => {
               tabs={[
                 { id: 'menu', label: 'Menu & Pre-Order', count: sourceMenuItems.length },
                 { id: 'popular', label: 'Popular Dishes', count: popularDishes.length },
-                { id: 'maps', label: 'Maps & Directions' },
+                { id: 'maps', label: 'Direction' },
                 { id: 'reviews', label: 'Verified Reviews', count: venueReviewCount },
                 { id: 'hours', label: 'Operating Hours' },
               ]}
             />
 
             {activeTab === 'menu' && (
-              <EditorialMenuCatalogue
+              <div className="space-y-4">
+                {restaurant.menu_document_url && (
+                  <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#E6E0F0]/55 border border-[#6F4E37]/20 text-xs">
+                    <span className="font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                      Official Uploaded Menu Card / PDF Available
+                    </span>
+                    <a
+                      href={restaurant.menu_document_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-xl crystal-mocha-surface text-white font-bold"
+                    >
+                      Open Menu Document ↗
+                    </a>
+                  </div>
+                )}
+                <EditorialMenuCatalogue
                 restaurantName={restaurant.name}
                 categories={effectiveCategories}
                 items={sourceMenuItems}
@@ -671,6 +687,7 @@ export const RestaurantDetailPage: React.FC = () => {
                     ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }}
               />
+              </div>
             )}
 
             {activeTab === 'maps' && (

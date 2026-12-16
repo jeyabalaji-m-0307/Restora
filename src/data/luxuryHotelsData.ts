@@ -41,6 +41,10 @@ export interface LuxuryHotelRecord {
   slug?: string;
   priceRange?: string | null;
   acceptingReservations?: boolean;
+  sourceType?: 'showcase' | 'admin' | 'owner';
+  listingType?: 'hotel' | 'restaurant';
+  isFeatured?: boolean;
+  publicationStatus?: string;
   starRating: number;
   guestScore: number;
   reviewCount: number;

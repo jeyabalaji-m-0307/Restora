@@ -283,7 +283,11 @@ export const HomePage: React.FC = () => {
     favoriteIds,
     toggleFavorite,
   } = useLiveCatalog();
-  const featured = useMemo(() => restaurants.slice(0, 3), [restaurants]);
+  const featured = useMemo(() => restaurants.slice(0, 6), [restaurants]);
+  const newlyAddedAdminRestaurants = useMemo(
+    () => restaurants.filter((r) => r.source_type === 'admin').slice(0, 3),
+    [restaurants]
+  );
   const personalizedRecommendations = useMemo(
     () => buildPersonalizedRecommendations(hotels, restaurants, tasteProfile, 3),
     [hotels, restaurants, tasteProfile]
@@ -719,15 +723,43 @@ export const HomePage: React.FC = () => {
               </p>
             </GlassCard>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {featured.map((rest) => (
-                <RestaurantCard
-                  key={rest.id}
-                  restaurant={rest}
-                  isFavorite={favoriteIds.includes(rest.id)}
-                  onToggleFavorite={handleToggleFavorite}
-                />
-              ))}
+            <div className="space-y-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {featured.map((rest) => (
+                  <RestaurantCard
+                    key={rest.id}
+                    restaurant={rest}
+                    isFavorite={favoriteIds.includes(rest.id)}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
+                ))}
+              </div>
+
+              {newlyAddedAdminRestaurants.length > 0 && (
+                <div className="space-y-4 pt-2" data-testid="home-newly-added-restaurants">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-lg font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                      Newly Added &amp; Verified Partner Venues
+                    </h3>
+                    <Link
+                      to="/restaurants?sort=recent"
+                      className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+                    >
+                      View Newest →
+                    </Link>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {newlyAddedAdminRestaurants.map((rest) => (
+                      <RestaurantCard
+                        key={rest.id}
+                        restaurant={rest}
+                        isFavorite={favoriteIds.includes(rest.id)}
+                        onToggleFavorite={handleToggleFavorite}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -1124,16 +1156,6 @@ export const HomePage: React.FC = () => {
             </Link>
           </div>
 
-          {!isDemoModeEnabled() ? (
-            <GlassCard className="p-8 text-center">
-              <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
-                Signature experiences open once partner restaurants publish private events
-              </p>
-              <p className="text-xs text-[var(--role-text-muted)] mt-1">
-                Book tables or submit private dining inquiries from any published restaurant page.
-              </p>
-            </GlassCard>
-          ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {EXCLUSIVE_EXPERIENCES.map((exp) => (
               <GlassCard
@@ -1184,7 +1206,6 @@ export const HomePage: React.FC = () => {
               </GlassCard>
             ))}
           </div>
-          )}
         </section>
       </ScrollReveal>
 

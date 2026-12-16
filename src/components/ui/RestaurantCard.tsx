@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { CalendarCheck, Clock, Heart, MapPin, Star, UtensilsCrossed } from 'lucide-react';
+import { CalendarCheck, Clock, Heart, MapPin, Navigation, Star, UtensilsCrossed } from 'lucide-react';
 import { TiltCard } from '../motion/MotionPrimitives';
 import { formatTime12Hour, isRestaurantOpenNow } from '../../lib/reservationRules';
 import { mockPlatformService } from '../../services/mockPlatformService';
@@ -168,7 +168,7 @@ export const RestaurantCard: React.FC<RestaurantCardProps> = ({
           </div>
 
           {/* Actions */}
-          <div className="pt-3.5 border-t border-[#6F4E37]/12 dark:border-white/10 grid grid-cols-2 gap-2.5">
+          <div className="pt-3.5 border-t border-[#6F4E37]/12 dark:border-white/10 grid grid-cols-[1fr_1fr_auto] gap-2">
             <Link
               to={`/restaurant/${restaurant.id}#reserve`}
               className="crystal-mocha-surface btn-shine h-10 px-3 rounded-2xl text-xs font-semibold text-[#F7F6F4] inline-flex items-center justify-center whitespace-nowrap transition-all hover:brightness-110"
@@ -180,6 +180,14 @@ export const RestaurantCard: React.FC<RestaurantCardProps> = ({
               className="bg-[#E6E0F0]/75 dark:bg-[#2E2635]/80 hover:bg-[#E6E0F0] dark:hover:bg-[#3A3044] border border-[#6F4E37]/18 dark:border-white/15 h-10 px-3 rounded-2xl text-xs font-semibold text-[#4A3323] dark:text-[#F4F1F8] inline-flex items-center justify-center whitespace-nowrap transition-colors"
             >
               View Details
+            </Link>
+            <Link
+              to={`/direction?selected=${encodeURIComponent(restaurant.name)}`}
+              aria-label={`Get Directions to ${restaurant.name}`}
+              title={`Direction to ${restaurant.name}`}
+              className="bg-white/80 dark:bg-white/10 hover:bg-[#E6E0F0] border border-[#6F4E37]/18 dark:border-white/15 h-10 px-3 rounded-2xl text-xs font-semibold text-[#4A3323] dark:text-[#F4F1F8] inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
+            >
+              <Navigation className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>

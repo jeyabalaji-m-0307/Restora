@@ -90,6 +90,16 @@ export interface Restaurant {
   longitude?: number | null;
   facilities?: string[] | null;
   is_verified?: boolean;
+  is_featured?: boolean;
+  source_type?: 'showcase' | 'admin' | 'owner' | string;
+  listing_type?: 'hotel' | 'restaurant' | string;
+  publication_status?: 'draft' | 'published' | 'unpublished' | string;
+  seating_capacity?: number;
+  dining_options?: string[] | null;
+  operating_hours_json?: Record<string, unknown> | null;
+  menu_document_url?: string | null;
+  google_place_id?: string | null;
+  is_active?: boolean;
   last_verified_at?: string | null;
   created_at: string;
   operating_hours?: OperatingHours[];

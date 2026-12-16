@@ -594,7 +594,7 @@ export const HotelDetailPage: React.FC = () => {
           layoutGroupId="hotel-detail-section-tabs"
           tabs={[
             { id: 'overview', label: 'Property Overview & Spaces' },
-            { id: 'maps', label: 'Maps & Directions' },
+            { id: 'maps', label: 'Direction' },
           ]}
         />
 
