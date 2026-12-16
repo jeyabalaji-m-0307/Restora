@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useId, useMem
 import { isDemoModeEnabled } from '../config/environment';
 import { DEMO_INDIAN_RESTAURANTS } from '../data/indianDemoData';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import { dynamicBackendSync, isUuid } from '../services/dynamicBackendSync';
 import { useAuth } from './useAuth';
 import {
@@ -564,19 +565,17 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
     if (!isSupabaseConfigured || !supabase) return undefined;
     void syncVirtualFromSupabase();
 
-    const channel = supabase
-      .channel(`restora-virtual-${vdChannelSuffix}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'virtual_dining_layouts' }, () => {
+    return subscribeTablesWithReconnect({
+      client: supabase,
+      channelName: `restora-virtual-${vdChannelSuffix}`,
+      tables: [
+        { table: 'virtual_dining_layouts' },
+        { table: 'virtual_seat_locks' },
+      ],
+      onSync: () => {
         void syncVirtualFromSupabase();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'virtual_seat_locks' }, () => {
-        void syncVirtualFromSupabase();
-      })
-      .subscribe();
-
-    return () => {
-      void supabase?.removeChannel(channel);
-    };
+      },
+    });
   }, [demoAllowed, syncVirtualFromSupabase, vdChannelSuffix]);
 
   const getLayout = useCallback(

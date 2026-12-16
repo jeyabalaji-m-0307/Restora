@@ -106,6 +106,17 @@ export const RestoraAiAssistant: React.FC = () => {
             timestamp: new Date().toISOString(),
           };
           setMessages((prev) => [...prev, replyMsg]);
+        })
+        .catch(() => {
+          const errMsg: RestoraAiMessage = {
+            id: `ai-${Date.now()}`,
+            role: 'assistant',
+            text: 'RESTORA AI Concierge is temporarily unreachable. Please check your connection or browse verified venues directly.',
+            timestamp: new Date().toISOString(),
+          };
+          setMessages((prev) => [...prev, errMsg]);
+        })
+        .finally(() => {
           setIsTyping(false);
         });
       return;

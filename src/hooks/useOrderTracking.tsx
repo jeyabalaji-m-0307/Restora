@@ -11,6 +11,7 @@ import {
   type FloorTableStatus,
 } from '../data/indianDemoData';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import { createReservationService } from '../services/reservationService';
 import { useAuth } from './useAuth';
 import { dynamicBackendSync, isUuid } from '../services/dynamicBackendSync';
@@ -476,40 +477,23 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     if (!demoAllowed && user?.id && isSupabaseConfigured && supabase) {
       void syncLiveOperationsFromSupabase();
-      const channel = supabase
-        .channel(`restora-live-ops-${user.id}-${opsChannelSuffix}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, () => {
+      return subscribeTablesWithReconnect({
+        client: supabase,
+        channelName: `restora-live-ops-${user.id}-${opsChannelSuffix}`,
+        tables: [
+          { table: 'reservations' },
+          { table: 'orders' },
+          { table: 'order_items' },
+          { table: 'restaurant_tables' },
+          { table: 'service_requests' },
+          { table: 'table_assignments' },
+          { table: 'booking_events' },
+          { table: 'notifications', filter: `user_id=eq.${user.id}` },
+        ],
+        onSync: () => {
           void syncLiveOperationsFromSupabase();
-        })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
-          void syncLiveOperationsFromSupabase();
-        })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, () => {
-          void syncLiveOperationsFromSupabase();
-        })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, () => {
-          void syncLiveOperationsFromSupabase();
-        })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'service_requests' }, () => {
-          void syncLiveOperationsFromSupabase();
-        })
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'notifications',
-            filter: `user_id=eq.${user.id}`,
-          },
-          () => {
-            void syncLiveOperationsFromSupabase();
-          }
-        )
-        .subscribe();
-
-      return () => {
-        void supabase?.removeChannel(channel);
-      };
+        },
+      });
     } else if (!demoAllowed && !user?.id) {
       setBookings([]);
       setOrders([]);

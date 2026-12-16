@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   Area,
@@ -89,6 +89,7 @@ import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
 import { useVirtualDining } from '../hooks/useVirtualDining';
 import { RoleShellLayout, type RoleNavItem } from '../layouts/RoleShellLayout';
 import { formatIsoDate } from '../lib/crystalCalendar';
+import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   livePlatformService,
@@ -139,7 +140,9 @@ export const AdminDashboardPage: React.FC = () => {
   const [liveReservationCount, setLiveReservationCount] = useState<number>(0);
   const [locationCount, setLocationCount] = useState<number>(0);
 
-  const loadAdminSupabase = async () => {
+  const adminChannelSuffix = useId().replace(/:/g, '');
+
+  const loadAdminSupabase = useCallback(async () => {
     if (demoAllowed || !isSupabaseConfigured || !supabase) return;
     const [overviewRes, telemetry, resCountRes] = await Promise.all([
       portalService.getAdminOverview(),
@@ -155,12 +158,33 @@ export const AdminDashboardPage: React.FC = () => {
     setLiveRefunds(telemetry.refunds);
     setLocationCount(telemetry.locationCount);
     setLiveReservationCount(resCountRes.count ?? 0);
-  };
+  }, [demoAllowed]);
 
   useEffect(() => {
     void loadAdminSupabase();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [demoAllowed]);
+    if (demoAllowed || !isSupabaseConfigured || !supabase) return undefined;
+
+    return subscribeTablesWithReconnect({
+      client: supabase,
+      channelName: `restora-admin-portal-${adminChannelSuffix}`,
+      tables: [
+        { table: 'hotels' },
+        { table: 'restaurants' },
+        { table: 'profiles' },
+        { table: 'reservations' },
+        { table: 'orders' },
+        { table: 'payments' },
+        { table: 'refunds' },
+        { table: 'audit_logs' },
+        { table: 'restaurant_staff' },
+        { table: 'restaurant_memberships' },
+        { table: 'qr_codes' },
+      ],
+      onSync: () => {
+        void loadAdminSupabase();
+      },
+    });
+  }, [adminChannelSuffix, demoAllowed, loadAdminSupabase]);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'pending' | 'suspended'>('all');
   const [cityFilter, setCityFilter] = useState<string>('All');

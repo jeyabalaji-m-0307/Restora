@@ -13,6 +13,7 @@ import {
   type AuthPortalKey,
 } from '../lib/roleGuards';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import type { Profile, UserRole } from '../types';
 
 interface AuthActionResult {
@@ -766,6 +767,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const demoAllowed = isDemoModeEnabled();
+
+  useEffect(() => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return undefined;
+    const currentUser = user;
+    return subscribeTablesWithReconnect({
+      client: supabase,
+      channelName: `restora-profile-sync-${currentUser.id}`,
+      tables: [
+        { table: 'profiles', filter: `id=eq.${currentUser.id}` },
+        { table: 'restaurant_memberships', filter: `user_id=eq.${currentUser.id}` },
+      ],
+      onSync: () => {
+        void loadProfile(currentUser);
+      },
+    });
+  }, [demoAllowed, loadProfile, user]);
+
   const hasLiveSession = Boolean(user && session);
   const isDemoSession = demoAllowed && !hasLiveSession && Boolean(demoRole);
   const effectiveProfile = hasLiveSession

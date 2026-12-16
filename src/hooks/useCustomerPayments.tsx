@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import { isDemoModeEnabled } from '../config/environment';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import { dynamicBackendSync, isUuid } from '../services/dynamicBackendSync';
 import { livePlatformService } from '../services/livePlatformService';
 import { useAuth } from './useAuth';
@@ -622,21 +623,26 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
 
     void syncCustomerFinance();
 
-    const channel = supabase
-      ? supabase
-          .channel(`restora-finance-${profile.id}-${payChannelSuffix}`)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'payments', filter: `customer_profile_id=eq.${profile.id}` }, () => {
+    const unsubscribe = supabase
+      ? subscribeTablesWithReconnect({
+          client: supabase,
+          channelName: `restora-finance-${profile.id}-${payChannelSuffix}`,
+          tables: [
+            { table: 'payments', filter: `customer_profile_id=eq.${profile.id}` },
+            { table: 'refunds', filter: `customer_profile_id=eq.${profile.id}` },
+            { table: 'gift_cards', filter: `owner_user_id=eq.${profile.id}` },
+            { table: 'user_addresses', filter: `user_id=eq.${profile.id}` },
+            { table: 'customer_preferences', filter: `user_id=eq.${profile.id}` },
+          ],
+          onSync: () => {
             void syncCustomerFinance();
-          })
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'gift_cards', filter: `owner_user_id=eq.${profile.id}` }, () => {
-            void syncCustomerFinance();
-          })
-          .subscribe()
+          },
+        })
       : null;
 
     return () => {
       cancelled = true;
-      if (channel && supabase) void supabase.removeChannel(channel);
+      unsubscribe?.();
     };
   }, [demoAllowed, payChannelSuffix, profile, user]);
 

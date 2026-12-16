@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useState } from 'react';
 import { isDemoModeEnabled } from '../config/environment';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import { dynamicBackendSync, isUuid, resolveOperatorRestaurantId } from '../services/dynamicBackendSync';
 import { livePlatformService } from '../services/livePlatformService';
 import { useAuth } from './useAuth';
@@ -990,28 +991,25 @@ export const Restora3EcosystemProvider: React.FC<{ children: React.ReactNode }> 
     if (demoAllowed || !isSupabaseConfigured || !supabase) return undefined;
     void syncRestora3FromSupabase();
 
-    const channel = supabase
-      .channel(`restora3-sync-${r3ChannelSuffix}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_offers' }, () => {
+    return subscribeTablesWithReconnect({
+      client: supabase,
+      channelName: `restora3-sync-${r3ChannelSuffix}`,
+      tables: [
+        { table: 'restaurant_offers' },
+        { table: 'support_tickets' },
+        { table: 'group_dining_plans' },
+        { table: 'restaurant_incidents' },
+        { table: 'purchase_requests' },
+        { table: 'waste_logs' },
+        { table: 'restaurant_branches' },
+        { table: 'suppliers' },
+        { table: 'audit_logs' },
+        { table: 'platform_settings' },
+      ],
+      onSync: () => {
         void syncRestora3FromSupabase();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'support_tickets' }, () => {
-        void syncRestora3FromSupabase();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'group_dining_plans' }, () => {
-        void syncRestora3FromSupabase();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_incidents' }, () => {
-        void syncRestora3FromSupabase();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'purchase_requests' }, () => {
-        void syncRestora3FromSupabase();
-      })
-      .subscribe();
-
-    return () => {
-      void supabase?.removeChannel(channel);
-    };
+      },
+    });
   }, [demoAllowed, r3ChannelSuffix, syncRestora3FromSupabase]);
 
   // Apply real live Accessibility classes onto document.documentElement
