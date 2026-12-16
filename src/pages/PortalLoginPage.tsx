@@ -1,49 +1,52 @@
-import React, { useState } from 'react';
-import { UnifiedAuthFooterStrip } from '../components/auth/UnifiedAuthFooterStrip';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { z } from 'zod';
 import {
-  ArrowLeft,
+  AlertCircle,
   ArrowRight,
   Eye,
   EyeOff,
-  Globe2,
   Lock,
   Mail,
   Shield,
+  ShieldCheck,
   Sparkles,
   Store,
   Users,
 } from 'lucide-react';
-import { RestoraLogo } from '../components/brand/RestoraLogo';
+import { SplitPortalAuthShell } from '../components/auth/SplitPortalAuthShell';
 import {
   CrystalPrimaryButton,
   CrystalSecondaryButton,
-  GlassCard,
   GlassInput,
 } from '../components/crystal';
 import { useToast } from '../components/ui';
-import { isDemoModeEnabled } from '../config/environment';
 import { LOGIN_SCENES } from '../config/media';
-import { RESTORA_PORTALS } from '../config/portals';
 import { useAuth } from '../hooks/useAuth';
-import { canAccessRole, sanitizeRedirectPath } from '../lib/roleGuards';
+import { UNAUTHORIZED_PORTAL_MESSAGE } from '../lib/authErrors';
+import { canAccessPortal, sanitizeRedirectPath } from '../lib/roleGuards';
 import { isSupabaseConfigured } from '../lib/supabase';
 import type { UserRole } from '../types';
 
 export type PortalType = 'admin' | 'staff' | 'owner';
 
 const portalLoginSchema = z.object({
-  email: z.string().trim().email('Enter a valid work email address.'),
+  email: z.string().trim().min(1, 'Please enter your registered email address.').email('Please enter a valid email address.'),
   password: z.string().min(6, 'Password must be at least 6 characters.'),
 });
 
 const PORTAL_META: Record<
   PortalType,
   {
-    title: string;
     badge: string;
-    subtitle: string;
+    leftHeading: string;
+    leftDescription: string;
+    cardHeading: string;
+    cardSubtitle: string;
+    emailLabel: string;
+    emailPlaceholder: string;
+    submitLabel: string;
     defaultEmail: string;
     targetRoute: string;
     demoRole: UserRole;
@@ -53,49 +56,73 @@ const PORTAL_META: Record<
   }
 > = {
   admin: {
-    title: 'Admin Console Login',
-    badge: 'RESTORA · Platform Governance',
-    subtitle:
-      'Sign in to review restaurant approvals, oversee multi-city analytics, and manage platform partners.',
+    badge: 'RESTORA Administrator Portal',
+    leftHeading: 'Platform Command & Governance',
+    leftDescription:
+      'Oversee verified partner properties, governance policies, user accounts, and hospitality network health across every region.',
+    cardHeading: 'RESTORA Administration',
+    cardSubtitle: 'Secure access to the RESTORA management infrastructure.',
+    emailLabel: 'Administrator Email',
+    emailPlaceholder: 'admin@restora.in',
+    submitLabel: 'Sign In to Administrator',
     defaultEmail: 'kavya.iyer@restora.demo',
     targetRoute: '/admin/dashboard',
     demoRole: 'super_admin',
     demoCta: 'Enter Demo Admin Dashboard',
     scene: LOGIN_SCENES.admin,
-    icon: <Shield className="h-5 w-5" />,
+    icon: <Shield className="h-3.5 w-3.5" />,
   },
   owner: {
-    title: 'Restaurant Owner Login',
-    badge: 'RESTORA · Venue Operations',
-    subtitle:
-      'Sign in to manage floor plans, simulated reservations, QR table menus, kitchen orders, and dining analytics.',
+    badge: 'RESTORA Restaurant Owner Portal',
+    leftHeading: 'Elevate Every Dining Service',
+    leftDescription:
+      'Orchestrate your dining rooms, live reservations, digital QR catalogues, kitchen performance, and hospitality teams.',
+    cardHeading: 'Restaurant Owner Access',
+    cardSubtitle: 'Manage your restaurant operations with RESTORA.',
+    emailLabel: 'Registered Owner Email',
+    emailPlaceholder: 'owner@restaurant.in',
+    submitLabel: 'Sign In to Owner Portal',
     defaultEmail: 'vikram.mehta@suryamahal.demo',
     targetRoute: '/owner/dashboard',
     demoRole: 'restaurant_owner',
     demoCta: 'Enter Demo Owner Dashboard',
     scene: LOGIN_SCENES.owner,
-    icon: <Store className="h-5 w-5" />,
+    icon: <Store className="h-3.5 w-3.5" />,
   },
   staff: {
-    title: 'Staff & Floor Login',
-    badge: 'RESTORA · Demo Floor Service',
-    subtitle:
-      'Sign in for assigned tables, guest service requests, incoming orders, and simulated shift handoffs.',
+    badge: 'RESTORA Staff Operations Portal',
+    leftHeading: 'Seamless Hospitality in Motion',
+    leftDescription:
+      'Coordinate guest arrivals, table assignments, live Kitchen Order Tickets, and instant floor requests throughout each shift.',
+    cardHeading: 'RESTORA Staff Access',
+    cardSubtitle: 'Your restaurant operations workspace.',
+    emailLabel: 'Registered Staff Email',
+    emailPlaceholder: 'staff@restaurant.in',
+    submitLabel: 'Sign In to Staff Portal',
     defaultEmail: 'rohan.nair@suryamahal.demo',
     targetRoute: '/staff/dashboard',
     demoRole: 'restaurant_staff',
     demoCta: 'Enter Demo Staff Portal',
     scene: LOGIN_SCENES.staff,
-    icon: <Users className="h-5 w-5" />,
+    icon: <Users className="h-3.5 w-3.5" />,
   },
 };
 
 export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) => {
   const meta = PORTAL_META[portal];
-  const portalDef = RESTORA_PORTALS[portal];
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { demoLogin, isDemoAvailable, signIn, signOut } = useAuth();
+  const prefersReducedMotion = useReducedMotion();
+  const {
+    demoLogin,
+    isAuthenticated,
+    isDemoAvailable,
+    isDemoSession,
+    loading: authLoading,
+    role,
+    signIn,
+    signOut,
+  } = useAuth();
   const { toast } = useToast();
 
   const rawNext = sanitizeRedirectPath(searchParams.get('next'));
@@ -105,39 +132,53 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
   const [email, setEmail] = useState(isDemoAvailable ? meta.defaultEmail : '');
   const [password, setPassword] = useState(isDemoAvailable ? 'restora2026' : '');
   const [showPass, setShowPass] = useState(false);
+  const [rememberSession, setRememberSession] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setError(null);
+  }, [portal]);
+
+  useEffect(() => {
+    if (!authLoading && isAuthenticated && !isDemoSession && canAccessPortal(role, portal)) {
+      navigate(targetRoute, { replace: true });
+    }
+  }, [authLoading, isAuthenticated, isDemoSession, navigate, portal, role, targetRoute]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+
     const parsed = portalLoginSchema.safeParse({ email, password });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Please check your credentials.');
+      setError(parsed.error.issues[0]?.message ?? 'Please verify your credentials.');
       return;
     }
+
     setError(null);
     setLoading(true);
 
     const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
     if (isSupabaseConfigured && !canDemoBypass) {
-      const res = await signIn(email, password);
+      const res = await signIn(parsed.data.email, parsed.data.password, {
+        rememberSession,
+      });
       setLoading(false);
+
       if (res.error) {
         setError(res.error);
         return;
       }
-      const allowed: Record<PortalType, UserRole[]> = {
-        admin: ['super_admin'],
-        owner: ['restaurant_owner', 'super_admin'],
-        staff: ['restaurant_staff', 'restaurant_owner', 'super_admin'],
-      };
-      if (!canAccessRole(res.role, allowed[portal])) {
+
+      if (!canAccessPortal(res.role, portal)) {
         await signOut();
-        setError(`This account (${res.role ?? 'customer'}) does not have ${portal} portal access.`);
+        setError(UNAUTHORIZED_PORTAL_MESSAGE);
         return;
       }
+
       toast({
-        title: `Signed into ${meta.title.replace(' Login', '')}`,
+        title: `Signed in to ${meta.cardHeading}`,
         description: 'Authenticated via Supabase.',
         variant: 'success',
       });
@@ -147,26 +188,26 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
 
     if (!isDemoAvailable) {
       setLoading(false);
-      setError('Portal authentication requires an active Supabase connection.');
+      setError('Authentication is temporarily unavailable. Please try again.');
       return;
     }
 
     window.setTimeout(() => {
-      demoLogin(meta.demoRole, { email });
+      demoLogin(meta.demoRole, { email: parsed.data.email });
       setLoading(false);
       toast({
-        title: `Signed into ${meta.title.replace(' Login', '')}`,
+        title: `Signed in to ${meta.cardHeading}`,
         description: 'Frontend preview session active.',
         variant: 'success',
       });
       navigate(targetRoute, { replace: true });
-    }, 320);
+    }, 280);
   };
 
   const handleQuickDemo = () => {
     demoLogin(meta.demoRole);
     toast({
-      title: `Preview workspace ready`,
+      title: 'Preview workspace ready',
       description: `Opening ${targetRoute}`,
       variant: 'info',
     });
@@ -174,157 +215,124 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
   };
 
   return (
-    <div className="min-h-screen relative isolate flex items-center justify-center p-4 sm:p-8 overflow-hidden">
-      <img
-        src={meta.scene.src}
-        alt={meta.scene.alt}
-        className="absolute inset-0 h-full w-full object-cover z-0 pointer-events-none"
-      />
-      <div className="absolute inset-0 bg-gradient-to-br from-[#241811]/86 via-[#3B281B]/72 to-[#1D151B]/90 z-0 pointer-events-none" />
+    <SplitPortalAuthShell
+      portalBadge={meta.badge}
+      portalIcon={meta.icon}
+      leftHeading={meta.leftHeading}
+      leftDescription={meta.leftDescription}
+      backgroundSrc={meta.scene.src}
+      backgroundAlt={meta.scene.alt}
+      cardHeading={meta.cardHeading}
+      cardSubtitle={meta.cardSubtitle}
+      allowStorefrontLogoLink={false}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <GlassInput
+          label={meta.emailLabel}
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder={meta.emailPlaceholder}
+          leftIcon={<Mail className="h-4 w-4" />}
+          data-testid={`portal-login-email-${portal}`}
+        />
 
-      <div className="relative z-10 w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        {/* Left editorial identity */}
-        <div className="lg:col-span-6 text-[#F7F6F4] space-y-6">
-          <Link to="/" className="inline-flex items-center">
-            <RestoraLogo size="lg" light showTagline />
-          </Link>
-
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-white/14 backdrop-blur-md border border-white/25 text-xs font-semibold text-[#E6E0F0]">
-            {meta.icon}
-            <span>{meta.badge}</span>
-          </div>
-
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.08]">
-            {meta.title}
-          </h1>
-          <p className="text-sm sm:text-base text-[#E5E4E2]/88 leading-relaxed max-w-lg">
-            {meta.subtitle}
-          </p>
-
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-black/25 border border-white/15 text-[11px] font-mono text-[#E6E0F0]/90">
-            <Globe2 className="h-3.5 w-3.5" />
-            <span>
-              Local: {portalDef.localBasePath} · Target Subdomain: {portalDef.productionDomain}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 pt-2 text-xs text-[#E5E4E2]/85">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/18 border border-white/20 transition-colors"
+        <GlassInput
+          label="Password"
+          type={showPass ? 'text' : 'password'}
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="Enter your password"
+          leftIcon={<Lock className="h-4 w-4" />}
+          data-testid={`portal-login-password-${portal}`}
+          rightSlot={
+            <button
+              type="button"
+              onClick={() => setShowPass((v) => !v)}
+              aria-label={showPass ? 'Hide password' : 'Show password'}
+              className="text-[#6F4E37] dark:text-[#E6E0F0] hover:opacity-80 transition-opacity cursor-pointer"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Customer Website</span>
-            </Link>
-            {portal !== 'owner' && (
-              <Link
-                to="/owner"
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/18 border border-white/20 transition-colors"
-              >
-                Owner Login
-              </Link>
-            )}
-            {portal !== 'staff' && (
-              <Link
-                to="/staff"
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/18 border border-white/20 transition-colors"
-              >
-                Staff Login
-              </Link>
-            )}
-            {portal !== 'admin' && (
-              <Link
-                to="/admin"
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/18 border border-white/20 transition-colors"
-              >
-                Admin Login
-              </Link>
-            )}
-          </div>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={showPass ? 'hide' : 'show'}
+                  initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
+                  transition={{ duration: 0.14 }}
+                  className="inline-flex"
+                >
+                  {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </motion.span>
+              </AnimatePresence>
+            </button>
+          }
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[var(--role-text-muted)]">
+            <input
+              type="checkbox"
+              checked={rememberSession}
+              onChange={(e) => setRememberSession(e.target.checked)}
+              className="h-3.5 w-3.5 rounded accent-[#6F4E37] cursor-pointer"
+            />
+            <span>Remember session</span>
+          </label>
+          <Link
+            to={`/forgot-password?portal=${portal}`}
+            className="font-semibold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+          >
+            Forgot password?
+          </Link>
         </div>
 
-        {/* Right Liquid Crystal Auth Card */}
-        <div className="lg:col-span-6">
-          <GlassCard variant="strong" className="p-7 sm:p-9 space-y-6 max-w-md mx-auto">
-            <div className="space-y-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0]">
-                {isDemoModeEnabled() ? 'Demo Preview Portal Access' : 'RESTORA Production Portal Access'}
-              </p>
-              <h2 className="text-xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                {isDemoModeEnabled()
-                  ? 'Sign in with preview credentials'
-                  : 'Sign in with your verified portal account'}
-              </h2>
-            </div>
+        <AnimatePresence>
+          {error && (
+            <motion.div
+              role="alert"
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="rounded-2xl p-3.5 bg-[#9E3A33]/12 border border-[#9E3A33]/28 text-xs font-semibold text-[#9E3A33] dark:text-[#F4A6A0] flex items-start gap-2"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-              <GlassInput
-                label="Portal Email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                leftIcon={<Mail className="h-4 w-4" />}
-              />
+        <CrystalPrimaryButton
+          type="submit"
+          size="lg"
+          className="w-full"
+          isLoading={loading}
+          disabled={loading}
+          rightIcon={<ArrowRight className="h-4 w-4" />}
+          data-testid={`portal-login-submit-${portal}`}
+        >
+          {meta.submitLabel}
+        </CrystalPrimaryButton>
+      </form>
 
-              <GlassInput
-                label="Password"
-                type={showPass ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                leftIcon={<Lock className="h-4 w-4" />}
-                rightSlot={
-                  <button
-                    type="button"
-                    onClick={() => setShowPass((v) => !v)}
-                    aria-label={showPass ? 'Hide password' : 'Show password'}
-                    className="text-[#6F4E37] dark:text-[#E6E0F0] cursor-pointer"
-                  >
-                    {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                }
-              />
-
-              {error && (
-                <p className="text-xs font-semibold text-[#9E3A33] dark:text-[#F4A6A0]">{error}</p>
-              )}
-
-              <CrystalPrimaryButton
-                type="submit"
-                size="lg"
-                className="w-full"
-                isLoading={loading}
-                rightIcon={<ArrowRight className="h-4 w-4" />}
-              >
-                Sign In to Portal
-              </CrystalPrimaryButton>
-            </form>
-
-            <div className="pt-4 border-t border-[#6F4E37]/14 dark:border-white/10 space-y-2.5">
-              {isDemoAvailable && (
-                <>
-                  <CrystalSecondaryButton
-                    size="md"
-                    className="w-full"
-                    leftIcon={<Sparkles className="h-4 w-4" />}
-                    onClick={handleQuickDemo}
-                  >
-                    {meta.demoCta}
-                  </CrystalSecondaryButton>
-                  <p className="text-[11px] text-center text-[var(--role-text-muted)]">
-                    Frontend preview authentication · Role-protected via Supabase RLS.
-                  </p>
-                </>
-              )}
-              {!isDemoAvailable && (
-                <p className="text-[11px] text-center text-[var(--role-text-muted)]">
-                  Protected by Supabase Auth, Role Guards &amp; Row Level Security.
-                </p>
-              )}
-              <UnifiedAuthFooterStrip activeSection={portal} />
-            </div>
-          </GlassCard>
+      {isDemoAvailable && (
+        <div className="pt-3 border-t border-[#6F4E37]/14 dark:border-white/10">
+          <CrystalSecondaryButton
+            size="md"
+            className="w-full"
+            leftIcon={<Sparkles className="h-4 w-4" />}
+            onClick={handleQuickDemo}
+          >
+            {meta.demoCta}
+          </CrystalSecondaryButton>
         </div>
+      )}
+
+      <div className="pt-3 border-t border-[#6F4E37]/14 dark:border-white/10 flex items-center justify-center gap-1.5 text-[11px] text-[var(--role-text-muted)] text-center">
+        <ShieldCheck className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0" />
+        <span>Protected by Supabase Auth, Role Guards &amp; Row Level Security</span>
       </div>
-    </div>
+    </SplitPortalAuthShell>
   );
 };

@@ -171,7 +171,7 @@ export default function App() {
                           <Route
                             path="/my-bookings"
                             element={
-                              <ProtectedRoute>
+                              <ProtectedRoute allowedRoles={['customer', 'restaurant_owner', 'super_admin']}>
                                 <MyBookingsPage />
                               </ProtectedRoute>
                             }
@@ -181,7 +181,7 @@ export default function App() {
                           <Route
                             path="/profile"
                             element={
-                              <ProtectedRoute>
+                              <ProtectedRoute allowedRoles={['customer', 'restaurant_owner', 'super_admin']}>
                                 <ProfileDashboardPage />
                               </ProtectedRoute>
                             }
@@ -189,7 +189,7 @@ export default function App() {
                           <Route
                             path="/profile/:section"
                             element={
-                              <ProtectedRoute>
+                              <ProtectedRoute allowedRoles={['customer', 'restaurant_owner', 'super_admin']}>
                                 <ProfileDashboardPage />
                               </ProtectedRoute>
                             }
@@ -197,7 +197,7 @@ export default function App() {
                           <Route
                             path="/notifications"
                             element={
-                              <ProtectedRoute>
+                              <ProtectedRoute allowedRoles={['customer', 'restaurant_owner', 'super_admin']}>
                                 <CustomerNotificationsPage />
                               </ProtectedRoute>
                             }
@@ -205,7 +205,7 @@ export default function App() {
                           <Route
                             path="/checkout"
                             element={
-                              <ProtectedRoute>
+                              <ProtectedRoute allowedRoles={['customer', 'restaurant_owner', 'super_admin']}>
                                 <CheckoutPage />
                               </ProtectedRoute>
                             }
@@ -213,7 +213,7 @@ export default function App() {
                           <Route
                             path="/checkout/:orderId"
                             element={
-                              <ProtectedRoute>
+                              <ProtectedRoute allowedRoles={['customer', 'restaurant_owner', 'super_admin']}>
                                 <CheckoutPage />
                               </ProtectedRoute>
                             }
@@ -230,7 +230,15 @@ export default function App() {
                           <Route
                             path="/customer/profile"
                             element={
-                              <ProtectedRoute>
+                              <ProtectedRoute allowedRoles={['customer', 'restaurant_owner', 'super_admin']}>
+                                <ProfileDashboardPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/customer/dashboard"
+                            element={
+                              <ProtectedRoute allowedRoles={['customer', 'restaurant_owner', 'super_admin']}>
                                 <ProfileDashboardPage />
                               </ProtectedRoute>
                             }
@@ -247,6 +255,7 @@ export default function App() {
                     {/* Customer Authentication */}
                     <Route path="/login" element={<CustomerLoginPage />} />
                     <Route path="/login/customer" element={<CustomerLoginPage />} />
+                    <Route path="/customer/login" element={<CustomerLoginPage />} />
                     <Route path="/register" element={<CustomerRegisterPage />} />
                     <Route path="/signup" element={<CustomerRegisterPage />} />
                     <Route path="/signup/restaurant" element={<SignupRestaurantPage />} />

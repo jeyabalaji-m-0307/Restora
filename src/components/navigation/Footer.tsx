@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Mail, MapPin, Phone, QrCode, Shield, Store, Users } from 'lucide-react';
+import { ArrowUpRight, Mail, MapPin, Phone, QrCode, Store, Users } from 'lucide-react';
 import { isDemoModeEnabled } from '../../config/environment';
 import { RestoraLogo } from '../brand/RestoraLogo';
 
@@ -218,39 +218,29 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Dedicated Portals */}
+          {/* Hospitality Partners */}
           <div className="lg:col-span-3 space-y-3">
             <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0]">
-              Hospitality Portals
+              Hospitality Partners
             </h3>
             <div className="space-y-2">
               <Link
-                to="/owner"
+                to="/signup/restaurant"
                 className="crystal-glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#2C1E15] dark:text-[#F4F1F8] hover:border-[#6F4E37]/40 transition-colors"
               >
                 <span className="inline-flex items-center gap-2">
                   <Store className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
-                  Restaurant Owner Portal
+                  Partner With RESTORA
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
               </Link>
               <Link
-                to="/staff"
+                to="/partners"
                 className="crystal-glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#2C1E15] dark:text-[#F4F1F8] hover:border-[#6F4E37]/40 transition-colors"
               >
                 <span className="inline-flex items-center gap-2">
                   <Users className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
-                  Staff &amp; Floor Portal
-                </span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
-              </Link>
-              <Link
-                to="/admin"
-                className="crystal-glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#2C1E15] dark:text-[#F4F1F8] hover:border-[#6F4E37]/40 transition-colors"
-              >
-                <span className="inline-flex items-center gap-2">
-                  <Shield className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
-                  Platform Admin Console
+                  Explore Hospitality Groups
                 </span>
                 <ArrowUpRight className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
               </Link>

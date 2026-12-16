@@ -149,7 +149,7 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
 
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { profile, switchDemoRole, signOut } = useAuth();
+  const { profile, role, switchDemoRole, signOut } = useAuth();
   const { notifications: liveNotifications } = useOrderTracking();
   const demoAllowed = isDemoModeEnabled();
   const { mode, toggleMode, setRoleTheme } = useTheme();
@@ -553,17 +553,19 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
                     <Settings className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
                     <span>{roleTheme === 'staff' ? 'Staff Profile' : 'Portal Settings'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileOpen(false);
-                      navigate('/');
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#2C1E15] dark:text-[#F4F1F8] hover:bg-[#E6E0F0]/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
-                  >
-                    <UserRound className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
-                    <span>View Customer Storefront</span>
-                  </button>
+                  {role !== 'restaurant_staff' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        navigate('/');
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#2C1E15] dark:text-[#F4F1F8] hover:bg-[#E6E0F0]/70 dark:hover:bg-white/10 transition-colors cursor-pointer"
+                    >
+                      <UserRound className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
+                      <span>View Customer Storefront</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => void handleLogout()}

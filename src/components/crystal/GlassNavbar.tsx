@@ -580,35 +580,6 @@ export const GlassNavbar: React.FC = () => {
                     onNavigate={() => setMobileOpen(false)}
                   />
                 </div>
-
-                <div className="pt-4 mt-4 border-t border-[#6F4E37]/12 space-y-2">
-                  <p className="px-2 text-xs font-semibold text-[var(--role-text-muted)]">
-                    Hospitality Portals
-                  </p>
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <Link
-                      to="/owner"
-                      onClick={() => setMobileOpen(false)}
-                      className="px-3 py-2.5 rounded-xl bg-[#E6E0F0]/70 dark:bg-white/10 font-semibold text-center"
-                    >
-                      Owner
-                    </Link>
-                    <Link
-                      to="/staff"
-                      onClick={() => setMobileOpen(false)}
-                      className="px-3 py-2.5 rounded-xl bg-[#E6E0F0]/70 dark:bg-white/10 font-semibold text-center"
-                    >
-                      Staff
-                    </Link>
-                    <Link
-                      to="/admin"
-                      onClick={() => setMobileOpen(false)}
-                      className="px-3 py-2.5 rounded-xl bg-[#E6E0F0]/70 dark:bg-white/10 font-semibold text-center"
-                    >
-                      Admin
-                    </Link>
-                  </div>
-                </div>
               </div>
 
               <div className="p-4 border-t border-[#6F4E37]/12 grid grid-cols-2 gap-2.5">

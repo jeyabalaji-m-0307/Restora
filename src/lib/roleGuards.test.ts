@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canAccessPortal,
   canAccessRole,
   getDefaultRouteForRole,
   getLoginRouteForRole,
@@ -29,6 +30,34 @@ test('canAccessRole enforces strict role allowlists', () => {
   assert.equal(canAccessRole('restaurant_owner', ['restaurant_owner', 'super_admin']), true);
   assert.equal(canAccessRole('super_admin', ['super_admin']), true);
   assert.equal(canAccessRole(null, ['customer']), false);
+});
+
+test('canAccessPortal enforces exact enterprise portal isolation hierarchy', () => {
+  // Super Admin has access to all four portals
+  assert.equal(canAccessPortal('super_admin', 'admin'), true);
+  assert.equal(canAccessPortal('super_admin', 'owner'), true);
+  assert.equal(canAccessPortal('super_admin', 'staff'), true);
+  assert.equal(canAccessPortal('super_admin', 'customer'), true);
+
+  // Restaurant Owner has Owner + Staff + Customer (NO Admin)
+  assert.equal(canAccessPortal('restaurant_owner', 'admin'), false);
+  assert.equal(canAccessPortal('restaurant_owner', 'owner'), true);
+  assert.equal(canAccessPortal('restaurant_owner', 'staff'), true);
+  assert.equal(canAccessPortal('restaurant_owner', 'customer'), true);
+
+  // Restaurant Staff has ONLY Staff portal access
+  assert.equal(canAccessPortal('restaurant_staff', 'admin'), false);
+  assert.equal(canAccessPortal('restaurant_staff', 'owner'), false);
+  assert.equal(canAccessPortal('restaurant_staff', 'staff'), true);
+  assert.equal(canAccessPortal('restaurant_staff', 'customer'), false);
+
+  // Customer has ONLY Customer portal access
+  assert.equal(canAccessPortal('customer', 'admin'), false);
+  assert.equal(canAccessPortal('customer', 'owner'), false);
+  assert.equal(canAccessPortal('customer', 'staff'), false);
+  assert.equal(canAccessPortal('customer', 'customer'), true);
+
+  assert.equal(canAccessPortal(null, 'customer'), false);
 });
 
 test('sanitizeRedirectPath blocks open redirects and allows relative app paths', () => {

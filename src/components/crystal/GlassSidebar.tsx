@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, LogOut, X } from 'lucide-react';
 import { RestoraLogo } from '../brand/RestoraLogo';
 import { LiquidGlassNavigation, type LiquidNavItem } from './LiquidGlassNavigation';
+import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../../hooks/useTheme';
 
 export interface GlassSidebarItem {
@@ -35,6 +36,7 @@ export const GlassSidebar: React.FC<GlassSidebarProps> = ({
   layoutIdPrefix,
 }) => {
   const { mode, brandName } = useTheme();
+  const { role } = useAuth();
 
   const liquidItems = useMemo<LiquidNavItem[]>(
     () =>
@@ -99,13 +101,15 @@ export const GlassSidebar: React.FC<GlassSidebarProps> = ({
 
       {/* Footer actions */}
       <div className="p-3.5 border-t border-[#6F4E37]/12 dark:border-white/10 space-y-1.5">
-        <Link
-          to="/"
-          className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-[#4A3323]/80 dark:text-[#E5E4E2]/80 hover:bg-[#E6E0F0]/60 dark:hover:bg-white/8 transition-colors"
-        >
-          <ArrowLeft className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0]" />
-          <span>Customer Marketplace</span>
-        </Link>
+        {role !== 'restaurant_staff' && (
+          <Link
+            to="/"
+            className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl text-xs font-semibold text-[#4A3323]/80 dark:text-[#E5E4E2]/80 hover:bg-[#E6E0F0]/60 dark:hover:bg-white/8 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0]" />
+            <span>Customer Marketplace</span>
+          </Link>
+        )}
         <button
           type="button"
           onClick={onLogout}
