@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase as defaultSupabase } from '../lib/supabase';
+import { livePlatformService } from './livePlatformService';
 import type { AvailableTableOption, Reservation, ServiceResult } from '../types';
 
 export function createReservationService(client: SupabaseClient | null) {
@@ -45,7 +46,11 @@ export function createReservationService(client: SupabaseClient | null) {
       guestPhone?: string;
       specialRequests?: string;
       durationMinutes?: number;
-    }): Promise<{ data: Reservation | null; error: string | null }> {
+    }): Promise<{
+      data: Reservation | null;
+      error: string | null;
+      emailDispatch?: { sent: boolean; status: string; error: string | null };
+    }> {
       if (!client) {
         return { data: null, error: 'Supabase is not configured.' };
       }
@@ -67,7 +72,16 @@ export function createReservationService(client: SupabaseClient | null) {
         return { data: null, error: error.message };
       }
 
-      return { data: data as Reservation, error: null };
+      const saved = data as Reservation;
+      let emailDispatch: { sent: boolean; status: string; error: string | null } | undefined;
+      try {
+        const res = await livePlatformService.dispatchBookingEmail(saved.id);
+        emailDispatch = { sent: res.sent, status: res.status, error: res.error };
+      } catch {
+        emailDispatch = { sent: false, status: 'failed', error: 'Dispatch invocation error' };
+      }
+
+      return { data: saved, error: null, emailDispatch };
     },
 
     async modifyReservation(params: {
@@ -115,7 +129,14 @@ export function createReservationService(client: SupabaseClient | null) {
         return { data: null, error: error.message };
       }
 
-      return { data: data as Reservation, error: null };
+      const cancelled = data as Reservation;
+      try {
+        await livePlatformService.dispatchBookingEmail(cancelled.id, 'booking_cancellation');
+      } catch {
+        // Non-fatal: cancellation already committed in PostgreSQL
+      }
+
+      return { data: cancelled, error: null };
     },
 
     async getMyReservations(userId: string): Promise<ServiceResult<Reservation[]>> {

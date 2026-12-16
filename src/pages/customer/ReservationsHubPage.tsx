@@ -366,6 +366,13 @@ export const ReservationsHubPage: React.FC = () => {
       }
       bookingCode = rpcRes.data.booking_code ?? bookingCode;
       persistedBookingId = rpcRes.data.id ?? persistedBookingId;
+      if (rpcRes.emailDispatch?.sent) {
+        toast({
+          title: 'Booking Confirmation Email Sent',
+          description: `Dispatched to ${guestEmail.trim()} (${bookingCode}).`,
+          variant: 'success',
+        });
+      }
     }
 
     const primarySeat = selectedSeatDescriptors[0];

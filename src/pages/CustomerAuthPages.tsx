@@ -29,6 +29,7 @@ import { LOGIN_SCENES } from '../config/media';
 import { useAuth } from '../hooks/useAuth';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { sanitizeRedirectPath } from '../lib/roleGuards';
+import { COUNTRY_CALLING_CODES, normalizeToE164Phone } from '../lib/indianPhone';
 import {
   customerRegisterSchema,
   forgotPasswordSchema,
@@ -325,6 +326,7 @@ export const CustomerRegisterPage: React.FC = () => {
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [countryCode, setCountryCode] = useState('+91');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -334,12 +336,23 @@ export const CustomerRegisterPage: React.FC = () => {
   const [awaitingVerifyEmail, setAwaitingVerifyEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const normalizedPhoneResult = React.useMemo(
+    () => (phone.trim() ? normalizeToE164Phone(phone, countryCode) : null),
+    [countryCode, phone]
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const phoneCheck = normalizeToE164Phone(phone, countryCode);
+    if (!phoneCheck.valid || !phoneCheck.e164) {
+      setError(phoneCheck.error ?? 'Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
     const parsed = customerRegisterSchema.safeParse({
       fullName,
       email,
-      phone,
+      phone: phoneCheck.e164,
       password,
       confirmPassword,
     });
@@ -356,7 +369,7 @@ export const CustomerRegisterPage: React.FC = () => {
         parsed.data.fullName,
         parsed.data.email,
         parsed.data.password,
-        parsed.data.phone
+        phoneCheck.e164
       );
       setLoading(false);
       if (res.error) {
@@ -499,16 +512,51 @@ export const CustomerRegisterPage: React.FC = () => {
           leftIcon={<Mail className="h-4 w-4" />}
           data-testid="register-email-input"
         />
-        <GlassInput
-          label="Mobile Number"
-          type="tel"
-          autoComplete="tel"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder="+91 98201 44120"
-          leftIcon={<Phone className="h-4 w-4" />}
-          data-testid="register-phone-input"
-        />
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-[#4A3323] dark:text-[#E6E0F0]">
+            Mobile Number (India +91 default)
+          </label>
+          <div className="flex gap-2 items-start">
+            <select
+              aria-label="Country Calling Code"
+              value={countryCode}
+              onChange={(e) => setCountryCode(e.target.value)}
+              data-testid="register-country-code-select"
+              className="px-2.5 py-2.5 rounded-xl border border-[#6F4E37]/25 bg-white/75 dark:bg-white/10 text-xs font-bold text-[#2C1E15] dark:text-[#F4F1F8] outline-none shrink-0"
+            >
+              {COUNTRY_CALLING_CODES.map((opt) => (
+                <option key={`${opt.country}-${opt.code}`} value={opt.code}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <div className="flex-1">
+              <GlassInput
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder={countryCode === '+91' ? '9876543210 (10 digits)' : 'Mobile number'}
+                leftIcon={<Phone className="h-4 w-4" />}
+                data-testid="register-phone-input"
+              />
+            </div>
+          </div>
+          {normalizedPhoneResult && (
+            <p
+              className={`text-[11px] font-medium ${
+                normalizedPhoneResult.valid
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-amber-700 dark:text-amber-300'
+              }`}
+            >
+              {normalizedPhoneResult.valid
+                ? `Normalized E.164 format: ${normalizedPhoneResult.e164} · SMS OTP verified after signup inside Profile`
+                : normalizedPhoneResult.error}
+            </p>
+          )}
+        </div>
         <GlassInput
           label="Password"
           type={showPass ? 'text' : 'password'}

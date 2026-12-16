@@ -4,7 +4,7 @@ const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_BYTES = 5 * 1024 * 1024; // 5MB
 
 export async function uploadRestaurantImage(
-  bucket: 'restaurant-images' | 'menu-images',
+  bucket: 'restaurant-images' | 'menu-images' | 'hotel-images',
   restaurantId: string,
   file: File
 ): Promise<{ publicUrl: string | null; error: string | null }> {

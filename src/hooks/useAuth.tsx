@@ -43,6 +43,9 @@ interface AuthContextValue {
     phone?: string | null;
     avatar_url?: string | null;
   }) => Promise<{ error: string | null }>;
+  sendMobileOtp: (e164Phone: string) => Promise<AuthActionResult>;
+  verifyMobileOtp: (e164Phone: string, otpCode: string) => Promise<AuthActionResult>;
+  updateEmailAddress: (newEmail: string) => Promise<AuthActionResult>;
   /** Demo role session helper — strictly disabled in production */
   demoLogin: (role: UserRole, overrides?: { fullName?: string; email?: string }) => void;
   switchDemoRole: (role: UserRole) => void;
@@ -121,7 +124,9 @@ async function fetchProfileRow(userId: string): Promise<Profile | null> {
   if (!supabase) return null;
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, email, full_name, phone, avatar_url, role, is_active, created_at, updated_at')
+    .select(
+      'id, email, full_name, phone, avatar_url, role, is_active, email_verified, phone_verified, phone_verified_at, account_status, created_at, updated_at'
+    )
     .eq('id', userId)
     .maybeSingle();
 
@@ -507,6 +512,82 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [loadProfile, user]
   );
 
+  const sendMobileOtp = useCallback(
+    async (e164Phone: string): Promise<AuthActionResult> => {
+      if (!isSupabaseConfigured || !supabase || !user?.id) {
+        return { error: 'Authenticated Supabase session is required to verify a mobile number.' };
+      }
+      try {
+        const { error } = await supabase.auth.updateUser({ phone: e164Phone.trim() });
+        if (error) {
+          return { error: mapAuthErrorMessage(error.message) };
+        }
+        return { error: null };
+      } catch (err) {
+        return {
+          error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+        };
+      }
+    },
+    [user?.id]
+  );
+
+  const verifyMobileOtp = useCallback(
+    async (e164Phone: string, otpCode: string): Promise<AuthActionResult> => {
+      if (!isSupabaseConfigured || !supabase || !user?.id) {
+        return { error: 'Authenticated Supabase session is required to verify OTP.' };
+      }
+      try {
+        const { error } = await supabase.auth.verifyOtp({
+          phone: e164Phone.trim(),
+          token: otpCode.trim(),
+          type: 'phone_change',
+        });
+        if (error) {
+          return { error: mapAuthErrorMessage(error.message) };
+        }
+        const { data: sessionData } = await supabase.auth.refreshSession();
+        if (sessionData.session?.user) {
+          setSession(sessionData.session);
+          setUser(sessionData.session.user);
+          await loadProfile(sessionData.session.user);
+        } else {
+          await loadProfile(user);
+        }
+        return { error: null };
+      } catch (err) {
+        return {
+          error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+        };
+      }
+    },
+    [loadProfile, user]
+  );
+
+  const updateEmailAddress = useCallback(
+    async (newEmail: string): Promise<AuthActionResult> => {
+      if (!isSupabaseConfigured || !supabase || !user?.id) {
+        return { error: 'Authenticated Supabase session is required to update email.' };
+      }
+      try {
+        const { error } = await supabase.auth.updateUser(
+          { email: newEmail.trim().toLowerCase() },
+          { emailRedirectTo: `${window.location.origin}/profile` }
+        );
+        if (error) {
+          return { error: mapAuthErrorMessage(error.message) };
+        }
+        await loadProfile(user);
+        return { error: null, requiresEmailConfirmation: true };
+      } catch (err) {
+        return {
+          error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+        };
+      }
+    },
+    [loadProfile, user]
+  );
+
   const demoAllowed = isDemoModeEnabled();
   const hasLiveSession = Boolean(user && session);
   const isDemoSession = demoAllowed && !hasLiveSession && Boolean(demoRole);
@@ -540,6 +621,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         updatePassword,
         refreshProfile,
         updateProfileDetails,
+        sendMobileOtp,
+        verifyMobileOtp,
+        updateEmailAddress,
         demoLogin,
         switchDemoRole,
       }}

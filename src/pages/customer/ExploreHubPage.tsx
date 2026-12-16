@@ -165,10 +165,57 @@ export const ExploreHubPage: React.FC = () => {
     ];
   }, [destinations]);
 
-  const filteredHotels = useMemo(
+  const [hotelCuisineFilter, setHotelCuisineFilter] = useState('All');
+  const [hotelPriceFilter, setHotelPriceFilter] = useState('All');
+  const [hotelAmenityFilter, setHotelAmenityFilter] = useState('All');
+  const [hotelOpenOnly, setHotelOpenOnly] = useState(false);
+  const [hotelSortBy, setHotelSortBy] = useState<'relevance' | 'rating' | 'name'>('relevance');
+
+  const baseFilteredHotels = useMemo(
     () => filterDiscoveryCatalog(hotels, searchQuery, selectedCity),
     [hotels, searchQuery, selectedCity]
   );
+
+  const hotelCuisineOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(hotels.flatMap((h) => h.cuisines ?? []).map((c) => c.trim()).filter(Boolean))
+      ).sort(),
+    [hotels]
+  );
+
+  const hotelAmenityOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(hotels.flatMap((h) => h.amenities ?? []).map((a) => a.trim()).filter(Boolean))
+      ).sort(),
+    [hotels]
+  );
+
+  const filteredHotels = useMemo(() => {
+    const list = baseFilteredHotels.filter((h) => {
+      if (hotelCuisineFilter !== 'All' && !(h.cuisines ?? []).includes(hotelCuisineFilter)) {
+        return false;
+      }
+      if (hotelPriceFilter !== 'All' && (h.priceRange || '') !== hotelPriceFilter) {
+        return false;
+      }
+      if (hotelAmenityFilter !== 'All' && !(h.amenities ?? []).includes(hotelAmenityFilter)) {
+        return false;
+      }
+      if (hotelOpenOnly && h.acceptingReservations === false) {
+        return false;
+      }
+      return true;
+    });
+    if (hotelSortBy === 'rating') {
+      return [...list].sort((a, b) => b.guestScore - a.guestScore);
+    }
+    if (hotelSortBy === 'name') {
+      return [...list].sort((a, b) => a.name.localeCompare(b.name));
+    }
+    return list;
+  }, [baseFilteredHotels, hotelAmenityFilter, hotelCuisineFilter, hotelOpenOnly, hotelPriceFilter, hotelSortBy]);
 
   const filteredRestaurants = useMemo(
     () => filterDiscoveryCatalog(restaurants, searchQuery, selectedCity),
@@ -738,13 +785,74 @@ export const ExploreHubPage: React.FC = () => {
               </h2>
             </div>
             <p className="text-xs text-[var(--role-text-muted)]">
-              Each property links directly to its restaurants and optional 3D rooms
+              Live published properties in Supabase with direct booking and Google Maps navigation
             </p>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <select
+              value={hotelCuisineFilter}
+              onChange={(e) => setHotelCuisineFilter(e.target.value)}
+              aria-label="Filter hotels by cuisine"
+              className="px-3 py-2 rounded-xl border border-[#6F4E37]/20 bg-white/75 dark:bg-white/10 text-xs font-semibold outline-none"
+            >
+              <option value="All">Cuisine: All</option>
+              {hotelCuisineOptions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <select
+              value={hotelPriceFilter}
+              onChange={(e) => setHotelPriceFilter(e.target.value)}
+              aria-label="Filter hotels by price range"
+              className="px-3 py-2 rounded-xl border border-[#6F4E37]/20 bg-white/75 dark:bg-white/10 text-xs font-semibold outline-none"
+            >
+              <option value="All">Price: All</option>
+              <option value="₹">₹ Value</option>
+              <option value="₹₹">₹₹ Moderate</option>
+              <option value="₹₹₹">₹₹₹ Upscale</option>
+              <option value="₹₹₹₹">₹₹₹₹ Luxury</option>
+            </select>
+            <select
+              value={hotelAmenityFilter}
+              onChange={(e) => setHotelAmenityFilter(e.target.value)}
+              aria-label="Filter hotels by amenities"
+              className="px-3 py-2 rounded-xl border border-[#6F4E37]/20 bg-white/75 dark:bg-white/10 text-xs font-semibold outline-none"
+            >
+              <option value="All">Amenities: All</option>
+              {hotelAmenityOptions.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+            <select
+              value={hotelSortBy}
+              onChange={(e) => setHotelSortBy(e.target.value as 'relevance' | 'rating' | 'name')}
+              aria-label="Sort hotels"
+              className="px-3 py-2 rounded-xl border border-[#6F4E37]/20 bg-white/75 dark:bg-white/10 text-xs font-semibold outline-none"
+            >
+              <option value="relevance">Sort: Relevance</option>
+              <option value="rating">Sort: Verified Rating</option>
+              <option value="name">Sort: Name A–Z</option>
+            </select>
+            <label className="flex items-center justify-center gap-2 px-3 py-2 rounded-xl border border-[#6F4E37]/20 bg-white/75 dark:bg-white/10 text-xs font-semibold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={hotelOpenOnly}
+                onChange={(e) => setHotelOpenOnly(e.target.checked)}
+              />
+              Accepting Bookings
+            </label>
           </div>
 
           {filteredHotels.length === 0 ? (
             <GlassCard className="p-8 text-center text-sm text-[var(--role-text-muted)]">
-              No luxury hotels match your current filter.
+              {hotels.length === 0
+                ? 'No verified partner hotels published in Supabase yet.'
+                : 'No published hotels match your active filters.'}
             </GlassCard>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

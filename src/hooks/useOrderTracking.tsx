@@ -393,16 +393,48 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     if (Array.isArray(notifRows)) {
+      const validCategories = new Set<string>([
+        'order_placed',
+        'accepted_by_staff',
+        'order_accepted',
+        'kot_sent',
+        'preparing',
+        'food_preparation_started',
+        'ready_to_serve',
+        'served',
+        'reservation',
+        'service_request',
+        'account_registration',
+        'email_verification',
+        'mobile_verification',
+        'booking_confirmation',
+        'booking_cancellation',
+        'booking_modification',
+        'reservation_reminder',
+        'staff_assignment',
+        'payment_confirmation',
+        'refund_update',
+        'hotel_announcement',
+      ]);
       setNotifications(
-        notifRows.map((n) => ({
-          id: String(n.id),
-          category: 'order_placed',
-          title: String(n.title ?? 'Update'),
-          description: String(n.body ?? n.message ?? ''),
-          restaurantName: 'RESTORA',
-          timestamp: String(n.created_at ?? new Date().toISOString()),
-          read: Boolean(n.is_read),
-        }))
+        notifRows.map((n) => {
+          const rawType = String(n.notification_type ?? n.type ?? 'reservation');
+          const category = (validCategories.has(rawType) ? rawType : 'reservation') as CustomerNotificationItem['category'];
+          const meta = (n.metadata ?? {}) as Record<string, unknown>;
+          return {
+            id: String(n.id),
+            category,
+            notificationType: rawType,
+            title: String(n.title ?? 'RESTORA Update'),
+            description: String(n.message ?? n.body ?? ''),
+            restaurantName: String(meta.restaurant_name ?? 'RESTORA'),
+            hotelId: n.hotel_id ? String(n.hotel_id) : undefined,
+            reservationId: n.booking_id ? String(n.booking_id) : undefined,
+            readAt: n.read_at ? String(n.read_at) : null,
+            timestamp: String(n.created_at ?? new Date().toISOString()),
+            read: Boolean(n.is_read),
+          };
+        })
       );
     }
 
@@ -448,9 +480,18 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         .on('postgres_changes', { event: '*', schema: 'public', table: 'service_requests' }, () => {
           void syncLiveOperationsFromSupabase();
         })
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => {
-          void syncLiveOperationsFromSupabase();
-        })
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'notifications',
+            filter: `user_id=eq.${user.id}`,
+          },
+          () => {
+            void syncLiveOperationsFromSupabase();
+          }
+        )
         .subscribe();
 
       return () => {
@@ -941,24 +982,30 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const markNotificationRead = useCallback(
     (notificationId: string) => {
+      const nowIso = new Date().toISOString();
       if (!demoAllowed && supabase && UUID_REGEX.test(notificationId)) {
-        void supabase.from('notifications').update({ is_read: true }).eq('id', notificationId);
+        void supabase
+          .from('notifications')
+          .update({ is_read: true, read_at: nowIso })
+          .eq('id', notificationId);
       }
       setNotifications((prev) =>
-        prev.map((n) => (n.id === notificationId ? { ...n, read: true } : n))
+        prev.map((n) => (n.id === notificationId ? { ...n, read: true, readAt: nowIso } : n))
       );
     },
     [demoAllowed]
   );
 
   const markAllNotificationsRead = useCallback(() => {
+    const nowIso = new Date().toISOString();
     if (!demoAllowed && supabase && user?.id) {
       void supabase
         .from('notifications')
-        .update({ is_read: true })
-        .eq('user_id', user.id);
+        .update({ is_read: true, read_at: nowIso })
+        .eq('user_id', user.id)
+        .eq('is_read', false);
     }
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true, readAt: nowIso })));
   }, [demoAllowed, user?.id]);
 
   const clearNotification = useCallback((notificationId: string) => {

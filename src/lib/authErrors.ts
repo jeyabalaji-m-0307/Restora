@@ -53,6 +53,25 @@ export function mapAuthErrorMessage(rawMessage: string | undefined | null): stri
   if (lower.includes('rate limit') || lower.includes('too many requests') || lower.includes('security purposes')) {
     return 'Too many attempts in a short period. Please wait a minute and try again.';
   }
+  if (
+    lower.includes('unsupported phone provider') ||
+    lower.includes('phone logins are disabled') ||
+    lower.includes('sms') ||
+    lower.includes('twilio')
+  ) {
+    return 'Mobile SMS OTP is not yet active on the authentication server. Configure Twilio / SMS provider in Supabase Auth Settings.';
+  }
+  if (lower.includes('phone_exists') || (lower.includes('phone') && lower.includes('already'))) {
+    return 'This mobile number is already registered with another RESTORA account.';
+  }
+  if (
+    lower.includes('token has expired') ||
+    lower.includes('invalid otp') ||
+    (lower.includes('otp') && lower.includes('expired')) ||
+    (lower.includes('token') && lower.includes('invalid'))
+  ) {
+    return 'The verification code is invalid or expired. Please request a fresh OTP and try again.';
+  }
   if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('timeout')) {
     return 'Unable to connect to RESTORA authentication servers. Check your internet connection and retry.';
   }

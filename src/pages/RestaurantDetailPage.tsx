@@ -345,9 +345,14 @@ export const RestaurantDetailPage: React.FC = () => {
         status: created.data.status,
       });
       clearRestaurantDraft(restaurant.id);
+      const emailStatusNote = created.emailDispatch?.sent
+        ? ' Confirmation email sent.'
+        : created.emailDispatch?.status === 'blocked_missing_provider'
+        ? ' Confirmation email logged (Resend API key required in Edge secrets).'
+        : '';
       toast({
         title: 'Reservation saved in Supabase',
-        description: `Table ${newBooking.tableNumber} confirmed (${created.data.booking_code}).`,
+        description: `Table ${newBooking.tableNumber} confirmed (${created.data.booking_code}).${emailStatusNote}`,
         variant: 'success',
       });
       return;

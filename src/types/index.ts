@@ -36,6 +36,10 @@ export interface Profile {
   avatar_url: string | null;
   role: UserRole;
   is_active: boolean;
+  email_verified?: boolean;
+  phone_verified?: boolean;
+  phone_verified_at?: string | null;
+  account_status?: 'active' | 'pending_verification' | 'suspended' | string;
   created_at: string;
   updated_at: string;
 }

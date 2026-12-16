@@ -24,6 +24,7 @@ import {
   OffersPage,
 } from './pages/CustomerExtraPages';
 import { ProfileDashboardPage } from './pages/customer/ProfileDashboardPage';
+import { CustomerNotificationsPage } from './pages/customer/CustomerNotificationsPage';
 import { CheckoutPage } from './pages/customer/CheckoutPage';
 import { GroupDiningPage } from './pages/customer/GroupDiningPage';
 import { SupportCenterPage } from './pages/customer/SupportCenterPage';
@@ -83,6 +84,7 @@ const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
   { prefix: '/virtual-dining', title: '3D Virtual Dining Room | RESTORA' },
   { prefix: '/menu', title: 'Digital QR Menu | RESTORA' },
   { prefix: '/profile', title: 'Customer Profile | RESTORA' },
+  { prefix: '/notifications', title: 'Notifications & Alerts | RESTORA' },
   { prefix: '/offers', title: 'Dining Privileges & Offers | RESTORA' },
   { prefix: '/favorites', title: 'Saved Restaurants | RESTORA' },
   { prefix: '/support', title: 'Customer Support | RESTORA' },
@@ -179,6 +181,14 @@ export default function App() {
                             element={
                               <ProtectedRoute>
                                 <ProfileDashboardPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/notifications"
+                            element={
+                              <ProtectedRoute>
+                                <CustomerNotificationsPage />
                               </ProtectedRoute>
                             }
                           />

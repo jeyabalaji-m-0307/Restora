@@ -32,9 +32,14 @@ import {
 } from '../../components/orders/OrderStatusCard';
 import { DigitalBookingPassModal } from '../../components/reservations/DigitalBookingPassModal';
 import { useToast } from '../../components/ui';
+import { isDemoModeEnabled } from '../../config/environment';
 import type { DemoReservation } from '../../data/indianDemoData';
 import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
+import {
+  livePlatformService,
+  type LiveEmailLogRow,
+} from '../../services/livePlatformService';
 import {
   categorizeBookings,
   SEATING_PREFERENCE_OPTIONS,
@@ -70,6 +75,23 @@ export const MyBookingsPage: React.FC = () => {
   const [autoExpandedIds, setAutoExpandedIds] = useState<Record<string, boolean>>({
     'res-1': true,
   });
+  const [emailLogByBooking, setEmailLogByBooking] = useState<Record<string, LiveEmailLogRow>>({});
+
+  useEffect(() => {
+    const uuidIds = bookings
+      .map((b) => b.id)
+      .filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id));
+    if (uuidIds.length === 0) return;
+    void livePlatformService.fetchBookingEmailLogs(uuidIds).then((logs) => {
+      const next: Record<string, LiveEmailLogRow> = {};
+      for (const row of logs) {
+        if (row.booking_id && !next[row.booking_id]) {
+          next[row.booking_id] = row;
+        }
+      }
+      setEmailLogByBooking(next);
+    });
+  }, [bookings]);
 
   const targetBookingId = searchParams.get('booking');
   const shouldTrack = searchParams.get('track') === '1';
@@ -250,6 +272,8 @@ export const MyBookingsPage: React.FC = () => {
           {visibleBookings.map((booking) => {
             const linkedOrder = getOrderForReservation(booking.id);
             const isHighlighted = targetBookingId === booking.id;
+            const isLiveBooking = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(booking.id);
+            const emailLog = emailLogByBooking[booking.id];
             const canOrderFood =
               !linkedOrder &&
               (booking.status === 'confirmed' || booking.status === 'pending');
@@ -273,8 +297,49 @@ export const MyBookingsPage: React.FC = () => {
                         {booking.bookingCode}
                       </span>
                       <span className="text-[10px] font-semibold text-[#7A6A5F]">
-                        · Simulated Confirmation
+                        · {isDemoModeEnabled() ? 'Simulated Confirmation' : 'Supabase Confirmed Record'}
                       </span>
+                      {isLiveBooking && emailLog && (
+                        <span
+                          className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+                            emailLog.delivery_status === 'sent'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {emailLog.delivery_status === 'sent'
+                            ? 'Confirmation Email Sent'
+                            : emailLog.delivery_status === 'blocked_missing_provider'
+                            ? 'Email: Provider Setup Required'
+                            : `Email: ${emailLog.delivery_status}`}
+                        </span>
+                      )}
+                      {isLiveBooking && (!emailLog || emailLog.delivery_status !== 'sent') && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await livePlatformService.dispatchBookingEmail(booking.id);
+                            if (res.emailLog) {
+                              setEmailLogByBooking((prev) => ({
+                                ...prev,
+                                [booking.id]: res.emailLog!,
+                              }));
+                            }
+                            toast({
+                              title: res.sent
+                                ? 'Booking confirmation email sent'
+                                : 'Email dispatch status recorded',
+                              description: res.sent
+                                ? `Sent to ${res.emailLog?.recipient_email ?? 'your email'}.`
+                                : res.error ?? 'Email provider requires configuration.',
+                              variant: res.sent ? 'success' : 'info',
+                            });
+                          }}
+                          className="text-[10px] font-bold text-[#6F4E37] dark:text-[#E6E0F0] underline cursor-pointer"
+                        >
+                          Send Confirmation Email
+                        </button>
+                      )}
                       {booking.propertyName && (
                         <span className="inline-flex items-center gap-1 rounded-lg bg-[#E6E0F0]/75 dark:bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#5A3E2B] dark:text-[#E6E0F0]">
                           <Building2 className="h-3 w-3" />

@@ -12,6 +12,7 @@ import {
   type CustomerProfileData,
   type ProfileEditInput,
 } from '../../services/payments/paymentRules';
+import { normalizeToE164Phone } from '../../lib/indianPhone';
 
 const CUISINE_OPTIONS = [
   { value: 'Rajasthani Royal & Coastal Indian', label: 'Rajasthani Royal & Coastal Indian' },
@@ -79,14 +80,18 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const result = validateCustomerProfileEdit(form);
-    if (!result.valid) {
-      setErrors(result.errors);
+    const phoneCheck = form.phone.trim() ? normalizeToE164Phone(form.phone, '+91') : null;
+    if (!result.valid || (phoneCheck && !phoneCheck.valid)) {
+      setErrors({
+        ...result.errors,
+        ...(phoneCheck && !phoneCheck.valid && phoneCheck.error ? { phone: phoneCheck.error } : {}),
+      });
       return;
     }
     onSave({
       name: form.name.trim(),
       email: form.email.trim(),
-      phone: form.phone.trim(),
+      phone: phoneCheck?.e164 ?? form.phone.trim(),
       dateOfBirth: form.dateOfBirth,
       location: form.location.trim(),
       favouriteCuisine: form.favouriteCuisine.trim(),

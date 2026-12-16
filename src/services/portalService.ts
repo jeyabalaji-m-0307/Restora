@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { livePlatformService } from './livePlatformService';
 import type {
   MenuCategory,
   MenuItem,
@@ -198,6 +199,13 @@ export const portalService = {
       .from('reservations')
       .update(updatePayload)
       .eq('id', reservationId);
+    if (!error) {
+      if (status === 'confirmed') {
+        void livePlatformService.dispatchBookingEmail(reservationId, 'booking_confirmation');
+      } else if (status === 'cancelled' || status === 'rejected') {
+        void livePlatformService.dispatchBookingEmail(reservationId, 'booking_cancellation');
+      }
+    }
     return { error: error?.message ?? null };
   },
 

@@ -73,6 +73,7 @@ import { OffersManagementPanel } from '../components/operations/OfferAndSupplier
 import { QrManagerPanel } from '../components/operations/QrManagerPanel';
 import { AdminRestoraConnectPanel } from '../components/operations/AdminRestoraConnectPanel';
 import { AdminDataImportPanel } from '../components/operations/AdminDataImportPanel';
+import { AdminHotelManagementPanel } from '../components/operations/AdminHotelManagementPanel';
 import { isDemoModeEnabled } from '../config/environment';
 import { useToast } from '../components/ui';
 import {
@@ -726,145 +727,151 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
       )}
 
-      {/* RESTORA 5.0 HOSPITALITY NETWORK — MULTI-PROPERTY & VIRTUAL TWIN GOVERNANCE */}
-      {section === 'hotels' && (() => {
-        const networkMetrics = computeNetworkOverviewMetrics(
-          LUXURY_HOTELS,
-          restaurants,
-          layouts
-        );
-        const propertyGraph = buildNetworkPropertyGraph(
-          LUXURY_HOTELS,
-          restaurants,
-          layouts
-        );
-        return (
-          <div className="space-y-6" data-testid="admin-luxury-hotels-panel">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <GlassStatCard
-                label="Luxury Properties"
-                numericValue={networkMetrics.totalHotels}
-                sublabel={`${networkMetrics.totalDestinations} destination cities`}
-                icon={<Building2 className="h-5 w-5" />}
-              />
-              <GlassStatCard
-                label="Linked Dining Rooms"
-                numericValue={networkMetrics.totalRestaurants}
-                sublabel={`${networkMetrics.averageNetworkRating.toFixed(2)}★ network average`}
-                icon={<Store className="h-5 w-5" />}
-              />
-              <GlassStatCard
-                label="Active 3D Twins"
-                numericValue={networkMetrics.totalVirtualRooms}
-                sublabel="2D / 3D / VR synchronized"
-                icon={<Box className="h-5 w-5" />}
-              />
-              <GlassStatCard
-                label="Open Individual Seats"
-                numericValue={networkMetrics.totalOpenSeats}
-                sublabel={`of ${networkMetrics.totalSeats} total (${networkMetrics.occupancyPercent}% booked)`}
-                icon={<CheckCircle2 className="h-5 w-5" />}
-              />
-            </div>
+      {/* RESTORA HOTEL & RESTAURANT MANAGEMENT (LIVE SUPABASE + DEMO PREVIEW WHEN ENABLED) */}
+      {section === 'hotels' && (
+        <div className="space-y-6" data-testid="admin-luxury-hotels-panel">
+          <AdminHotelManagementPanel />
 
-            <GlassCard variant="strong" className="p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-lg font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                    RESTORA Network · Multi-Property &amp; Dining Graph
-                  </h2>
-                  <p className="text-xs text-[var(--role-text-muted)]">
-                    Operational matrix connecting flagship luxury hotels, hosted restaurants, live
-                    individual 3D seat inventory, and digital twin publishing status.
-                  </p>
+          {demoAllowed && (() => {
+            const networkMetrics = computeNetworkOverviewMetrics(
+              LUXURY_HOTELS,
+              restaurants,
+              layouts
+            );
+            const propertyGraph = buildNetworkPropertyGraph(
+              LUXURY_HOTELS,
+              restaurants,
+              layouts
+            );
+            return (
+              <>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                  <GlassStatCard
+                    label="Luxury Properties (Demo Preview)"
+                    numericValue={networkMetrics.totalHotels}
+                    sublabel={`${networkMetrics.totalDestinations} destination cities`}
+                    icon={<Building2 className="h-5 w-5" />}
+                  />
+                  <GlassStatCard
+                    label="Linked Dining Rooms"
+                    numericValue={networkMetrics.totalRestaurants}
+                    sublabel={`${networkMetrics.averageNetworkRating.toFixed(2)}★ network average`}
+                    icon={<Store className="h-5 w-5" />}
+                  />
+                  <GlassStatCard
+                    label="Active 3D Twins"
+                    numericValue={networkMetrics.totalVirtualRooms}
+                    sublabel="2D / 3D / VR synchronized"
+                    icon={<Box className="h-5 w-5" />}
+                  />
+                  <GlassStatCard
+                    label="Open Individual Seats"
+                    numericValue={networkMetrics.totalOpenSeats}
+                    sublabel={`of ${networkMetrics.totalSeats} total (${networkMetrics.occupancyPercent}% booked)`}
+                    icon={<CheckCircle2 className="h-5 w-5" />}
+                  />
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link to="/explore?tab=hotels">
-                    <CrystalSecondaryButton size="sm">Customer Discovery View</CrystalSecondaryButton>
-                  </Link>
-                  <Link to="/owner/virtual-studio">
-                    <CrystalPrimaryButton size="sm" leftIcon={<Box className="h-3.5 w-3.5" />}>
-                      Owner 3D Studio
-                    </CrystalPrimaryButton>
-                  </Link>
-                </div>
-              </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-[#6F4E37]/14 dark:border-white/12 text-[11px] uppercase tracking-wider text-[var(--role-text-muted)]">
-                      <th className="py-3 pr-4 font-bold">Luxury Property</th>
-                      <th className="py-3 px-3 font-bold">Destination</th>
-                      <th className="py-3 px-3 font-bold">Hosted Dining Venues</th>
-                      <th className="py-3 px-3 font-bold">Open 3D Seats</th>
-                      <th className="py-3 px-3 font-bold">Readiness</th>
-                      <th className="py-3 pl-3 text-right font-bold">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#6F4E37]/10 dark:divide-white/8">
-                    {propertyGraph.map((row) => (
-                      <tr
-                        key={row.hotel.id}
-                        className="hover:bg-[#E6E0F0]/30 dark:hover:bg-white/5 transition-colors"
-                      >
-                        <td className="py-3.5 pr-4">
-                          <p className="font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                            {row.hotel.name}
-                          </p>
-                          <p className="text-[11px] text-[var(--role-text-muted)]">
-                            {row.hotel.starRating}-Star · {row.hotel.guestScore.toFixed(1)}★ ·{' '}
-                            {row.customizedTwinsCount > 0 ? 'Owner Customized Twin' : 'Standard 3D Twin'}
-                          </p>
-                        </td>
-                        <td className="py-3.5 px-3 font-semibold">{row.hotel.city}</td>
-                        <td className="py-3.5 px-3">
-                          <div className="space-y-1">
-                            {row.linkedVenues.map((v) => (
+                <GlassCard variant="strong" className="p-6 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-lg font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                        RESTORA Network · Multi-Property &amp; Dining Graph (Demo Dataset)
+                      </h2>
+                      <p className="text-xs text-[var(--role-text-muted)]">
+                        Operational matrix connecting demo hotels, hosted restaurants, live
+                        individual 3D seat inventory, and digital twin publishing status.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link to="/explore?tab=hotels">
+                        <CrystalSecondaryButton size="sm">Customer Discovery View</CrystalSecondaryButton>
+                      </Link>
+                      <Link to="/owner/virtual-studio">
+                        <CrystalPrimaryButton size="sm" leftIcon={<Box className="h-3.5 w-3.5" />}>
+                          Owner 3D Studio
+                        </CrystalPrimaryButton>
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="border-b border-[#6F4E37]/14 dark:border-white/12 text-[11px] uppercase tracking-wider text-[var(--role-text-muted)]">
+                          <th className="py-3 pr-4 font-bold">Luxury Property</th>
+                          <th className="py-3 px-3 font-bold">Destination</th>
+                          <th className="py-3 px-3 font-bold">Hosted Dining Venues</th>
+                          <th className="py-3 px-3 font-bold">Open 3D Seats</th>
+                          <th className="py-3 px-3 font-bold">Readiness</th>
+                          <th className="py-3 pl-3 text-right font-bold">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#6F4E37]/10 dark:divide-white/8">
+                        {propertyGraph.map((row) => (
+                          <tr
+                            key={row.hotel.id}
+                            className="hover:bg-[#E6E0F0]/30 dark:hover:bg-white/5 transition-colors"
+                          >
+                            <td className="py-3.5 pr-4">
+                              <p className="font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                                {row.hotel.name}
+                              </p>
+                              <p className="text-[11px] text-[var(--role-text-muted)]">
+                                {row.hotel.starRating}-Star · {row.hotel.guestScore.toFixed(1)}★ ·{' '}
+                                {row.customizedTwinsCount > 0 ? 'Owner Customized Twin' : 'Standard 3D Twin'}
+                              </p>
+                            </td>
+                            <td className="py-3.5 px-3 font-semibold">{row.hotel.city}</td>
+                            <td className="py-3.5 px-3">
+                              <div className="space-y-1">
+                                {row.linkedVenues.map((v) => (
+                                  <Link
+                                    key={v.restaurant.id}
+                                    to={`/restaurant/${v.restaurant.id}`}
+                                    className="block font-semibold text-[#4A3323] dark:text-[#E6E0F0] hover:underline"
+                                  >
+                                    {v.restaurant.name}
+                                  </Link>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3 font-bold tabular-nums">
+                              {row.totalOpenSeats} / {row.totalSeats}
+                            </td>
+                            <td className="py-3.5 px-3">
+                              <span className="px-2.5 py-1 rounded-xl bg-[#E6E0F0]/80 dark:bg-white/10 font-bold tabular-nums text-[#4A3323] dark:text-[#E6E0F0]">
+                                {row.readinessPercent}%
+                              </span>
+                            </td>
+                            <td className="py-3.5 pl-3 text-right whitespace-nowrap space-x-2">
                               <Link
-                                key={v.restaurant.id}
-                                to={`/restaurant/${v.restaurant.id}`}
-                                className="block font-semibold text-[#4A3323] dark:text-[#E6E0F0] hover:underline"
+                                to={`/hotels/${row.hotel.id}`}
+                                className="inline-flex items-center gap-1 text-xs font-bold text-[#4A3323] dark:text-[#E6E0F0] hover:underline"
                               >
-                                {v.restaurant.name}
+                                Hotel <ArrowUpRight className="h-3 w-3" />
                               </Link>
-                            ))}
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-3 font-bold tabular-nums">
-                          {row.totalOpenSeats} / {row.totalSeats}
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <span className="px-2.5 py-1 rounded-xl bg-[#E6E0F0]/80 dark:bg-white/10 font-bold tabular-nums text-[#4A3323] dark:text-[#E6E0F0]">
-                            {row.readinessPercent}%
-                          </span>
-                        </td>
-                        <td className="py-3.5 pl-3 text-right whitespace-nowrap space-x-2">
-                          <Link
-                            to={`/hotels/${row.hotel.id}`}
-                            className="inline-flex items-center gap-1 text-xs font-bold text-[#4A3323] dark:text-[#E6E0F0] hover:underline"
-                          >
-                            Hotel <ArrowUpRight className="h-3 w-3" />
-                          </Link>
-                          <Link
-                            to={`/virtual-dining/${row.hotel.primaryVirtualRestaurantId}`}
-                            className="px-3 py-1.5 rounded-xl crystal-mocha-surface text-white text-xs font-bold inline-flex items-center gap-1"
-                          >
-                            <Box className="h-3 w-3" /> Inspect 3D
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </GlassCard>
+                              <Link
+                                to={`/virtual-dining/${row.hotel.primaryVirtualRestaurantId}`}
+                                className="px-3 py-1.5 rounded-xl crystal-mocha-surface text-white text-xs font-bold inline-flex items-center gap-1"
+                              >
+                                <Box className="h-3 w-3" /> Inspect 3D
+                              </Link>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </GlassCard>
+              </>
+            );
+          })()}
 
-            {/* Hotel/Restaurant Onboarding, Property Approval Workflow & Property Categories */}
-            <AdminPropertyOnboardingAndCategoriesPanel />
-          </div>
-        );
-      })()}
+          {/* Hotel/Restaurant Onboarding, Property Approval Workflow & Property Categories */}
+          <AdminPropertyOnboardingAndCategoriesPanel />
+        </div>
+      )}
 
       {/* CUSTOMERS (PRIVACY-MASKED DIRECTORY) */}
       {section === 'customers' && (

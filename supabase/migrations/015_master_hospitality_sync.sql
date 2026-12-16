@@ -1,0 +1,12 @@
+-- ============================================================================
+-- RESTORA Migration 015: Real-Time Hotel Management, Verification Sync,
+-- Booking Events, Notifications & Automated Email Logs
+-- ============================================================================
+-- Applied idempotently to Supabase project viyvjeqwltxgrkqjhuuu.
+-- Covers:
+--  1. profiles email_verified / phone_verified / account_status + client-write protection
+--  2. auth.users verification sync triggers + account_registration notification
+--  3. hotels full directory fields (brand, cuisine_types, price_range, social_links, galleries, hours, capacity)
+--  4. hotel_images, booking_events, email_logs, notification_preferences
+--  5. reservation lifecycle -> notifications + booking_events triggers
+--  6. strict RLS policies + hotel-images bucket + supabase_realtime subscriptions
