@@ -15,7 +15,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   allowedRoles = [],
   children,
 }) => {
-  const { loading, isAuthenticated, role } = useAuth();
+  const { isDemoSession, loading, isAuthenticated, profile, role, user } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -31,6 +31,18 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
     const targetLogin = getLoginRouteForRole(allowedRoles[0]);
     const nextUrl = encodeURIComponent(`${location.pathname}${location.search}`);
     return <Navigate to={`${targetLogin}?next=${nextUrl}`} replace />;
+  }
+
+  // Enforce verified-email check on live sessions before unlocking protected features
+  if (
+    !isDemoSession &&
+    user &&
+    !user.email_confirmed_at &&
+    !profile?.email_verified
+  ) {
+    const emailParam = user.email ? `email=${encodeURIComponent(user.email)}&` : '';
+    const nextUrl = encodeURIComponent(`${location.pathname}${location.search}`);
+    return <Navigate to={`/verify-email?${emailParam}next=${nextUrl}`} replace />;
   }
 
   if (allowedRoles.length > 0 && !canAccessRole(role, allowedRoles)) {

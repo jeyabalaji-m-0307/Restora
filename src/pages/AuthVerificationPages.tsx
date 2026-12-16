@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -29,6 +29,7 @@ import {
   parseAuthCallbackParams,
   runDeduplicatedAuthCallback,
 } from '../lib/authCallback';
+import { getRemainingCooldownSeconds } from '../lib/authRateLimit';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { sanitizeRedirectPath } from '../lib/roleGuards';
 
@@ -96,11 +97,18 @@ export const VerifyEmailPage: React.FC = () => {
   const [changingEmail, setChangingEmail] = useState(false);
   const [newEmailDraft, setNewEmailDraft] = useState('');
   const [resending, setResending] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
+  const [cooldown, setCooldown] = useState(() =>
+    initialEmail ? getRemainingCooldownSeconds('resend', initialEmail) : 0
+  );
+  const resendLockRef = useRef(false);
 
   useEffect(() => {
     if (!emailInput && (queryEmail || user?.email)) {
-      setEmailInput((queryEmail || user?.email || '').toLowerCase());
+      const nextEmail = (queryEmail || user?.email || '').toLowerCase();
+      setEmailInput(nextEmail);
+      setCooldown(getRemainingCooldownSeconds('resend', nextEmail));
+    } else if (emailInput) {
+      setCooldown(getRemainingCooldownSeconds('resend', emailInput));
     }
   }, [emailInput, queryEmail, user?.email]);
 
@@ -132,20 +140,28 @@ export const VerifyEmailPage: React.FC = () => {
       toast({ title: 'Enter a valid email address first', variant: 'error' });
       return;
     }
-    if (cooldown > 0) return;
+    if (cooldown > 0 || resending || resendLockRef.current) return;
+    resendLockRef.current = true;
     setResending(true);
-    const res = await resendConfirmation(targetEmail);
-    setResending(false);
-    if (res.error) {
-      toast({ title: 'Could not resend email', description: res.error, variant: 'error' });
-      return;
+    try {
+      const res = await resendConfirmation(targetEmail);
+      if (res.retryAfterSeconds) {
+        setCooldown(res.retryAfterSeconds);
+      }
+      if (res.error) {
+        toast({ title: 'Could not resend email', description: res.error, variant: 'error' });
+        return;
+      }
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+      toast({
+        title: 'Verification email dispatched',
+        description: `Check ${targetEmail} for your RESTORA confirmation link.`,
+        variant: 'success',
+      });
+    } finally {
+      setResending(false);
+      resendLockRef.current = false;
     }
-    setCooldown(RESEND_COOLDOWN_SECONDS);
-    toast({
-      title: 'Verification email dispatched',
-      description: `Check ${targetEmail} for your RESTORA confirmation link.`,
-      variant: 'success',
-    });
   };
 
   const handleChangeEmail = async (e: React.FormEvent) => {
@@ -590,7 +606,18 @@ export const VerificationErrorPage: React.FC = () => {
 
   const [emailDraft, setEmailDraft] = useState(searchParams.get('email') ?? '');
   const [resending, setResending] = useState(false);
-  const [cooldown, setCooldown] = useState(0);
+  const [cooldown, setCooldown] = useState(() => {
+    const e = searchParams.get('email')?.trim().toLowerCase() ?? '';
+    return e ? getRemainingCooldownSeconds('resend', e) : 0;
+  });
+  const resendLockRef = useRef(false);
+
+  useEffect(() => {
+    const clean = emailDraft.trim().toLowerCase();
+    if (clean) {
+      setCooldown(getRemainingCooldownSeconds('resend', clean));
+    }
+  }, [emailDraft]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -605,20 +632,28 @@ export const VerificationErrorPage: React.FC = () => {
       toast({ title: 'Enter the email address you registered with', variant: 'error' });
       return;
     }
-    if (cooldown > 0) return;
+    if (cooldown > 0 || resending || resendLockRef.current) return;
+    resendLockRef.current = true;
     setResending(true);
-    const res = await resendConfirmation(clean);
-    setResending(false);
-    if (res.error) {
-      toast({ title: 'Could not resend verification link', description: res.error, variant: 'error' });
-      return;
+    try {
+      const res = await resendConfirmation(clean);
+      if (res.retryAfterSeconds) {
+        setCooldown(res.retryAfterSeconds);
+      }
+      if (res.error) {
+        toast({ title: 'Could not resend verification link', description: res.error, variant: 'error' });
+        return;
+      }
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+      toast({
+        title: 'Fresh confirmation email sent',
+        description: `Check ${clean} and open the newest verification link.`,
+        variant: 'success',
+      });
+    } finally {
+      setResending(false);
+      resendLockRef.current = false;
     }
-    setCooldown(RESEND_COOLDOWN_SECONDS);
-    toast({
-      title: 'Fresh confirmation email sent',
-      description: `Check ${clean} and open the newest verification link.`,
-      variant: 'success',
-    });
   };
 
   return (

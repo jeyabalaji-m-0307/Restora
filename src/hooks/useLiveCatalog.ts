@@ -22,6 +22,7 @@ import {
   RECOVERED_SHOWCASE_RESTAURANTS,
 } from '../data/showcaseRecovery';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import { livePlatformService, type LiveHotelRow } from '../services/livePlatformService';
 import { mockPlatformService } from '../services/mockPlatformService';
 import { createRestaurantService } from '../services/restaurantService';
@@ -231,33 +232,54 @@ export function useLiveCatalog() {
     void loadCatalog();
     if (!isSupabaseConfigured || !supabase) return undefined;
 
-    const channel = supabase
-      .channel(`restora-public-catalog-${catalogChannelSuffix}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurants' }, () => {
+    return subscribeTablesWithReconnect({
+      client: supabase,
+      channelName: `restora-public-catalog-${catalogChannelSuffix}`,
+      tables: [
+        { table: 'restaurants' },
+        { table: 'hotels' },
+        { table: 'hotel_images' },
+        { table: 'menu_categories' },
+        { table: 'menu_items' },
+        { table: 'regional_specialities' },
+        { table: 'reviews' },
+      ],
+      onSync: () => {
         void loadCatalog();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'hotels' }, () => {
-        void loadCatalog();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_categories' }, () => {
-        void loadCatalog();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, () => {
-        void loadCatalog();
-      })
-      .subscribe();
-
-    return () => {
-      void supabase?.removeChannel(channel);
-    };
+      },
+    });
   }, [catalogChannelSuffix, loadCatalog]);
 
   useEffect(() => {
-    if (demoAllowed || !isSupabaseConfigured || !profile?.id) return;
-    void livePlatformService.fetchSavedRestaurantIds(profile.id).then((ids) => {
-      setFavoriteIds(ids);
+    if (demoAllowed || !isSupabaseConfigured || !supabase || !profile?.id) return undefined;
+    const client = supabase;
+    const profileId = profile.id;
+
+    const loadFavorites = () => {
+      void livePlatformService.fetchSavedRestaurantIds(profileId).then((ids) => {
+        setFavoriteIds(ids);
+      });
+      void client
+        .from('saved_hotels')
+        .select('hotel_id')
+        .eq('customer_profile_id', profileId)
+        .then(({ data }) => {
+          setFavoriteHotelIds((data ?? []).map((row) => String(row.hotel_id)));
+        });
+    };
+
+    loadFavorites();
+
+    return subscribeTablesWithReconnect({
+      client,
+      channelName: `restora-favorites-${profileId}-${catalogChannelSuffix}`,
+      tables: [
+        { table: 'saved_restaurants', filter: `customer_profile_id=eq.${profileId}` },
+        { table: 'saved_hotels', filter: `customer_profile_id=eq.${profileId}` },
+      ],
+      onSync: loadFavorites,
     });
-  }, [demoAllowed, profile?.id]);
+  }, [catalogChannelSuffix, demoAllowed, profile?.id]);
 
   const toggleFavorite = useCallback(
     async (restaurantId: string): Promise<string[]> => {

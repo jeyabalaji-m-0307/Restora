@@ -70,8 +70,8 @@ export const AboutPage: React.FC = () => {
             <CrystalPrimaryButton onClick={() => navigate('/explore')}>
               Explore Discovery Hub
             </CrystalPrimaryButton>
-            <CrystalSecondaryButton onClick={() => navigate('/owner')}>
-              Hospitality Partner Portals
+            <CrystalSecondaryButton onClick={() => navigate('/direction')}>
+              Direction &amp; Maps
             </CrystalSecondaryButton>
           </div>
         </div>

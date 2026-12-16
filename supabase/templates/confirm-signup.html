@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+  </head>
+  <body style="margin:0;padding:24px;background:#F4F1F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#2C1E15;">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #E5E4E2;box-shadow:0 12px 32px rgba(44,30,21,0.08);">
+      <div style="background:linear-gradient(135deg,#6F4E37,#4A3323);padding:26px 32px;color:#ffffff;">
+        <p style="margin:0;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#E6E0F0;font-weight:700;">RESTORA · Where Dining Meets Digital.</p>
+        <h1 style="margin:8px 0 0;font-size:22px;font-weight:800;">Verify Your RESTORA Email</h1>
+      </div>
+      <div style="padding:28px 32px;">
+        <p style="margin:0 0 14px;font-size:15px;">Welcome to RESTORA,</p>
+        <p style="margin:0 0 20px;font-size:14px;color:#5A4639;line-height:1.6;">
+          Please confirm your email address (<strong>{{ .Email }}</strong>) to activate table reservations, personalized dining preferences, and digital QR menu ordering.
+        </p>
+        <div style="text-align:center;margin:26px 0;">
+          <a href="{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=signup" style="display:inline-block;padding:13px 28px;background:#6F4E37;color:#ffffff;text-decoration:none;border-radius:14px;font-weight:700;font-size:14px;">
+            Verify Email Address
+          </a>
+        </div>
+        <p style="margin:0 0 10px;font-size:12px;color:#6E5A4F;line-height:1.5;">
+          If the button does not open automatically, copy and paste this verification link into your browser:
+        </p>
+        <p style="margin:0 0 18px;font-size:11px;word-break:break-all;color:#6F4E37;font-family:monospace;">
+          {{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&amp;type=signup
+        </p>
+        <p style="margin:0;font-size:11px;color:#827065;line-height:1.5;">
+          If you did not create a RESTORA account, you can safely ignore this message.
+        </p>
+      </div>
+    </div>
+  </body>
+</html>

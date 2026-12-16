@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { z } from 'zod';
@@ -28,6 +28,7 @@ import { useToast } from '../components/ui';
 import { LOGIN_SCENES } from '../config/media';
 import { useAuth } from '../hooks/useAuth';
 import { UNAUTHORIZED_PORTAL_MESSAGE } from '../lib/authErrors';
+import { getRemainingCooldownSeconds } from '../lib/authRateLimit';
 import { COUNTRY_CALLING_CODES, normalizeToE164Phone } from '../lib/indianPhone';
 import { canAccessPortal, sanitizeRedirectPath } from '../lib/roleGuards';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -75,8 +76,23 @@ export const CustomerLoginPage: React.FC = () => {
   const [rememberSession, setRememberSession] = useState(true);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const submitLockRef = useRef(false);
+
+  useEffect(() => {
+    const clean = email.trim().toLowerCase();
+    if (clean) {
+      setResendCooldown(getRemainingCooldownSeconds('resend', clean));
+    }
+  }, [email]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = window.setInterval(() => setResendCooldown((s) => (s > 0 ? s - 1 : 0)), 1000);
+    return () => window.clearInterval(t);
+  }, [resendCooldown]);
 
   useEffect(() => {
     if (
@@ -91,71 +107,78 @@ export const CustomerLoginPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || submitLockRef.current) return;
 
     const parsed = customerLoginSchema.safeParse({ email, password });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Please enter valid credentials.');
       return;
     }
+    submitLockRef.current = true;
     setError(null);
     setNeedsVerification(false);
     setLoading(true);
 
-    const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
-    if (isSupabaseConfigured && !canDemoBypass) {
-      const res = await signIn(parsed.data.email, parsed.data.password, {
-        rememberSession,
-      });
-      setLoading(false);
-      if (res.error) {
-        setError(res.error);
-        setNeedsVerification(Boolean(res.requiresEmailConfirmation));
+    try {
+      const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
+      if (isSupabaseConfigured && !canDemoBypass) {
+        const res = await signIn(parsed.data.email, parsed.data.password, {
+          rememberSession,
+        });
+        if (res.error) {
+          setError(res.error);
+          setNeedsVerification(Boolean(res.requiresEmailConfirmation));
+          return;
+        }
+        if (!canAccessPortal(res.role, 'customer')) {
+          await signOut();
+          setError(UNAUTHORIZED_PORTAL_MESSAGE);
+          return;
+        }
+        toast({
+          title: 'Welcome back to RESTORA',
+          description: nextPath
+            ? 'Resuming where you left off.'
+            : 'Signed in securely with your RESTORA account.',
+          variant: 'success',
+        });
+        navigate(returnTarget, { replace: true });
         return;
       }
-      if (!canAccessPortal(res.role, 'customer')) {
-        await signOut();
-        setError(UNAUTHORIZED_PORTAL_MESSAGE);
+
+      if (!isDemoAvailable) {
+        setError('Authentication is temporarily unavailable. Please try again.');
         return;
       }
-      toast({
-        title: 'Welcome back to RESTORA',
-        description: nextPath
-          ? 'Resuming where you left off.'
-          : 'Signed in securely with your RESTORA account.',
-        variant: 'success',
-      });
-      navigate(returnTarget, { replace: true });
-      return;
-    }
 
-    if (!isDemoAvailable) {
+      window.setTimeout(() => {
+        demoLogin('customer', { email: parsed.data.email });
+        toast({
+          title: 'Welcome back to RESTORA',
+          description: nextPath ? 'Resuming your saved table and dining selection.' : 'Preview session started.',
+          variant: 'success',
+        });
+        navigate(returnTarget, { replace: true });
+      }, 250);
+    } finally {
       setLoading(false);
-      setError('Authentication is temporarily unavailable. Please try again.');
-      return;
+      submitLockRef.current = false;
     }
-
-    window.setTimeout(() => {
-      demoLogin('customer', { email: parsed.data.email });
-      setLoading(false);
-      toast({
-        title: 'Welcome back to RESTORA',
-        description: nextPath ? 'Resuming your saved table and dining selection.' : 'Preview session started.',
-        variant: 'success',
-      });
-      navigate(returnTarget, { replace: true });
-    }, 250);
   };
 
   const handleResendVerification = async () => {
-    if (!email.trim()) return;
+    if (!email.trim() || resending || resendCooldown > 0) return;
     setResending(true);
     const res = await resendConfirmation(email);
     setResending(false);
+    if (res.retryAfterSeconds) {
+      setResendCooldown(res.retryAfterSeconds);
+    }
     if (res.error) {
       toast({ title: 'Could not resend email', description: res.error, variant: 'error' });
       return;
     }
+    setResendCooldown(60);
     toast({
       title: 'Verification email sent',
       description: `Check ${email.trim().toLowerCase()} (and spam folder) for your confirmation link.`,
@@ -266,9 +289,12 @@ export const CustomerLoginPage: React.FC = () => {
                     size="sm"
                     onClick={handleResendVerification}
                     isLoading={resending}
+                    disabled={resendCooldown > 0 || resending}
                     leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
                   >
-                    Resend Verification Email
+                    {resendCooldown > 0
+                      ? `Resend in ${resendCooldown}s`
+                      : 'Resend Verification Email'}
                   </CrystalSecondaryButton>
                   <Link
                     to={`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`}
@@ -353,8 +379,23 @@ export const CustomerRegisterPage: React.FC = () => {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
+  const [signupCooldown, setSignupCooldown] = useState(0);
   const [awaitingVerifyEmail, setAwaitingVerifyEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const submitLockRef = useRef(false);
+
+  useEffect(() => {
+    const clean = email.trim().toLowerCase();
+    if (clean) {
+      setSignupCooldown(getRemainingCooldownSeconds('signup', clean));
+    }
+  }, [email]);
+
+  useEffect(() => {
+    if (signupCooldown <= 0) return;
+    const t = window.setInterval(() => setSignupCooldown((s) => (s > 0 ? s - 1 : 0)), 1000);
+    return () => window.clearInterval(t);
+  }, [signupCooldown]);
 
   const normalizedPhoneResult = React.useMemo(
     () => (phone.trim() ? normalizeToE164Phone(phone, countryCode) : null),
@@ -363,7 +404,7 @@ export const CustomerRegisterPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || submitLockRef.current || signupCooldown > 0) return;
 
     const phoneCheck = normalizeToE164Phone(phone, countryCode);
     if (!phoneCheck.valid || !phoneCheck.e164) {
@@ -386,64 +427,71 @@ export const CustomerRegisterPage: React.FC = () => {
       setError('Please accept the RESTORA Terms & Conditions and Privacy Policy to continue.');
       return;
     }
+
+    submitLockRef.current = true;
     setError(null);
     setLoading(true);
 
-    const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
-    if (isSupabaseConfigured && !canDemoBypass) {
-      const res = await signUp(
-        parsed.data.fullName,
-        parsed.data.email,
-        parsed.data.password,
-        phoneCheck.e164
-      );
-      setLoading(false);
-      if (res.error) {
-        setError(res.error);
-        toast({ title: 'Registration could not complete', description: res.error, variant: 'error' });
-        return;
-      }
-      if (res.requiresEmailConfirmation) {
-        const cleanRegEmail = parsed.data.email.trim().toLowerCase();
+    try {
+      const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
+      if (isSupabaseConfigured && !canDemoBypass) {
+        const res = await signUp(
+          parsed.data.fullName,
+          parsed.data.email,
+          parsed.data.password,
+          phoneCheck.e164
+        );
+        if (res.retryAfterSeconds && res.error) {
+          setSignupCooldown(res.retryAfterSeconds);
+        }
+        if (res.error) {
+          setError(res.error);
+          toast({ title: 'Registration could not complete', description: res.error, variant: 'error' });
+          return;
+        }
+        if (res.requiresEmailConfirmation) {
+          const cleanRegEmail = parsed.data.email.trim().toLowerCase();
+          toast({
+            title: 'Account registered — verify your email',
+            description: `Verification link sent to ${cleanRegEmail}.`,
+            variant: 'success',
+          });
+          const verifyParams = new URLSearchParams({ email: cleanRegEmail });
+          if (nextPath) verifyParams.set('next', nextPath);
+          navigate(`/verify-email?${verifyParams.toString()}`, { replace: true });
+          return;
+        }
         toast({
-          title: 'Account registered — verify your email',
-          description: `Verification link sent to ${cleanRegEmail}.`,
+          title: 'Account created',
+          description: nextPath
+            ? `Welcome, ${parsed.data.fullName}. Returning to your booking.`
+            : `Welcome to RESTORA, ${parsed.data.fullName}.`,
           variant: 'success',
         });
-        const verifyParams = new URLSearchParams({ email: cleanRegEmail });
-        if (nextPath) verifyParams.set('next', nextPath);
-        navigate(`/verify-email?${verifyParams.toString()}`, { replace: true });
+        navigate(returnTarget, { replace: true });
         return;
       }
-      toast({
-        title: 'Account created',
-        description: nextPath
-          ? `Welcome, ${parsed.data.fullName}. Returning to your booking.`
-          : `Welcome to RESTORA, ${parsed.data.fullName}.`,
-        variant: 'success',
-      });
-      navigate(returnTarget, { replace: true });
-      return;
-    }
 
-    if (!isDemoAvailable) {
-      setLoading(false);
-      setError('Registration service is currently unavailable.');
-      return;
-    }
+      if (!isDemoAvailable) {
+        setError('Registration service is currently unavailable.');
+        return;
+      }
 
-    window.setTimeout(() => {
-      demoLogin('customer', { fullName, email });
+      window.setTimeout(() => {
+        demoLogin('customer', { fullName, email });
+        toast({
+          title: 'Account created',
+          description: nextPath
+            ? `Welcome, ${fullName.trim()}. Resuming your booking.`
+            : `Welcome to RESTORA, ${fullName.trim()}.`,
+          variant: 'success',
+        });
+        navigate(returnTarget, { replace: true });
+      }, 250);
+    } finally {
       setLoading(false);
-      toast({
-        title: 'Account created',
-        description: nextPath
-          ? `Welcome, ${fullName.trim()}. Resuming your booking.`
-          : `Welcome to RESTORA, ${fullName.trim()}.`,
-        variant: 'success',
-      });
-      navigate(returnTarget, { replace: true });
-    }, 250);
+      submitLockRef.current = false;
+    }
   };
 
   const handleResend = async () => {
@@ -718,10 +766,10 @@ export const CustomerRegisterPage: React.FC = () => {
           size="lg"
           className="w-full"
           isLoading={loading}
-          disabled={loading}
+          disabled={loading || signupCooldown > 0}
           data-testid="register-submit-btn"
         >
-          Create Account
+          {signupCooldown > 0 ? `Please wait ${signupCooldown}s` : 'Create Account'}
         </CrystalPrimaryButton>
       </form>
 
@@ -756,34 +804,57 @@ export const CustomerForgotPasswordPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [sentEmail, setSentEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [resetCooldown, setResetCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const submitLockRef = useRef(false);
+
+  useEffect(() => {
+    const clean = email.trim().toLowerCase();
+    if (clean) {
+      setResetCooldown(getRemainingCooldownSeconds('recovery', clean));
+    }
+  }, [email]);
+
+  useEffect(() => {
+    if (resetCooldown <= 0) return;
+    const t = window.setInterval(() => setResetCooldown((s) => (s > 0 ? s - 1 : 0)), 1000);
+    return () => window.clearInterval(t);
+  }, [resetCooldown]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || submitLockRef.current || resetCooldown > 0) return;
 
     const parsed = forgotPasswordSchema.safeParse({ email });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Please enter a valid email address.');
       return;
     }
+    submitLockRef.current = true;
     setError(null);
     setLoading(true);
-    const res = await requestPasswordReset(parsed.data.email);
-    setLoading(false);
+    try {
+      const res = await requestPasswordReset(parsed.data.email);
+      if (res.retryAfterSeconds) {
+        setResetCooldown(res.retryAfterSeconds);
+      }
 
-    if (res.error) {
-      setError(res.error);
-      toast({ title: 'Could not send reset link', description: res.error, variant: 'error' });
-      return;
+      if (res.error) {
+        setError(res.error);
+        toast({ title: 'Could not send reset link', description: res.error, variant: 'error' });
+        return;
+      }
+
+      setSentEmail(parsed.data.email);
+      toast({
+        title: 'Recovery email sent',
+        description: 'Check your inbox for the Supabase password reset link.',
+        variant: 'success',
+      });
+    } finally {
+      setLoading(false);
+      submitLockRef.current = false;
     }
-
-    setSentEmail(parsed.data.email);
-    toast({
-      title: 'Recovery email sent',
-      description: 'Check your inbox for the Supabase password reset link.',
-      variant: 'success',
-    });
   };
 
   return (
@@ -841,9 +912,9 @@ export const CustomerForgotPasswordPage: React.FC = () => {
             size="lg"
             className="w-full"
             isLoading={loading}
-            disabled={loading}
+            disabled={loading || resetCooldown > 0}
           >
-            Send Reset Link
+            {resetCooldown > 0 ? `Wait ${resetCooldown}s to Resend` : 'Send Reset Link'}
           </CrystalPrimaryButton>
           <p className="text-xs text-center text-[var(--role-text-muted)]">
             Remembered your password?{' '}

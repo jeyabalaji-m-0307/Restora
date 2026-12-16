@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useState } from 'react';
 import { isDemoModeEnabled } from '../config/environment';
 import {
   DEMO_FLOOR_TABLES,
@@ -6,6 +6,7 @@ import {
   type DemoFloorTable,
 } from '../data/indianDemoData';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import {
   buildSeedQrRegistry,
   generateNonGuessableDemoToken,
@@ -34,6 +35,7 @@ const QrRegistryContext = createContext<QrRegistryContextValue | null>(null);
 
 export const QrRegistryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const demoAllowed = isDemoModeEnabled();
+  const qrChannelSuffix = useId().replace(/:/g, '');
   const [records, setRecords] = useState<TableQrRecord[]>(() =>
     demoAllowed ? loadQrRegistry() : []
   );
@@ -85,9 +87,22 @@ export const QrRegistryProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [demoAllowed, records]);
 
   useEffect(() => {
-    if (demoAllowed) return;
+    if (demoAllowed || !isSupabaseConfigured || !supabase) return undefined;
     void loadLiveQrRecords();
-  }, [demoAllowed, loadLiveQrRecords]);
+
+    return subscribeTablesWithReconnect({
+      client: supabase,
+      channelName: `restora-qr-registry-${qrChannelSuffix}`,
+      tables: [
+        { table: 'qr_codes' },
+        { table: 'restaurants' },
+        { table: 'restaurant_tables' },
+      ],
+      onSync: () => {
+        void loadLiveQrRecords();
+      },
+    });
+  }, [demoAllowed, loadLiveQrRecords, qrChannelSuffix]);
 
   const regenerateToken = useCallback(
     (recordId: string): TableQrRecord | null => {

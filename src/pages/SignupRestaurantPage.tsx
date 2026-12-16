@@ -110,14 +110,11 @@ export const SignupRestaurantPage: React.FC = () => {
         <div className="max-w-2xl w-full mx-auto space-y-6">
           <div className="flex items-center justify-between">
             <Link
-              to="/login/owner"
+              to="/owner/login"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--role-text-muted)] hover:text-[var(--role-text)]"
             >
               <ArrowLeft className="h-4 w-4" />
               Back to Owner Login
-            </Link>
-            <Link to="/signup" className="text-xs font-semibold text-[#F05A45] hover:underline">
-              Customer signup instead
             </Link>
           </div>
 

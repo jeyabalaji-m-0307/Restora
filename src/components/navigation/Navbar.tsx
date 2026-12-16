@@ -17,7 +17,6 @@ import { LocationModal } from './LocationModal';
 import { useLocationPreference } from '../../hooks/useLocation';
 import { useAuth } from '../../hooks/useAuth';
 import { useTheme } from '../../hooks/useTheme';
-import { getDefaultRouteForRole } from '../../lib/roleGuards';
 
 export const Navbar: React.FC = () => {
   const navigate = useNavigate();
@@ -44,15 +43,8 @@ export const Navbar: React.FC = () => {
     navigate('/');
   };
 
-  const workspaceRoute = getDefaultRouteForRole(role);
-  const workspaceLabel =
-    role === 'super_admin'
-      ? 'Admin Console'
-      : role === 'restaurant_owner'
-      ? 'Owner Suite'
-      : role === 'restaurant_staff'
-      ? 'Staff Board'
-      : 'My Dining';
+  const workspaceRoute = '/profile';
+  const workspaceLabel = 'My Dining';
 
   return (
     <>
@@ -244,40 +236,6 @@ export const Navbar: React.FC = () => {
                       <span>Open {workspaceLabel}</span>
                     </Link>
                   )}
-                </div>
-
-                <div className="pt-3 border-t border-[var(--role-border)] space-y-2">
-                  <p className="text-xs font-semibold text-[var(--role-text-muted)]">Role Portals</p>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <Link
-                      to="/login/customer"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="px-3 py-2.5 rounded-xl bg-[var(--role-surface-alt)] font-semibold text-center"
-                    >
-                      Customer
-                    </Link>
-                    <Link
-                      to="/login/owner"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="px-3 py-2.5 rounded-xl bg-[var(--role-surface-alt)] font-semibold text-center"
-                    >
-                      Owner
-                    </Link>
-                    <Link
-                      to="/login/staff"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="px-3 py-2.5 rounded-xl bg-[var(--role-surface-alt)] font-semibold text-center"
-                    >
-                      Staff
-                    </Link>
-                    <Link
-                      to="/login/admin"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="px-3 py-2.5 rounded-xl bg-[var(--role-surface-alt)] font-semibold text-center"
-                    >
-                      Super Admin
-                    </Link>
-                  </div>
                 </div>
               </div>
 

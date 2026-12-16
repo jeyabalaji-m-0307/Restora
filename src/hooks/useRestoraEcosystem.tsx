@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useId, useMem
 import { isDemoModeEnabled } from '../config/environment';
 import { RESTAURANT_MEDIA } from '../config/media';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import { dynamicBackendSync, isUuid, resolveOperatorRestaurantId } from '../services/dynamicBackendSync';
 import { useAuth } from './useAuth';
 import {
@@ -1223,34 +1224,23 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
     if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return undefined;
     void syncEcosystemFromSupabase();
 
-    const channel = supabase
-      .channel(`restora-ecosystem-${user.id}-${ecoChannelSuffix}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'waitlist_entries' }, () => {
+    return subscribeTablesWithReconnect({
+      client: supabase,
+      channelName: `restora-ecosystem-${user.id}-${ecoChannelSuffix}`,
+      tables: [
+        { table: 'waitlist_entries' },
+        { table: 'inventory_items' },
+        { table: 'stock_movements' },
+        { table: 'staff_tasks' },
+        { table: 'private_dining_events' },
+        { table: 'billing_invoices' },
+        { table: 'restaurant_staff' },
+        { table: 'loyalty_ledger', filter: `user_id=eq.${user.id}` },
+      ],
+      onSync: () => {
         void syncEcosystemFromSupabase();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory_items' }, () => {
-        void syncEcosystemFromSupabase();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_tasks' }, () => {
-        void syncEcosystemFromSupabase();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'private_dining_events' }, () => {
-        void syncEcosystemFromSupabase();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'billing_invoices' }, () => {
-        void syncEcosystemFromSupabase();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_staff' }, () => {
-        void syncEcosystemFromSupabase();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'loyalty_ledger' }, () => {
-        void syncEcosystemFromSupabase();
-      })
-      .subscribe();
-
-    return () => {
-      void supabase?.removeChannel(channel);
-    };
+      },
+    });
   }, [demoAllowed, ecoChannelSuffix, syncEcosystemFromSupabase, user?.id]);
 
   const tierProgress = useMemo(

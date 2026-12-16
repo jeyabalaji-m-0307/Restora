@@ -208,6 +208,39 @@ export const SupabaseSetupScreen: React.FC = () => {
           </div>
         </Card>
       </div>
+
+      {/* Initial Super Administrator Provisioning (Server-Side Only) */}
+      <Card padding="lg" className="space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="h-10 w-10 rounded-xl bg-[#6F4E37]/10 flex items-center justify-center text-[#6F4E37] shrink-0">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-[#171717]">
+              Initial Super Administrator Provisioning
+            </h2>
+            <p className="text-sm text-[#171717]/70">
+              For enterprise security, RESTORA never provisions Super Administrators from browser
+              sign-up forms or client-side credentials. Run the idempotent server-side provisioning
+              script locally using your Supabase <code className="font-mono text-xs">service_role</code> key.
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-xl bg-[#171717] text-white/90 p-4 font-mono text-xs overflow-x-auto">
+          <pre>{`# Trusted server terminal only (never commit SUPABASE_SERVICE_ROLE_KEY)
+set SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+npm run provision:admin
+# Verify provisioned Super Admin & portal permissions without writes:
+npm run provision:admin -- --verify-only`}</pre>
+        </div>
+
+        <p className="text-xs text-[#171717]/60">
+          Public registration via <code className="font-mono">/register</code> strictly enforces the{' '}
+          <code className="font-mono">customer</code> role in PostgreSQL triggers. Once provisioned,
+          sign in at <code className="font-mono">/admin/login</code>.
+        </p>
+      </Card>
     </div>
   );
 };

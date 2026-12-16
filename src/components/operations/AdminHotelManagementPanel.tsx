@@ -41,6 +41,7 @@ import {
 } from '../../data/showcaseRecovery';
 import { normalizeToE164Phone } from '../../lib/indianPhone';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { subscribeTablesWithReconnect } from '../../lib/realtimeSync';
 import {
   uploadMenuDocumentOrImage,
   uploadRestaurantImage,
@@ -395,21 +396,31 @@ export const AdminHotelManagementPanel: React.FC = () => {
   }, [loadListings]);
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) return;
-    const channel = supabase
-      .channel(`admin-unified-listings-${channelSuffix}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'hotels' }, () => {
-        void loadListings();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurants' }, () => {
-        void loadListings();
-      })
-      .subscribe();
+    if (!isSupabaseConfigured || !supabase) return undefined;
 
-    return () => {
-      void supabase?.removeChannel(channel);
-    };
-  }, [channelSuffix, loadListings]);
+    return subscribeTablesWithReconnect({
+      client: supabase,
+      channelName: `admin-unified-listings-${channelSuffix}`,
+      tables: [
+        { table: 'hotels' },
+        { table: 'restaurants' },
+        { table: 'hotel_images' },
+        { table: 'menu_categories' },
+        { table: 'menu_items' },
+        { table: 'qr_codes' },
+        { table: 'restaurant_tables' },
+      ],
+      onSync: () => {
+        void loadListings();
+        if (menuTarget && !menuTarget.isShowcase) {
+          void livePlatformService.fetchRestaurantMenuAdmin(menuTarget.restaurantId).then((menuRes) => {
+            setMenuCats(menuRes.categories);
+            setMenuItems(menuRes.items);
+          });
+        }
+      },
+    });
+  }, [channelSuffix, loadListings, menuTarget]);
 
   const unifiedListings = useMemo<UnifiedAdminListing[]>(() => {
     const adminHotelRows: UnifiedAdminListing[] = liveHotels.map((h) => {
@@ -1508,15 +1519,6 @@ export const AdminHotelManagementPanel: React.FC = () => {
                           )}
                         </div>
                         <div className="flex flex-wrap justify-end gap-2 mt-1.5 text-[10px] font-semibold text-[#6F4E37] dark:text-[#E6E0F0]">
-                          <Link to="/owner/menus" className="hover:underline inline-flex items-center gap-0.5">
-                            <Utensils className="h-2.5 w-2.5" /> Owner Menus
-                          </Link>
-                          <Link to="/owner/tables" className="hover:underline inline-flex items-center gap-0.5">
-                            <Store className="h-2.5 w-2.5" /> Tables
-                          </Link>
-                          <Link to="/owner/reservations" className="hover:underline inline-flex items-center gap-0.5">
-                            <CalendarCheck className="h-2.5 w-2.5" /> Bookings
-                          </Link>
                           <Link
                             to={`/direction?selected=${encodeURIComponent(item.name)}`}
                             className="hover:underline inline-flex items-center gap-0.5"

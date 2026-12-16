@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { z } from 'zod';
@@ -135,6 +135,7 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
   const [rememberSession, setRememberSession] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const submitLockRef = useRef(false);
 
   useEffect(() => {
     setError(null);
@@ -148,7 +149,7 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || submitLockRef.current) return;
 
     const parsed = portalLoginSchema.safeParse({ email, password });
     if (!parsed.success) {
@@ -156,52 +157,55 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
       return;
     }
 
+    submitLockRef.current = true;
     setError(null);
     setLoading(true);
 
-    const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
-    if (isSupabaseConfigured && !canDemoBypass) {
-      const res = await signIn(parsed.data.email, parsed.data.password, {
-        rememberSession,
-      });
-      setLoading(false);
+    try {
+      const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
+      if (isSupabaseConfigured && !canDemoBypass) {
+        const res = await signIn(parsed.data.email, parsed.data.password, {
+          rememberSession,
+        });
 
-      if (res.error) {
-        setError(res.error);
+        if (res.error) {
+          setError(res.error);
+          return;
+        }
+
+        if (!canAccessPortal(res.role, portal)) {
+          await signOut();
+          setError(UNAUTHORIZED_PORTAL_MESSAGE);
+          return;
+        }
+
+        toast({
+          title: `Signed in to ${meta.cardHeading}`,
+          description: 'Authenticated via Supabase.',
+          variant: 'success',
+        });
+        navigate(targetRoute, { replace: true });
         return;
       }
 
-      if (!canAccessPortal(res.role, portal)) {
-        await signOut();
-        setError(UNAUTHORIZED_PORTAL_MESSAGE);
+      if (!isDemoAvailable) {
+        setError('Authentication is temporarily unavailable. Please try again.');
         return;
       }
 
-      toast({
-        title: `Signed in to ${meta.cardHeading}`,
-        description: 'Authenticated via Supabase.',
-        variant: 'success',
-      });
-      navigate(targetRoute, { replace: true });
-      return;
-    }
-
-    if (!isDemoAvailable) {
+      window.setTimeout(() => {
+        demoLogin(meta.demoRole, { email: parsed.data.email });
+        toast({
+          title: `Signed in to ${meta.cardHeading}`,
+          description: 'Frontend preview session active.',
+          variant: 'success',
+        });
+        navigate(targetRoute, { replace: true });
+      }, 280);
+    } finally {
       setLoading(false);
-      setError('Authentication is temporarily unavailable. Please try again.');
-      return;
+      submitLockRef.current = false;
     }
-
-    window.setTimeout(() => {
-      demoLogin(meta.demoRole, { email: parsed.data.email });
-      setLoading(false);
-      toast({
-        title: `Signed in to ${meta.cardHeading}`,
-        description: 'Frontend preview session active.',
-        variant: 'success',
-      });
-      navigate(targetRoute, { replace: true });
-    }, 280);
   };
 
   const handleQuickDemo = () => {

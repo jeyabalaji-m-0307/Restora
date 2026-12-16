@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Bell,
-  ChefHat,
   ChevronDown,
   Database,
   LogOut,
@@ -11,22 +10,17 @@ import {
   Moon,
   Search,
   Settings,
-  Shield,
-  Store,
   Sun,
-  UserCheck,
   UserRound,
 } from 'lucide-react';
-import { FloatingGlassIconButton, GlassSidebar, LiquidGlassSelect } from '../components/crystal';
+import { FloatingGlassIconButton, GlassSidebar } from '../components/crystal';
 import { useToast } from '../components/ui';
 import { isDemoModeEnabled } from '../config/environment';
 import { useAuth } from '../hooks/useAuth';
 import { useOrderTracking } from '../hooks/useOrderTracking';
 import { useTheme, type RoleThemeKey } from '../hooks/useTheme';
-import { getDefaultRouteForRole } from '../lib/roleGuards';
 import { resolveActiveNavId } from '../lib/navigationMatcher';
 import { filterPortalQuickLinks } from '../lib/reservationWizard';
-import type { UserRole } from '../types';
 
 export interface RoleNavItem {
   label: string;
@@ -149,7 +143,7 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
 
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { profile, role, switchDemoRole, signOut } = useAuth();
+  const { profile, role, signOut } = useAuth();
   const { notifications: liveNotifications } = useOrderTracking();
   const demoAllowed = isDemoModeEnabled();
   const { mode, toggleMode, setRoleTheme } = useTheme();
@@ -214,26 +208,6 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
     () => filterPortalQuickLinks(searchQuery, navItems),
     [navItems, searchQuery]
   );
-
-  const handlePortalSwitch = (nextRole: UserRole | 'kitchen_kds') => {
-    if (nextRole === 'kitchen_kds') {
-      switchDemoRole('restaurant_staff');
-      toast({
-        title: 'Opened Kitchen Display System (KDS)',
-        description: 'Connected to shared local order & KOT state.',
-        variant: 'info',
-      });
-      navigate('/staff/kitchen');
-      return;
-    }
-    switchDemoRole(nextRole);
-    toast({
-      title: 'Switched operations portal',
-      description: `Now viewing ${nextRole.replace('_', ' ')} workspace.`,
-      variant: 'info',
-    });
-    navigate(getDefaultRouteForRole(nextRole));
-  };
 
   const handleLogout = async () => {
     setProfileOpen(false);
@@ -384,63 +358,9 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
             )}
           </div>
 
-          {/* Right: Custom Actions, Portal Switcher, Theme, Notifications, Profile Menu */}
+          {/* Right: Custom Actions, Theme, Notifications, Profile Menu */}
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {headerRight}
-
-            {demoAllowed && (
-              <div className="hidden md:block w-52">
-                <LiquidGlassSelect
-                  ariaLabel="Switch Operations Portal"
-                  size="sm"
-                  panelWidth={256}
-                  value={
-                    pathname.startsWith('/staff/kitchen')
-                      ? 'kitchen_kds'
-                      : roleTheme === 'admin'
-                      ? 'super_admin'
-                      : roleTheme === 'owner'
-                      ? 'restaurant_owner'
-                      : roleTheme === 'staff'
-                      ? 'restaurant_staff'
-                      : 'customer'
-                  }
-                  onChange={(val) => handlePortalSwitch(val as UserRole | 'kitchen_kds')}
-                  options={[
-                    {
-                      value: 'restaurant_owner',
-                      label: 'Owner Command Center',
-                      description: 'Revenue, inventory, branches & floor',
-                      icon: <Store className="h-3.5 w-3.5" />,
-                    },
-                    {
-                      value: 'super_admin',
-                      label: 'Admin Network Center',
-                      description: 'Properties, approvals & governance',
-                      icon: <Shield className="h-3.5 w-3.5" />,
-                    },
-                    {
-                      value: 'restaurant_staff',
-                      label: 'Staff Floor Command',
-                      description: 'Arrivals, seats, tables & billing',
-                      icon: <UserCheck className="h-3.5 w-3.5" />,
-                    },
-                    {
-                      value: 'kitchen_kds',
-                      label: 'Kitchen Display (KDS)',
-                      description: '5-column live KOT production board',
-                      icon: <ChefHat className="h-3.5 w-3.5" />,
-                    },
-                    {
-                      value: 'customer',
-                      label: 'Customer Storefront',
-                      description: 'Discovery, 3D dining & reservations',
-                      icon: <UserRound className="h-3.5 w-3.5" />,
-                    },
-                  ]}
-                />
-              </div>
-            )}
 
             <FloatingGlassIconButton
               label={`Switch to ${mode === 'dark' ? 'light' : 'dark'} crystal mode`}

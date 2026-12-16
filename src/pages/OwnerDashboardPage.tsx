@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   BarChart3,
@@ -76,6 +76,7 @@ import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
 import { useRestoraEcosystem } from '../hooks/useRestoraEcosystem';
 import { RoleShellLayout, type RoleNavItem } from '../layouts/RoleShellLayout';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import { FLOOR_STATUS_LABELS, TABLE_CATEGORY_LABELS } from '../lib/tableGeometry';
 import { livePlatformService, type LiveHolidayRow } from '../services/livePlatformService';
 import { portalService } from '../services/portalService';
@@ -119,46 +120,86 @@ export const OwnerDashboardPage: React.FC = () => {
   const [newHolidayDate, setNewHolidayDate] = useState('');
   const [newHolidayTitle, setNewHolidayTitle] = useState('');
 
-  useEffect(() => {
+  const ownerChannelSuffix = useId().replace(/:/g, '');
+
+  const loadOwnerSupabase = useCallback(async () => {
     if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return;
-    let active = true;
 
-    void portalService.getOwnerRestaurants(user.id).then(async ({ data: owned }) => {
-      if (!active || owned.length === 0) return;
-      setOwnerRestaurants(owned);
-      const firstId = owned[0].id;
-      setActiveRestaurantId(firstId);
-      const rawVenue = owned[0] as unknown as { gstin?: string | null; fssai_license?: string | null };
-      if (rawVenue.gstin) setGstin(rawVenue.gstin);
-      if (rawVenue.fssai_license) setFssaiNumber(rawVenue.fssai_license);
+    const { data: owned } = await portalService.getOwnerRestaurants(user.id);
+    setOwnerRestaurants(owned);
 
-      const [menuRes, staffRes, holidayRows] = await Promise.all([
-        portalService.getRestaurantMenu(firstId),
-        portalService.getRestaurantStaff(firstId),
-        livePlatformService.fetchRestaurantHolidays(firstId),
-      ]);
-      if (!active) return;
-      setCategories(menuRes.categories);
-      setMenuItems(menuRes.items);
-      setHolidays(holidayRows);
-      setStaff(
-        staffRes.data.map((s) => ({
-          id: s.id,
-          fullName: s.profile?.full_name ?? 'Staff Specialist',
-          email: s.profile?.email ?? '',
-          role: s.staff_role === 'kitchen' ? 'kitchen' : s.staff_role === 'host' ? 'host' : 'waiter',
-          shift: s.is_active ? 'Active Shift' : 'Inactive',
-          phone: s.profile?.phone ?? '',
-          assignedTables: [],
-          isActive: s.is_active,
-        }))
-      );
-    });
+    if (owned.length === 0) {
+      setActiveRestaurantId(null);
+      setCategories([]);
+      setMenuItems([]);
+      setHolidays([]);
+      setStaff([]);
+      return;
+    }
 
-    return () => {
-      active = false;
+    const selectedOwned =
+      owned.find((r) => r.id === activeRestaurantId) ?? owned[0];
+    const targetId = selectedOwned.id;
+    if (targetId !== activeRestaurantId) {
+      setActiveRestaurantId(targetId);
+    }
+    const rawVenue = selectedOwned as unknown as {
+      gstin?: string | null;
+      fssai_license?: string | null;
     };
-  }, [demoAllowed, user?.id]);
+    if (rawVenue.gstin) setGstin(rawVenue.gstin);
+    if (rawVenue.fssai_license) setFssaiNumber(rawVenue.fssai_license);
+
+    const [menuRes, staffRes, holidayRows] = await Promise.all([
+      portalService.getRestaurantMenu(targetId),
+      portalService.getRestaurantStaff(targetId),
+      livePlatformService.fetchRestaurantHolidays(targetId),
+    ]);
+    setCategories(menuRes.categories);
+    setMenuItems(menuRes.items);
+    setHolidays(holidayRows);
+    setStaff(
+      staffRes.data.map((s) => ({
+        id: s.id,
+        fullName: s.profile?.full_name ?? 'Staff Specialist',
+        email: s.profile?.email ?? '',
+        role:
+          s.staff_role === 'kitchen'
+            ? 'kitchen'
+            : s.staff_role === 'host'
+            ? 'host'
+            : 'waiter',
+        shift: s.is_active ? 'Active Shift' : 'Inactive',
+        phone: s.profile?.phone ?? '',
+        assignedTables: [],
+        isActive: s.is_active,
+      }))
+    );
+  }, [activeRestaurantId, demoAllowed, user?.id]);
+
+  useEffect(() => {
+    if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return undefined;
+    void loadOwnerSupabase();
+
+    return subscribeTablesWithReconnect({
+      client: supabase,
+      channelName: `restora-owner-portal-${user.id}-${ownerChannelSuffix}`,
+      tables: [
+        { table: 'restaurants' },
+        { table: 'menu_categories' },
+        { table: 'menu_items' },
+        { table: 'restaurant_staff' },
+        { table: 'restaurant_memberships' },
+        { table: 'restaurant_holidays' },
+        { table: 'restaurant_operating_hours' },
+        { table: 'restaurant_tables' },
+        { table: 'qr_codes' },
+      ],
+      onSync: () => {
+        void loadOwnerSupabase();
+      },
+    });
+  }, [demoAllowed, loadOwnerSupabase, ownerChannelSuffix, user?.id]);
 
   // Add / Edit dish modal state
   const [addDishOpen, setAddDishOpen] = useState(false);
