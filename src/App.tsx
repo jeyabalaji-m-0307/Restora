@@ -45,6 +45,12 @@ import {
   CustomerRegisterPage,
   CustomerResetPasswordPage,
 } from './pages/CustomerAuthPages';
+import {
+  AuthCallbackPage,
+  VerificationErrorPage,
+  VerificationSuccessPage,
+  VerifyEmailPage,
+} from './pages/AuthVerificationPages';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { PortalLoginPage } from './pages/PortalLoginPage';
 import { QrMenuPage } from './pages/QrMenuPage';
@@ -91,6 +97,10 @@ const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
   { prefix: '/legal', title: 'Legal & Privacy | RESTORA' },
   { prefix: '/signup/restaurant', title: 'Register Your Restaurant | RESTORA' },
   { prefix: '/about', title: 'About RESTORA — Where Dining Meets Digital.' },
+  { prefix: '/verify-email', title: 'Verify Your Email | RESTORA' },
+  { prefix: '/auth/callback', title: 'Verifying Account | RESTORA' },
+  { prefix: '/auth/verification-success', title: 'Email Verified | RESTORA' },
+  { prefix: '/auth/verification-error', title: 'Verification Issue | RESTORA' },
 ];
 
 const RouteDocumentTitle: React.FC = () => {
@@ -242,6 +252,10 @@ export default function App() {
                     <Route path="/signup/restaurant" element={<SignupRestaurantPage />} />
                     <Route path="/forgot-password" element={<CustomerForgotPasswordPage />} />
                     <Route path="/reset-password" element={<CustomerResetPasswordPage />} />
+                    <Route path="/verify-email" element={<VerifyEmailPage />} />
+                    <Route path="/auth/callback" element={<AuthCallbackPage />} />
+                    <Route path="/auth/verification-success" element={<VerificationSuccessPage />} />
+                    <Route path="/auth/verification-error" element={<VerificationErrorPage />} />
 
                     {/* ========================================================= */}
                     {/* ADMIN PORTAL (/admin shows dedicated login, NEVER /)      */}

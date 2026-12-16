@@ -260,14 +260,22 @@ export const CustomerLoginPage: React.FC = () => {
               <span>{error}</span>
             </p>
             {needsVerification && (
-              <CrystalSecondaryButton
-                size="sm"
-                onClick={handleResendVerification}
-                isLoading={resending}
-                leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-              >
-                Resend Verification Email
-              </CrystalSecondaryButton>
+              <div className="flex flex-wrap items-center gap-2">
+                <CrystalSecondaryButton
+                  size="sm"
+                  onClick={handleResendVerification}
+                  isLoading={resending}
+                  leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                >
+                  Resend Verification Email
+                </CrystalSecondaryButton>
+                <Link
+                  to={`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`}
+                  className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+                >
+                  Open Verification Hub →
+                </Link>
+              </div>
             )}
           </div>
         )}
@@ -378,12 +386,15 @@ export const CustomerRegisterPage: React.FC = () => {
         return;
       }
       if (res.requiresEmailConfirmation) {
-        setAwaitingVerifyEmail(parsed.data.email.trim().toLowerCase());
+        const cleanRegEmail = parsed.data.email.trim().toLowerCase();
         toast({
           title: 'Account registered — verify your email',
-          description: `Verification link sent to ${parsed.data.email.trim().toLowerCase()}.`,
+          description: `Verification link sent to ${cleanRegEmail}.`,
           variant: 'success',
         });
+        const verifyParams = new URLSearchParams({ email: cleanRegEmail });
+        if (nextPath) verifyParams.set('next', nextPath);
+        navigate(`/verify-email?${verifyParams.toString()}`, { replace: true });
         return;
       }
       toast({
