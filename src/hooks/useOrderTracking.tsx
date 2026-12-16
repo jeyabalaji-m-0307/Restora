@@ -267,7 +267,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
           .limit(40)
       : Promise.resolve({ data: [] as Array<Record<string, unknown>> });
 
-    const [{ data: resRows }, { data: ordRows }, { data: notifRows }, { data: reqRows }, liveTables] =
+    const [resOutcome, ordOutcome, notifOutcome, reqOutcome, liveTables] =
       await Promise.all([
         resQuery,
         ordQuery,
@@ -275,6 +275,21 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         reqQuery,
         dynamicBackendSync.fetchTables(),
       ]);
+
+    const resRows = resOutcome.data;
+    const ordRows = ordOutcome.data;
+    const notifRows = notifOutcome.data;
+    const reqRows = reqOutcome.data;
+
+    if ('error' in resOutcome && resOutcome.error) {
+      console.warn('[RESTORA sync] reservations query warning:', resOutcome.error.message);
+    }
+    if ('error' in ordOutcome && ordOutcome.error) {
+      console.warn('[RESTORA sync] orders query warning:', ordOutcome.error.message);
+    }
+    if ('error' in notifOutcome && notifOutcome.error) {
+      console.warn('[RESTORA sync] notifications query warning:', notifOutcome.error.message);
+    }
 
     if (Array.isArray(liveTables)) {
       setTables(

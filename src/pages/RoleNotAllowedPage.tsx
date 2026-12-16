@@ -1,7 +1,8 @@
 import React from 'react';
-import { ShieldAlert, ArrowRight, RefreshCw } from 'lucide-react';
+import { ShieldAlert, ArrowRight } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { getDefaultRouteForRole, getLoginRouteForRole } from '../lib/roleGuards';
+import { UNAUTHORIZED_PORTAL_MESSAGE } from '../lib/authErrors';
+import { getDefaultRouteForRole } from '../lib/roleGuards';
 import { ButtonLink } from '../components/ui';
 import { RestoraLogo } from '../components/brand/RestoraLogo';
 import type { UserRole } from '../types';
@@ -31,9 +32,12 @@ export const RoleNotAllowedPage: React.FC<{ requiredRoles?: UserRole[] }> = ({
         </div>
 
         <div className="space-y-2">
-          <h1 className="text-2xl font-bold tracking-tight">Role Not Allowed</h1>
-          <p className="text-sm text-[var(--role-text-muted)] leading-relaxed">
-            You are currently signed in as{' '}
+          <h1 className="text-2xl font-bold tracking-tight">Access Restricted</h1>
+          <p className="text-sm font-semibold text-[#9E3A33] dark:text-[#F4A6A0]">
+            {UNAUTHORIZED_PORTAL_MESSAGE}
+          </p>
+          <p className="text-xs text-[var(--role-text-muted)] leading-relaxed">
+            Signed in as{' '}
             <strong className="text-[var(--role-text)]">
               {role ? ROLE_LABELS[role] : 'Guest'}
             </strong>
@@ -52,14 +56,7 @@ export const RoleNotAllowedPage: React.FC<{ requiredRoles?: UserRole[] }> = ({
 
         <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
           <ButtonLink to={homePath} rightIcon={<ArrowRight className="h-4 w-4" />}>
-            Go to My Workspace
-          </ButtonLink>
-          <ButtonLink
-            to={getLoginRouteForRole(requiredRoles[0])}
-            variant="outline"
-            leftIcon={<RefreshCw className="h-4 w-4" />}
-          >
-            Switch Role Login
+            Go to My Authorized Workspace
           </ButtonLink>
         </div>
       </div>

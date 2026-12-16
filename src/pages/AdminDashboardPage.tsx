@@ -136,13 +136,15 @@ export const AdminDashboardPage: React.FC = () => {
   const [auditLogs, setAuditLogs] = useState<LiveAuditLogRow[]>([]);
   const [livePayments, setLivePayments] = useState<LivePaymentRow[]>([]);
   const [liveRefunds, setLiveRefunds] = useState<LiveRefundRow[]>([]);
+  const [liveReservationCount, setLiveReservationCount] = useState<number>(0);
   const [locationCount, setLocationCount] = useState<number>(0);
 
   const loadAdminSupabase = async () => {
     if (demoAllowed || !isSupabaseConfigured || !supabase) return;
-    const [overviewRes, telemetry] = await Promise.all([
+    const [overviewRes, telemetry, resCountRes] = await Promise.all([
       portalService.getAdminOverview(),
       livePlatformService.fetchAdminTelemetry(),
+      supabase.from('reservations').select('id', { count: 'exact', head: true }),
     ]);
     if (overviewRes.data) {
       setRestaurants(overviewRes.data.restaurants);
@@ -152,6 +154,7 @@ export const AdminDashboardPage: React.FC = () => {
     setLivePayments(telemetry.payments);
     setLiveRefunds(telemetry.refunds);
     setLocationCount(telemetry.locationCount);
+    setLiveReservationCount(resCountRes.count ?? 0);
   };
 
   useEffect(() => {
@@ -317,27 +320,89 @@ export const AdminDashboardPage: React.FC = () => {
     });
   }, [cityFilter, restaurants, search, statusFilter]);
 
+  const liveStaffMembers = useMemo(
+    () =>
+      liveUsers
+        .filter((u) => u.role === 'restaurant_staff')
+        .map((u) => ({
+          id: u.id,
+          fullName: u.full_name || 'Staff Member',
+          email: u.email,
+          role: 'waiter' as const,
+          shift: u.is_active ? 'Active Account' : 'Inactive Account',
+          phone: u.phone ?? '',
+          assignedTables: [] as string[],
+          isActive: u.is_active,
+        })),
+    [liveUsers]
+  );
+
+  const staffSource = demoAllowed ? DEMO_STAFF : liveStaffMembers;
+
   const filteredStaff = useMemo(() => {
-    if (staffRoleFilter === 'all') return DEMO_STAFF;
-    return DEMO_STAFF.filter((st) => st.role === staffRoleFilter);
-  }, [staffRoleFilter]);
+    if (staffRoleFilter === 'all') return staffSource;
+    return staffSource.filter((st) => st.role === staffRoleFilter);
+  }, [staffRoleFilter, staffSource]);
 
   const adminFilterCount =
     (statusFilter !== 'all' ? 1 : 0) +
     (cityFilter !== 'All' ? 1 : 0) +
     (search.trim() ? 1 : 0);
 
+  const liveWeeklyGmvInr = useMemo(
+    () =>
+      Math.round(
+        livePayments.reduce((sum, p) => {
+          const st = String(p.status ?? '').toLowerCase();
+          return st === 'paid' || st === 'captured' || st === 'succeeded' || st === 'paid_demo'
+            ? sum + Number(p.total_cents ?? 0) / 100
+            : sum;
+        }, 0)
+      ),
+    [livePayments]
+  );
+
+  const liveChartSeries = useMemo(() => {
+    if (demoAllowed) return DEMO_OWNER_CHART_DATA;
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const bucket = days.map((day) => ({ day, reservations: 0, revenueInr: 0, guests: 0 }));
+    for (const p of livePayments) {
+      const idx = new Date(p.created_at).getDay();
+      const mapped = idx === 0 ? 6 : idx - 1;
+      bucket[mapped].reservations += 1;
+      bucket[mapped].revenueInr += Math.round(Number(p.total_cents ?? 0) / 100);
+    }
+    return bucket;
+  }, [demoAllowed, livePayments]);
+
   const chartMultiplier = reportPeriod === 'daily' ? 0.35 : reportPeriod === 'monthly' ? 3.8 : 1;
   const scaledChartData = useMemo(
     () =>
-      DEMO_OWNER_CHART_DATA.map((row) => ({
+      liveChartSeries.map((row) => ({
         ...row,
         reservations: Math.round(row.reservations * chartMultiplier),
         revenueInr: Math.round(row.revenueInr * chartMultiplier),
         guests: Math.round(row.guests * chartMultiplier),
       })),
-    [chartMultiplier]
+    [chartMultiplier, liveChartSeries]
   );
+
+  const liveActivityFeed = useMemo(() => {
+    if (demoAllowed) return DEMO_ADMIN_ACTIVITY;
+    return auditLogs.slice(0, 6).map((a) => ({
+      id: a.id,
+      actor: a.actor_role ? a.actor_role.replace(/_/g, ' ') : 'System',
+      timestamp: new Date(a.created_at).toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      action: a.action,
+      target: a.entity_type,
+      city: typeof a.metadata?.city === 'string' ? a.metadata.city : 'RESTORA Network',
+    }));
+  }, [auditLogs, demoAllowed]);
 
   return (
     <RoleShellLayout
@@ -360,21 +425,21 @@ export const AdminDashboardPage: React.FC = () => {
             />
             <GlassStatCard
               label="Registered Diners"
-              numericValue={14820}
-              trend="+12.4%"
-              sublabel="this month"
+              numericValue={demoAllowed ? 14820 : liveUsers.filter((u) => u.role === 'customer').length}
+              trend={demoAllowed ? '+12.4%' : undefined}
+              sublabel={demoAllowed ? 'this month' : 'verified profiles'}
               icon={<Users className="h-5 w-5" />}
             />
             <GlassStatCard
               label="Total Reservations"
-              numericValue={3428}
-              trend="+18%"
-              sublabel="30-day volume"
+              numericValue={demoAllowed ? 3428 : liveReservationCount}
+              trend={demoAllowed ? '+18%' : undefined}
+              sublabel={demoAllowed ? '30-day volume' : 'in Supabase'}
               icon={<CalendarCheck className="h-5 w-5" />}
             />
             <GlassStatCard
               label="Active Staff"
-              numericValue={DEMO_STAFF.filter((s) => s.isActive).length}
+              numericValue={staffSource.filter((s) => s.isActive).length}
               sublabel="Across venues"
               icon={<UserCheck className="h-5 w-5" />}
             />
@@ -385,12 +450,12 @@ export const AdminDashboardPage: React.FC = () => {
               icon={<ClipboardCheck className="h-5 w-5" />}
             />
             <GlassStatCard
-              label="Weekly Sample GMV"
-              numericValue={590700}
+              label={demoAllowed ? 'Weekly Sample GMV' : 'Verified Payment Volume'}
+              numericValue={demoAllowed ? 590700 : liveWeeklyGmvInr}
               prefix="₹"
               formatIndian
-              trend="+14%"
-              sublabel="7 cities"
+              trend={demoAllowed ? '+14%' : undefined}
+              sublabel={demoAllowed ? '7 cities' : 'settled INR'}
               icon={<BarChart3 className="h-5 w-5" />}
             />
           </div>
@@ -403,13 +468,15 @@ export const AdminDashboardPage: React.FC = () => {
                     Platform Reservation Velocity
                   </h2>
                   <p className="text-xs text-[var(--role-text-muted)]">
-                    Weekly sample reservations across partner dining rooms
+                    {demoAllowed
+                      ? 'Weekly sample reservations across partner dining rooms'
+                      : 'Live weekly payment & booking activity from Supabase'}
                   </p>
                 </div>
               </div>
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={DEMO_OWNER_CHART_DATA}>
+                  <AreaChart data={liveChartSeries}>
                     <defs>
                       <linearGradient id="mochaArea" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#6F4E37" stopOpacity={0.45} />
@@ -440,25 +507,31 @@ export const AdminDashboardPage: React.FC = () => {
                 <Activity className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0]" />
               </div>
               <div className="space-y-3">
-                {DEMO_ADMIN_ACTIVITY.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-3.5 rounded-2xl bg-white/65 dark:bg-white/6 border border-[#6F4E37]/10 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                        {item.actor}
-                      </span>
-                      <span className="text-[10px] text-[var(--role-text-muted)]">
-                        {item.timestamp}
-                      </span>
+                {liveActivityFeed.length === 0 ? (
+                  <p className="py-8 text-center text-xs text-[var(--role-text-muted)]">
+                    No live audit events recorded yet.
+                  </p>
+                ) : (
+                  liveActivityFeed.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-2xl bg-white/65 dark:bg-white/6 border border-[#6F4E37]/10 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] capitalize">
+                          {item.actor}
+                        </span>
+                        <span className="text-[10px] text-[var(--role-text-muted)]">
+                          {item.timestamp}
+                        </span>
+                      </div>
+                      <p className="text-[var(--role-text-muted)] mt-1">{item.action}</p>
+                      <p className="text-[11px] font-semibold text-[#6F4E37] dark:text-[#E6E0F0] mt-1">
+                        {item.target} · {item.city}
+                      </p>
                     </div>
-                    <p className="text-[var(--role-text-muted)] mt-1">{item.action}</p>
-                    <p className="text-[11px] font-semibold text-[#6F4E37] dark:text-[#E6E0F0] mt-1">
-                      {item.target} · {item.city}
-                    </p>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </GlassCard>
           </div>
@@ -993,7 +1066,7 @@ export const AdminDashboardPage: React.FC = () => {
                 Platform Hospitality Staff Roster
               </h2>
               <p className="text-xs text-[var(--role-text-muted)]">
-                Showing {filteredStaff.length} of {DEMO_STAFF.length} active hospitality specialists
+                Showing {filteredStaff.length} of {staffSource.length} active hospitality specialists
               </p>
             </div>
             <div className="w-full sm:w-56">
@@ -1006,45 +1079,51 @@ export const AdminDashboardPage: React.FC = () => {
                   setStaffRoleFilter(val as 'all' | 'waiter' | 'host' | 'kitchen')
                 }
                 options={[
-                  { value: 'all', label: 'All Staff Roles', badge: `${DEMO_STAFF.length}` },
+                  { value: 'all', label: 'All Staff Roles', badge: `${staffSource.length}` },
                   {
                     value: 'waiter',
                     label: 'Floor Waiters',
-                    badge: `${DEMO_STAFF.filter((s) => s.role === 'waiter').length}`,
+                    badge: `${staffSource.filter((s) => s.role === 'waiter').length}`,
                   },
                   {
                     value: 'host',
                     label: 'Concierge Hosts',
-                    badge: `${DEMO_STAFF.filter((s) => s.role === 'host').length}`,
+                    badge: `${staffSource.filter((s) => s.role === 'host').length}`,
                   },
                   {
                     value: 'kitchen',
                     label: 'Kitchen Brigade',
-                    badge: `${DEMO_STAFF.filter((s) => s.role === 'kitchen').length}`,
+                    badge: `${staffSource.filter((s) => s.role === 'kitchen').length}`,
                   },
                 ]}
               />
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredStaff.map((st) => (
-              <div
-                key={st.id}
-                className="p-4 rounded-2xl bg-white/65 dark:bg-white/6 border border-[#6F4E37]/12 flex items-center justify-between gap-3"
-              >
-                <div>
-                  <p className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                    {st.fullName}
-                  </p>
-                  <p className="text-xs text-[var(--role-text-muted)]">{st.email}</p>
-                  <p className="text-[11px] text-[#6F4E37] dark:text-[#E6E0F0] mt-1">{st.shift}</p>
+          {filteredStaff.length === 0 ? (
+            <p className="py-8 text-center text-xs text-[var(--role-text-muted)]">
+              No live staff profiles found for this filter yet.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {filteredStaff.map((st) => (
+                <div
+                  key={st.id}
+                  className="p-4 rounded-2xl bg-white/65 dark:bg-white/6 border border-[#6F4E37]/12 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                      {st.fullName}
+                    </p>
+                    <p className="text-xs text-[var(--role-text-muted)]">{st.email}</p>
+                    <p className="text-[11px] text-[#6F4E37] dark:text-[#E6E0F0] mt-1">{st.shift}</p>
+                  </div>
+                  <span className="px-3 py-1 rounded-xl bg-[#E6E0F0]/80 dark:bg-white/10 text-xs font-bold capitalize text-[#4A3323] dark:text-[#E6E0F0]">
+                    {st.role}
+                  </span>
                 </div>
-                <span className="px-3 py-1 rounded-xl bg-[#E6E0F0]/80 dark:bg-white/10 text-xs font-bold capitalize text-[#4A3323] dark:text-[#E6E0F0]">
-                  {st.role}
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </GlassCard>
       )}
 

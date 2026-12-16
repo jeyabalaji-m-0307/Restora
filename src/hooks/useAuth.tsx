@@ -3,18 +3,28 @@ import type { Session, User } from '@supabase/supabase-js';
 import { buildAuthRedirectUrl } from '../config/appUrl';
 import { isDemoModeEnabled } from '../config/environment';
 import {
+  SUSPENDED_ACCOUNT_MESSAGE,
   isDuplicateEmailResponse,
   isEmailNotConfirmedError,
   mapAuthErrorMessage,
 } from '../lib/authErrors';
+import {
+  PORTAL_ALLOWED_ROLES,
+  type AuthPortalKey,
+} from '../lib/roleGuards';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { Profile, UserRole } from '../types';
 
 interface AuthActionResult {
   error: string | null;
   role?: UserRole;
+  allowedPortals?: AuthPortalKey[];
   requiresEmailConfirmation?: boolean;
   isDuplicateEmail?: boolean;
+}
+
+interface SignInOptions {
+  rememberSession?: boolean;
 }
 
 interface AuthContextValue {
@@ -22,12 +32,13 @@ interface AuthContextValue {
   session: Session | null;
   profile: Profile | null;
   role: UserRole | null;
+  allowedPortals: AuthPortalKey[];
   loading: boolean;
   isAuthenticated: boolean;
   isPasswordRecovery: boolean;
   isDemoSession: boolean;
   isDemoAvailable: boolean;
-  signIn: (email: string, password: string) => Promise<AuthActionResult>;
+  signIn: (email: string, password: string, options?: SignInOptions) => Promise<AuthActionResult>;
   signUp: (
     fullName: string,
     email: string,
@@ -56,6 +67,50 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 const DEMO_ROLE_STORAGE_KEY = 'restora_demo_role';
 const DEMO_IDENTITY_STORAGE_KEY = 'restora_demo_identity';
+const REMEMBER_SESSION_KEY = 'restora_remember_session';
+const SESSION_TAB_ALIVE_KEY = 'restora_tab_alive';
+
+function isProfileAccountActive(profile: Profile | null | undefined): boolean {
+  if (!profile) return false;
+  if (!profile.is_active) return false;
+  if (profile.account_status && profile.account_status !== 'active') return false;
+  return true;
+}
+
+function deriveAllowedPortalsForRole(role: UserRole | null | undefined): AuthPortalKey[] {
+  if (!role) return [];
+  return (Object.keys(PORTAL_ALLOWED_ROLES) as AuthPortalKey[]).filter((portalKey) =>
+    PORTAL_ALLOWED_ROLES[portalKey].includes(role)
+  );
+}
+
+async function fetchServerAuthContext(): Promise<{
+  allowedPortals: AuthPortalKey[] | null;
+  isActive: boolean;
+} | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.rpc('get_my_auth_context');
+    if (error || !data || typeof data !== 'object') return null;
+    const raw = data as {
+      authenticated?: boolean;
+      is_active?: boolean;
+      account_status?: string;
+      allowed_portals?: unknown;
+    };
+    if (!raw.authenticated) return null;
+    const active = Boolean(raw.is_active !== false && (!raw.account_status || raw.account_status === 'active'));
+    const validKeys = new Set<AuthPortalKey>(['admin', 'owner', 'staff', 'customer']);
+    const parsedPortals = Array.isArray(raw.allowed_portals)
+      ? (raw.allowed_portals.filter(
+          (item): item is AuthPortalKey => typeof item === 'string' && validKeys.has(item as AuthPortalKey)
+        ))
+      : null;
+    return { allowedPortals: parsedPortals, isActive: active };
+  } catch {
+    return null;
+  }
+}
 
 const DEMO_PROFILES: Record<UserRole, Profile> = {
   customer: {
@@ -168,6 +223,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [allowedPortals, setAllowedPortals] = useState<AuthPortalKey[]>([]);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [demoRole, setDemoRole] = useState<UserRole | null>(() => readStoredDemoRole());
   const [demoIdentity, setDemoIdentity] = useState<{ fullName?: string; email?: string } | null>(
@@ -186,10 +242,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loadProfile = useCallback(async (authUser: User | null | undefined): Promise<Profile | null> => {
     if (!authUser?.id || !supabase) {
       setProfile(null);
+      setAllowedPortals([]);
       return null;
     }
-    const row = await ensureProfileRow(authUser);
+    const [row, serverCtx] = await Promise.all([
+      ensureProfileRow(authUser),
+      fetchServerAuthContext(),
+    ]);
+    if (row && (!isProfileAccountActive(row) || (serverCtx && !serverCtx.isActive))) {
+      await supabase.auth.signOut();
+      setSession(null);
+      setUser(null);
+      setProfile(null);
+      setAllowedPortals([]);
+      return { ...row, is_active: false };
+    }
     setProfile(row);
+    setAllowedPortals(
+      serverCtx?.allowedPortals ?? deriveAllowedPortalsForRole(row?.role)
+    );
     return row;
   }, []);
 
@@ -244,13 +315,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       initialResolvedRef.current = true;
       setSession(data.session);
       if (data.session?.user && supabase) {
-        const { data: liveUserRes } = await supabase.auth.getUser();
-        const authoritativeUser = liveUserRes?.user ?? data.session.user;
-        setUser(authoritativeUser);
-        await loadProfile(authoritativeUser);
+        let ephemeralExpired = false;
+        try {
+          if (
+            window.localStorage.getItem(REMEMBER_SESSION_KEY) === '0' &&
+            !window.sessionStorage.getItem(SESSION_TAB_ALIVE_KEY)
+          ) {
+            ephemeralExpired = true;
+          } else {
+            window.sessionStorage.setItem(SESSION_TAB_ALIVE_KEY, '1');
+          }
+        } catch {
+          // ignore storage errors
+        }
+
+        if (ephemeralExpired) {
+          await supabase.auth.signOut();
+          setSession(null);
+          setUser(null);
+          setProfile(null);
+          setAllowedPortals([]);
+          if (mounted) setLoading(false);
+          return;
+        }
+
+        const { data: liveUserRes, error: liveUserErr } = await supabase.auth.getUser();
+        if (liveUserErr || !liveUserRes?.user) {
+          await supabase.auth.signOut();
+          setSession(null);
+          setUser(null);
+          setProfile(null);
+          setAllowedPortals([]);
+        } else {
+          setUser(liveUserRes.user);
+          await loadProfile(liveUserRes.user);
+        }
       } else {
         setUser(null);
         setProfile(null);
+        setAllowedPortals([]);
       }
       if (mounted) setLoading(false);
     });
@@ -295,10 +398,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const signIn = useCallback(
-    async (email: string, password: string): Promise<AuthActionResult> => {
+    async (
+      email: string,
+      password: string,
+      options?: SignInOptions
+    ): Promise<AuthActionResult> => {
       if (!isSupabaseConfigured || !supabase) {
         return {
-          error: 'Authentication service is not configured. Check your Supabase environment settings.',
+          error: 'Authentication is temporarily unavailable. Please try again.',
         };
       }
 
@@ -316,10 +423,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           };
         }
 
+        if (!data.user || !data.session) {
+          return { error: 'Authentication is temporarily unavailable. Please try again.' };
+        }
+
+        try {
+          const remember = options?.rememberSession !== false;
+          window.localStorage.setItem(REMEMBER_SESSION_KEY, remember ? '1' : '0');
+          window.sessionStorage.setItem(SESSION_TAB_ALIVE_KEY, '1');
+        } catch {
+          // ignore storage errors
+        }
+
         const loaded = await loadProfile(data.user);
-        if (loaded && !loaded.is_active) {
+        if (!loaded) {
           await supabase.auth.signOut();
-          return { error: 'Your account has been deactivated. Please contact support.' };
+          return { error: 'Authentication is temporarily unavailable. Please try again.' };
+        }
+        if (!isProfileAccountActive(loaded)) {
+          await supabase.auth.signOut();
+          return { error: SUSPENDED_ACCOUNT_MESSAGE };
         }
 
         setSession(data.session);
@@ -332,7 +455,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // ignore
         }
 
-        return { error: null, role: loaded?.role ?? 'customer' };
+        return {
+          error: null,
+          role: loaded.role,
+          allowedPortals: deriveAllowedPortalsForRole(loaded.role),
+        };
       } catch (err) {
         return {
           error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
@@ -438,6 +565,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       window.localStorage.removeItem(DEMO_ROLE_STORAGE_KEY);
       window.localStorage.removeItem(DEMO_IDENTITY_STORAGE_KEY);
+      window.localStorage.removeItem(REMEMBER_SESSION_KEY);
+      window.sessionStorage.removeItem(SESSION_TAB_ALIVE_KEY);
     } catch {
       // ignore
     }
@@ -447,6 +576,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSession(null);
     setUser(null);
     setProfile(null);
+    setAllowedPortals([]);
   }, []);
 
   const requestPasswordReset = useCallback(async (email: string): Promise<AuthActionResult> => {
@@ -655,6 +785,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         session,
         profile: effectiveProfile,
         role: effectiveProfile?.role ?? null,
+        allowedPortals: hasLiveSession
+          ? allowedPortals
+          : deriveAllowedPortalsForRole(effectiveProfile?.role),
         loading,
         isAuthenticated: hasLiveSession || isDemoSession,
         isPasswordRecovery,

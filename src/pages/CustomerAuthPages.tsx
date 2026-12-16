@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { UnifiedAuthFooterStrip } from '../components/auth/UnifiedAuthFooterStrip';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { z } from 'zod';
 import {
   AlertCircle,
-  ArrowLeft,
+  ArrowRight,
   BookmarkCheck,
   CheckCircle2,
   Eye,
@@ -18,19 +18,19 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
-import { RestoraLogo } from '../components/brand/RestoraLogo';
+import { SplitPortalAuthShell } from '../components/auth/SplitPortalAuthShell';
 import {
   CrystalPrimaryButton,
   CrystalSecondaryButton,
-  GlassCard,
   GlassInput,
 } from '../components/crystal';
 import { useToast } from '../components/ui';
 import { LOGIN_SCENES } from '../config/media';
 import { useAuth } from '../hooks/useAuth';
-import { isSupabaseConfigured } from '../lib/supabase';
-import { sanitizeRedirectPath } from '../lib/roleGuards';
+import { UNAUTHORIZED_PORTAL_MESSAGE } from '../lib/authErrors';
 import { COUNTRY_CALLING_CODES, normalizeToE164Phone } from '../lib/indianPhone';
+import { canAccessPortal, sanitizeRedirectPath } from '../lib/roleGuards';
+import { isSupabaseConfigured } from '../lib/supabase';
 import {
   customerRegisterSchema,
   forgotPasswordSchema,
@@ -42,61 +42,17 @@ const customerLoginSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters.'),
 });
 
-const AuthBackdropShell: React.FC<{
-  title: string;
-  subtitle: string;
-  children: React.ReactNode;
-}> = ({ title, subtitle, children }) => (
-  <div className="min-h-screen relative isolate flex items-center justify-center p-4 sm:p-8 overflow-hidden">
-    <img
-      src={LOGIN_SCENES.customer.src}
-      alt={LOGIN_SCENES.customer.alt}
-      className="absolute inset-0 h-full w-full object-cover z-0 pointer-events-none"
-    />
-    <div className="absolute inset-0 bg-gradient-to-br from-[#241811]/82 via-[#3B281B]/68 to-[#241811]/88 z-0 pointer-events-none" />
-
-    <div className="relative z-10 w-full max-w-md space-y-5">
-      <div className="flex items-center justify-between">
-        <Link to="/" className="inline-flex items-center">
-          <RestoraLogo size="md" light />
-        </Link>
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E6E0F0] hover:text-white"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back Home</span>
-        </Link>
-      </div>
-
-      <GlassCard variant="strong" className="p-7 sm:p-8 space-y-6">
-        <div className="space-y-1.5">
-          <h1 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">{title}</h1>
-          <p className="text-xs text-[var(--role-text-muted)] leading-relaxed">{subtitle}</p>
-        </div>
-        {children}
-      </GlassCard>
-
-      <div className="text-center text-xs text-[#E5E4E2]/80 space-x-3">
-        <Link to="/owner" className="hover:text-white underline-offset-4 hover:underline">
-          Owner Portal
-        </Link>
-        <span>·</span>
-        <Link to="/staff" className="hover:text-white underline-offset-4 hover:underline">
-          Staff Portal
-        </Link>
-        <span>·</span>
-        <Link to="/admin" className="hover:text-white underline-offset-4 hover:underline">
-          Admin Console
-        </Link>
-      </div>
-    </div>
-  </div>
-);
+function resolveIsolatedRecoveryLoginPath(portalParam: string | null): string {
+  if (portalParam === 'admin') return '/admin/login';
+  if (portalParam === 'owner') return '/owner/login';
+  if (portalParam === 'staff') return '/staff/login';
+  return '/login';
+}
 
 export const CustomerLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const prefersReducedMotion = useReducedMotion();
   const {
     demoLogin,
     isAuthenticated,
@@ -104,7 +60,9 @@ export const CustomerLoginPage: React.FC = () => {
     isDemoSession,
     loading: authLoading,
     resendConfirmation,
+    role,
     signIn,
+    signOut,
   } = useAuth();
   const { toast } = useToast();
 
@@ -114,23 +72,30 @@ export const CustomerLoginPage: React.FC = () => {
   const [email, setEmail] = useState(isDemoAvailable ? 'ananya.sharma@restora.demo' : '');
   const [password, setPassword] = useState(isDemoAvailable ? 'restora123' : '');
   const [showPass, setShowPass] = useState(false);
+  const [rememberSession, setRememberSession] = useState(true);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [needsVerification, setNeedsVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Restore / complete redirect when landing from a Supabase email confirmation link
   useEffect(() => {
-    if (!authLoading && isAuthenticated && !isDemoSession) {
+    if (
+      !authLoading &&
+      isAuthenticated &&
+      !isDemoSession &&
+      canAccessPortal(role, 'customer')
+    ) {
       navigate(returnTarget, { replace: true });
     }
-  }, [authLoading, isAuthenticated, isDemoSession, navigate, returnTarget]);
+  }, [authLoading, isAuthenticated, isDemoSession, navigate, returnTarget, role]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+
     const parsed = customerLoginSchema.safeParse({ email, password });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Invalid credentials.');
+      setError(parsed.error.issues[0]?.message ?? 'Please enter valid credentials.');
       return;
     }
     setError(null);
@@ -139,11 +104,18 @@ export const CustomerLoginPage: React.FC = () => {
 
     const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
     if (isSupabaseConfigured && !canDemoBypass) {
-      const res = await signIn(email, password);
+      const res = await signIn(parsed.data.email, parsed.data.password, {
+        rememberSession,
+      });
       setLoading(false);
       if (res.error) {
         setError(res.error);
         setNeedsVerification(Boolean(res.requiresEmailConfirmation));
+        return;
+      }
+      if (!canAccessPortal(res.role, 'customer')) {
+        await signOut();
+        setError(UNAUTHORIZED_PORTAL_MESSAGE);
         return;
       }
       toast({
@@ -159,12 +131,12 @@ export const CustomerLoginPage: React.FC = () => {
 
     if (!isDemoAvailable) {
       setLoading(false);
-      setError('Authentication backend is unavailable. Please try again shortly.');
+      setError('Authentication is temporarily unavailable. Please try again.');
       return;
     }
 
     window.setTimeout(() => {
-      demoLogin('customer', { email });
+      demoLogin('customer', { email: parsed.data.email });
       setLoading(false);
       toast({
         title: 'Welcome back to RESTORA',
@@ -192,9 +164,16 @@ export const CustomerLoginPage: React.FC = () => {
   };
 
   return (
-    <AuthBackdropShell
-      title="Customer Sign In"
-      subtitle="Access your reservations, table orders, payment history, and saved RESTORA destinations."
+    <SplitPortalAuthShell
+      portalBadge="RESTORA · Guest & Dining Experience"
+      portalIcon={<Sparkles className="h-3.5 w-3.5" />}
+      leftHeading="Discover Exceptional Dining"
+      leftDescription="Reserve signature tables, explore curated regional menus across India, and experience personalized dining."
+      backgroundSrc={LOGIN_SCENES.customer.src}
+      backgroundAlt={LOGIN_SCENES.customer.alt}
+      cardHeading="Welcome to RESTORA"
+      cardSubtitle="Discover exceptional dining experiences."
+      allowStorefrontLogoLink
     >
       {nextPath && (
         <div className="rounded-2xl p-3.5 bg-[#E6E0F0]/75 dark:bg-white/10 border border-[#6F4E37]/20 flex items-start gap-2.5 text-xs text-[#2C1E15] dark:text-[#F4F1F8]">
@@ -208,7 +187,7 @@ export const CustomerLoginPage: React.FC = () => {
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <GlassInput
-          label="Email Address"
+          label="Email"
           type="email"
           autoComplete="email"
           value={email}
@@ -217,6 +196,7 @@ export const CustomerLoginPage: React.FC = () => {
           leftIcon={<Mail className="h-4 w-4" />}
           data-testid="login-email-input"
         />
+
         <GlassInput
           label="Password"
           type={showPass ? 'text' : 'password'}
@@ -231,18 +211,34 @@ export const CustomerLoginPage: React.FC = () => {
               type="button"
               onClick={() => setShowPass((v) => !v)}
               aria-label={showPass ? 'Hide password' : 'Show password'}
-              className="text-[#6F4E37] dark:text-[#E6E0F0] cursor-pointer"
+              className="text-[#6F4E37] dark:text-[#E6E0F0] hover:opacity-80 transition-opacity cursor-pointer"
             >
-              {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={showPass ? 'hide' : 'show'}
+                  initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.8 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.8 }}
+                  transition={{ duration: 0.14 }}
+                  className="inline-flex"
+                >
+                  {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </motion.span>
+              </AnimatePresence>
             </button>
           }
         />
 
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-[var(--role-text-muted)] inline-flex items-center gap-1">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
-            Secured by Supabase Auth
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <label className="inline-flex items-center gap-2 cursor-pointer select-none text-[var(--role-text-muted)]">
+            <input
+              type="checkbox"
+              checked={rememberSession}
+              onChange={(e) => setRememberSession(e.target.checked)}
+              className="h-3.5 w-3.5 rounded accent-[#6F4E37] cursor-pointer"
+            />
+            <span>Remember session</span>
+          </label>
           <Link
             to="/forgot-password"
             className="font-semibold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
@@ -251,41 +247,48 @@ export const CustomerLoginPage: React.FC = () => {
           </Link>
         </div>
 
-        {error && (
-          <div
-            role="alert"
-            className="rounded-2xl p-3.5 bg-[#9E3A33]/12 border border-[#9E3A33]/25 space-y-2"
-          >
-            <p className="text-xs font-semibold text-[#9E3A33] dark:text-[#F4A6A0] flex items-start gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </p>
-            {needsVerification && (
-              <div className="flex flex-wrap items-center gap-2">
-                <CrystalSecondaryButton
-                  size="sm"
-                  onClick={handleResendVerification}
-                  isLoading={resending}
-                  leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-                >
-                  Resend Verification Email
-                </CrystalSecondaryButton>
-                <Link
-                  to={`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`}
-                  className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
-                >
-                  Open Verification Hub →
-                </Link>
-              </div>
-            )}
-          </div>
-        )}
+        <AnimatePresence>
+          {error && (
+            <motion.div
+              role="alert"
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="rounded-2xl p-3.5 bg-[#9E3A33]/12 border border-[#9E3A33]/25 space-y-2"
+            >
+              <p className="text-xs font-semibold text-[#9E3A33] dark:text-[#F4A6A0] flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </p>
+              {needsVerification && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <CrystalSecondaryButton
+                    size="sm"
+                    onClick={handleResendVerification}
+                    isLoading={resending}
+                    leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                  >
+                    Resend Verification Email
+                  </CrystalSecondaryButton>
+                  <Link
+                    to={`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`}
+                    className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+                  >
+                    Open Verification Hub →
+                  </Link>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <CrystalPrimaryButton
           type="submit"
           size="lg"
           className="w-full"
           isLoading={loading}
+          disabled={loading}
+          rightIcon={<ArrowRight className="h-4 w-4" />}
           data-testid="login-submit-btn"
         >
           Sign In
@@ -311,28 +314,29 @@ export const CustomerLoginPage: React.FC = () => {
         )}
       </form>
 
-      <p className="text-xs text-center text-[var(--role-text-muted)]">
-        New to RESTORA?{' '}
-        <Link
-          to={nextPath ? `/register?next=${encodeURIComponent(nextPath)}` : '/register'}
-          className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
-        >
-          Create an account
-        </Link>
-      </p>
-
-      <UnifiedAuthFooterStrip
-        activeSection="customer"
-        nextPath={nextPath}
-        showForgotPassword={false}
-      />
-    </AuthBackdropShell>
+      <div className="space-y-3 pt-2 border-t border-[#6F4E37]/14 dark:border-white/10">
+        <p className="text-xs text-center text-[var(--role-text-muted)]">
+          New to RESTORA?{' '}
+          <Link
+            to={nextPath ? `/register?next=${encodeURIComponent(nextPath)}` : '/register'}
+            className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+          >
+            Create an account
+          </Link>
+        </p>
+        <div className="flex items-center justify-center gap-1.5 text-[11px] text-[var(--role-text-muted)] text-center">
+          <ShieldCheck className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0" />
+          <span>Protected by Supabase Auth &amp; Row Level Security</span>
+        </div>
+      </div>
+    </SplitPortalAuthShell>
   );
 };
 
 export const CustomerRegisterPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const prefersReducedMotion = useReducedMotion();
   const { demoLogin, isDemoAvailable, resendConfirmation, signUp } = useAuth();
   const { toast } = useToast();
 
@@ -359,6 +363,8 @@ export const CustomerRegisterPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+
     const phoneCheck = normalizeToE164Phone(phone, countryCode);
     if (!phoneCheck.valid || !phoneCheck.e164) {
       setError(phoneCheck.error ?? 'Please enter a valid 10-digit mobile number.');
@@ -458,9 +464,16 @@ export const CustomerRegisterPage: React.FC = () => {
 
   if (awaitingVerifyEmail) {
     return (
-      <AuthBackdropShell
-        title="Verify Your Email"
-        subtitle="One quick confirmation step before signing in to RESTORA."
+      <SplitPortalAuthShell
+        portalBadge="RESTORA · Email Verification"
+        portalIcon={<MailCheck className="h-3.5 w-3.5" />}
+        leftHeading="Verify Your Account"
+        leftDescription="Complete your quick email verification step to activate bookings and personalized dining."
+        backgroundSrc={LOGIN_SCENES.customer.src}
+        backgroundAlt={LOGIN_SCENES.customer.alt}
+        cardHeading="Verify Your Email"
+        cardSubtitle="One quick confirmation step before signing in to RESTORA."
+        allowStorefrontLogoLink
       >
         <div className="space-y-4" data-testid="email-verification-screen">
           <div className="rounded-2xl p-4 bg-emerald-500/12 border border-emerald-500/25 flex items-start gap-3">
@@ -496,14 +509,21 @@ export const CustomerRegisterPage: React.FC = () => {
             </CrystalSecondaryButton>
           </div>
         </div>
-      </AuthBackdropShell>
+      </SplitPortalAuthShell>
     );
   }
 
   return (
-    <AuthBackdropShell
-      title="Create Your Account"
-      subtitle="Join RESTORA to reserve exact tables, order via table QR, and manage your dining profile."
+    <SplitPortalAuthShell
+      portalBadge="RESTORA · Guest Registration"
+      portalIcon={<Sparkles className="h-3.5 w-3.5" />}
+      leftHeading="Create Your Dining Profile"
+      leftDescription="Enjoy seamless table reservations, saved Indian favorites, QR table ordering, and instant confirmation updates."
+      backgroundSrc={LOGIN_SCENES.customer.src}
+      backgroundAlt={LOGIN_SCENES.customer.alt}
+      cardHeading="Create Your Account"
+      cardSubtitle="Join RESTORA as a guest diner."
+      allowStorefrontLogoLink
     >
       {nextPath && (
         <div className="rounded-2xl p-3.5 bg-[#E6E0F0]/75 dark:bg-white/10 border border-[#6F4E37]/20 flex items-start gap-2.5 text-xs text-[#2C1E15] dark:text-[#F4F1F8]">
@@ -521,12 +541,13 @@ export const CustomerRegisterPage: React.FC = () => {
           autoComplete="name"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
-          placeholder="Ananya Sharma"
+          placeholder="Your full name"
           leftIcon={<User className="h-4 w-4" />}
           data-testid="register-name-input"
         />
+
         <GlassInput
-          label="Email Address"
+          label="Email"
           type="email"
           autoComplete="email"
           value={email}
@@ -535,6 +556,7 @@ export const CustomerRegisterPage: React.FC = () => {
           leftIcon={<Mail className="h-4 w-4" />}
           data-testid="register-email-input"
         />
+
         <div className="space-y-1.5">
           <label className="block text-xs font-semibold text-[#4A3323] dark:text-[#E6E0F0]">
             Mobile Number (India +91 default)
@@ -575,11 +597,12 @@ export const CustomerRegisterPage: React.FC = () => {
               }`}
             >
               {normalizedPhoneResult.valid
-                ? `Normalized E.164 format: ${normalizedPhoneResult.e164} · SMS OTP verified after signup inside Profile`
+                ? `Normalized E.164 format: ${normalizedPhoneResult.e164}`
                 : normalizedPhoneResult.error}
             </p>
           )}
         </div>
+
         <GlassInput
           label="Password"
           type={showPass ? 'text' : 'password'}
@@ -594,12 +617,13 @@ export const CustomerRegisterPage: React.FC = () => {
               type="button"
               onClick={() => setShowPass((v) => !v)}
               aria-label={showPass ? 'Hide password' : 'Show password'}
-              className="text-[#6F4E37] dark:text-[#E6E0F0] cursor-pointer"
+              className="text-[#6F4E37] dark:text-[#E6E0F0] hover:opacity-80 transition-opacity cursor-pointer"
             >
               {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           }
         />
+
         <GlassInput
           label="Confirm Password"
           type={showPass ? 'text' : 'password'}
@@ -615,12 +639,9 @@ export const CustomerRegisterPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-1.5 px-3 py-2.5 rounded-xl bg-white/55 dark:bg-white/5 border border-[#6F4E37]/15 text-[11px]">
             {[
               { ok: password.length >= 8, label: '8+ characters' },
-              { ok: /[A-Z]/.test(password), label: '1 uppercase (A-Z)' },
-              { ok: /[0-9]/.test(password), label: '1 number (0-9)' },
-              {
-                ok: password.length > 0 && password === confirmPassword,
-                label: 'Passwords match',
-              },
+              { ok: /[A-Z]/.test(password), label: '1 uppercase letter' },
+              { ok: /[0-9]/.test(password), label: '1 number' },
+              { ok: password.length > 0 && password === confirmPassword, label: 'Passwords match' },
             ].map((rule) => (
               <span
                 key={rule.label}
@@ -677,52 +698,59 @@ export const CustomerRegisterPage: React.FC = () => {
           </span>
         </label>
 
-        {error && (
-          <div
-            role="alert"
-            className="rounded-2xl p-3 bg-[#9E3A33]/12 border border-[#9E3A33]/25 text-xs font-semibold text-[#9E3A33] dark:text-[#F4A6A0] flex items-start gap-2"
-          >
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <p className="text-[11px] text-[var(--role-text-muted)] inline-flex items-center gap-1.5">
-          <ShieldCheck className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
-          <span>Secured with Supabase Authentication &amp; Row Level Security</span>
-        </p>
+        <AnimatePresence>
+          {error && (
+            <motion.div
+              role="alert"
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="rounded-2xl p-3 bg-[#9E3A33]/12 border border-[#9E3A33]/25 text-xs font-semibold text-[#9E3A33] dark:text-[#F4A6A0] flex items-start gap-2"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <CrystalPrimaryButton
           type="submit"
           size="lg"
           className="w-full"
           isLoading={loading}
+          disabled={loading}
           data-testid="register-submit-btn"
         >
           Create Account
         </CrystalPrimaryButton>
       </form>
 
-      <p className="text-xs text-center text-[var(--role-text-muted)]">
-        Already have an account?{' '}
-        <Link
-          to={nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login'}
-          className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
-        >
-          Sign in
-        </Link>
-      </p>
-
-      <UnifiedAuthFooterStrip
-        activeSection="register"
-        nextPath={nextPath}
-        showForgotPassword={false}
-      />
-    </AuthBackdropShell>
+      <div className="space-y-3 pt-2 border-t border-[#6F4E37]/14 dark:border-white/10">
+        <p className="text-xs text-center text-[var(--role-text-muted)]">
+          Already have an account?{' '}
+          <Link
+            to={nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login'}
+            className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+          >
+            Sign in
+          </Link>
+        </p>
+        <div className="flex items-center justify-center gap-1.5 text-[11px] text-[var(--role-text-muted)] text-center">
+          <ShieldCheck className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0" />
+          <span>Customer registration only · Protected by Supabase Auth &amp; RLS</span>
+        </div>
+      </div>
+    </SplitPortalAuthShell>
   );
 };
 
 export const CustomerForgotPasswordPage: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const portalParam = searchParams.get('portal');
+  const isOperatorRecovery =
+    portalParam === 'admin' || portalParam === 'owner' || portalParam === 'staff';
+  const backLoginPath = resolveIsolatedRecoveryLoginPath(portalParam);
+
   const { requestPasswordReset } = useAuth();
   const { toast } = useToast();
   const [email, setEmail] = useState('');
@@ -732,9 +760,11 @@ export const CustomerForgotPasswordPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+
     const parsed = forgotPasswordSchema.safeParse({ email });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Invalid email');
+      setError(parsed.error.issues[0]?.message ?? 'Please enter a valid email address.');
       return;
     }
     setError(null);
@@ -757,9 +787,24 @@ export const CustomerForgotPasswordPage: React.FC = () => {
   };
 
   return (
-    <AuthBackdropShell
-      title="Forgot Password"
-      subtitle="Enter your registered email address to receive a secure password reset link."
+    <SplitPortalAuthShell
+      portalBadge="RESTORA · Account Recovery"
+      portalIcon={<Lock className="h-3.5 w-3.5" />}
+      leftHeading="Account Security & Recovery"
+      leftDescription="Reset your RESTORA credentials safely through verified Supabase Authentication recovery."
+      backgroundSrc={
+        portalParam === 'admin'
+          ? LOGIN_SCENES.admin.src
+          : portalParam === 'owner'
+          ? LOGIN_SCENES.owner.src
+          : portalParam === 'staff'
+          ? LOGIN_SCENES.staff.src
+          : LOGIN_SCENES.customer.src
+      }
+      backgroundAlt="RESTORA Recovery"
+      cardHeading="Forgot Password"
+      cardSubtitle="Enter your registered email address to receive a secure password reset link."
+      allowStorefrontLogoLink={!isOperatorRecovery}
     >
       {sentEmail ? (
         <div className="space-y-4">
@@ -771,7 +816,7 @@ export const CustomerForgotPasswordPage: React.FC = () => {
             </span>
           </div>
           <Link
-            to="/login"
+            to={backLoginPath}
             className="crystal-mocha-surface h-11 rounded-2xl text-sm font-semibold text-white flex items-center justify-center"
           >
             Return to Sign In
@@ -780,7 +825,7 @@ export const CustomerForgotPasswordPage: React.FC = () => {
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <GlassInput
-            label="Email Address"
+            label="Email"
             type="email"
             autoComplete="email"
             value={email}
@@ -791,24 +836,33 @@ export const CustomerForgotPasswordPage: React.FC = () => {
           {error && (
             <p className="text-xs font-semibold text-[#9E3A33] dark:text-[#F4A6A0]">{error}</p>
           )}
-          <CrystalPrimaryButton type="submit" size="lg" className="w-full" isLoading={loading}>
+          <CrystalPrimaryButton
+            type="submit"
+            size="lg"
+            className="w-full"
+            isLoading={loading}
+            disabled={loading}
+          >
             Send Reset Link
           </CrystalPrimaryButton>
           <p className="text-xs text-center text-[var(--role-text-muted)]">
             Remembered your password?{' '}
-            <Link to="/login" className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline">
+            <Link
+              to={backLoginPath}
+              className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+            >
               Back to Sign In
             </Link>
           </p>
         </form>
       )}
-    </AuthBackdropShell>
+    </SplitPortalAuthShell>
   );
 };
 
 export const CustomerResetPasswordPage: React.FC = () => {
   const navigate = useNavigate();
-  const { isAuthenticated, loading: authLoading, updatePassword } = useAuth();
+  const { isAuthenticated, loading: authLoading, role, updatePassword } = useAuth();
   const { toast } = useToast();
 
   useEffect(() => {
@@ -823,13 +877,14 @@ export const CustomerResetPasswordPage: React.FC = () => {
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [termsAccepted, setTermsAccepted] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+
     const parsed = resetPasswordSchema.safeParse({ password, confirmPassword });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Please check your new password.');
@@ -852,13 +907,29 @@ export const CustomerResetPasswordPage: React.FC = () => {
       description: 'Your RESTORA password has been changed successfully.',
       variant: 'success',
     });
-    navigate('/login', { replace: true });
+
+    const destination =
+      role === 'super_admin'
+        ? '/admin/login'
+        : role === 'restaurant_owner'
+        ? '/owner/login'
+        : role === 'restaurant_staff'
+        ? '/staff/login'
+        : '/login';
+    navigate(destination, { replace: true });
   };
 
   return (
-    <AuthBackdropShell
-      title="Set New Password"
-      subtitle="Enter a strong new password for your RESTORA account."
+    <SplitPortalAuthShell
+      portalBadge="RESTORA · Password Reset"
+      portalIcon={<Lock className="h-3.5 w-3.5" />}
+      leftHeading="Update Your Credentials"
+      leftDescription="Choose a strong new password to protect your RESTORA session and records."
+      backgroundSrc={LOGIN_SCENES.customer.src}
+      backgroundAlt="RESTORA Password Reset"
+      cardHeading="Set New Password"
+      cardSubtitle="Enter a strong new password for your RESTORA account."
+      allowStorefrontLogoLink={false}
     >
       {!authLoading && !isAuthenticated ? (
         <div className="space-y-4">
@@ -906,11 +977,17 @@ export const CustomerResetPasswordPage: React.FC = () => {
           {error && (
             <p className="text-xs font-semibold text-[#9E3A33] dark:text-[#F4A6A0]">{error}</p>
           )}
-          <CrystalPrimaryButton type="submit" size="lg" className="w-full" isLoading={loading}>
+          <CrystalPrimaryButton
+            type="submit"
+            size="lg"
+            className="w-full"
+            isLoading={loading}
+            disabled={loading}
+          >
             Update Password
           </CrystalPrimaryButton>
         </form>
       )}
-    </AuthBackdropShell>
+    </SplitPortalAuthShell>
   );
 };

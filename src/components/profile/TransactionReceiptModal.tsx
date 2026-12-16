@@ -60,18 +60,37 @@ export const TransactionReceiptModal: React.FC<TransactionReceiptModalProps> = (
     minute: '2-digit',
   });
 
-  const handleCopyRef = () => {
-    void navigator.clipboard?.writeText(payment.demoTransactionReference);
-    toast({
-      title: 'Transaction reference copied',
-      description: payment.demoTransactionReference,
-      variant: 'success',
-    });
+  const handleCopyRef = async () => {
+    if (!navigator.clipboard) {
+      toast({
+        title: 'Clipboard unavailable',
+        description: 'Copy the transaction reference manually.',
+        variant: 'error',
+      });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(payment.demoTransactionReference);
+      toast({
+        title: 'Transaction reference copied',
+        description: payment.demoTransactionReference,
+        variant: 'success',
+      });
+    } catch {
+      toast({
+        title: 'Unable to copy reference',
+        description: 'Clipboard permission was blocked by your browser.',
+        variant: 'error',
+      });
+    }
   };
 
   const handleDownloadTxt = () => {
+    const isVerifiedReal = payment.isSimulated === false;
     const lines = [
-      'RESTORA — SIMULATED PAYMENT RECEIPT (FRONTEND DEMO)',
+      isVerifiedReal
+        ? 'RESTORA — VERIFIED GST PAYMENT RECEIPT'
+        : 'RESTORA — SIMULATED PAYMENT RECEIPT (FRONTEND DEMO)',
       '===================================================',
       `Transaction Reference : ${payment.demoTransactionReference}`,
       `Status                : ${PAYMENT_STATUS_META[payment.status].label}`,
@@ -82,7 +101,9 @@ export const TransactionReceiptModal: React.FC<TransactionReceiptModalProps> = (
       payment.tableNumber ? `Table                 : ${payment.tableNumber}` : '',
       `Date & Time           : ${formattedDate}`,
       `Payment Method        : ${payment.provider} (${PAYMENT_CATEGORY_LABELS[payment.paymentMethod]})`,
-      payment.maskedIdentifier ? `Demo Identifier       : ${payment.maskedIdentifier}` : '',
+      payment.maskedIdentifier
+        ? `${isVerifiedReal ? 'Account Reference   ' : 'Demo Identifier     '} : ${payment.maskedIdentifier}`
+        : '',
       '',
       'ITEMS:',
       ...payment.items.map(
@@ -98,7 +119,9 @@ export const TransactionReceiptModal: React.FC<TransactionReceiptModalProps> = (
       `Discount              : -${formatINR(payment.discountInr)}`,
       `FINAL AMOUNT (INR)    : ${formatINR(payment.amount)}`,
       '',
-      'NOTICE: Simulated demonstration receipt. No real funds were processed.',
+      isVerifiedReal
+        ? 'NOTICE: Verified RESTORA transaction recorded in Supabase.'
+        : 'NOTICE: Simulated demonstration receipt. No real funds were processed.',
     ].filter(Boolean);
 
     const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
@@ -108,7 +131,10 @@ export const TransactionReceiptModal: React.FC<TransactionReceiptModalProps> = (
     a.download = `${payment.demoTransactionReference}.txt`;
     a.click();
     URL.revokeObjectURL(url);
-    toast({ title: 'Demo receipt downloaded', variant: 'success' });
+    toast({
+      title: isVerifiedReal ? 'Receipt downloaded' : 'Demo receipt downloaded',
+      variant: 'success',
+    });
   };
 
   return (
@@ -116,7 +142,11 @@ export const TransactionReceiptModal: React.FC<TransactionReceiptModalProps> = (
       open={Boolean(payment)}
       onClose={onClose}
       title="Transaction Details & Receipt"
-      subtitle="Simulated RESTORA digital receipt · No real payment gateway was charged"
+      subtitle={
+        payment.isSimulated === false
+          ? 'Verified RESTORA digital GST receipt'
+          : 'Simulated RESTORA digital receipt · No real payment gateway was charged'
+      }
       maxWidthClass="max-w-lg"
     >
       <div className="space-y-4">
@@ -136,7 +166,9 @@ export const TransactionReceiptModal: React.FC<TransactionReceiptModalProps> = (
 
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#6F4E37]/10 dark:border-white/10">
             <div>
-              <p className="text-[11px] text-[var(--role-text-muted)]">Demo Transaction Reference</p>
+              <p className="text-[11px] text-[var(--role-text-muted)]">
+                {payment.isSimulated === false ? 'Transaction Reference' : 'Demo Transaction Reference'}
+              </p>
               <p className="text-xs font-mono font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] tabular-nums">
                 {payment.demoTransactionReference}
               </p>

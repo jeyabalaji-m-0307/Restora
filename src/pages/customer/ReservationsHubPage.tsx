@@ -41,6 +41,7 @@ import { useRestoraEcosystem, type EventOccasion } from '../../hooks/useRestoraE
 import { useVirtualDining } from '../../hooks/useVirtualDining';
 import { formatDisplayDate, formatIsoDate } from '../../lib/crystalCalendar';
 import { isSupabaseConfigured } from '../../lib/supabase';
+import { isUuid } from '../../services/dynamicBackendSync';
 import { reservationService } from '../../services/reservationService';
 import {
   buildGroupTableArrangement,
@@ -319,7 +320,7 @@ export const ReservationsHubPage: React.FC = () => {
     let bookingCode = generateDemoConfirmationCode(mode);
     let persistedBookingId = `res-${Date.now()}`;
 
-    if (!demoAllowed && isSupabaseConfigured) {
+    if (!demoAllowed && isSupabaseConfigured && isUuid(activeRestaurant.id)) {
       if (!profile?.id) {
         toast({
           title: 'Sign in required to complete reservation',

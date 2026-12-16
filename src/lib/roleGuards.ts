@@ -28,6 +28,22 @@ export function getLoginRouteForRole(role?: UserRole | null): string {
   }
 }
 
+export type AuthPortalKey = 'admin' | 'owner' | 'staff' | 'customer';
+
+export const PORTAL_ALLOWED_ROLES: Record<AuthPortalKey, readonly UserRole[]> = {
+  admin: ['super_admin'],
+  owner: ['restaurant_owner', 'super_admin'],
+  staff: ['restaurant_staff', 'restaurant_owner', 'super_admin'],
+  customer: ['customer', 'restaurant_owner', 'super_admin'],
+};
+
+export function canAccessPortal(
+  userRole: UserRole | null | undefined,
+  portal: AuthPortalKey
+): boolean {
+  return canAccessRole(userRole, PORTAL_ALLOWED_ROLES[portal]);
+}
+
 export function canAccessRole(
   userRole: UserRole | null | undefined,
   allowedRoles: readonly UserRole[]
