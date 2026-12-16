@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ChevronDown, Loader2, Search, X } from 'lucide-react';
 import { AnimatedCounter } from '../motion/MotionPrimitives';
 
@@ -31,7 +31,7 @@ export const LiquidGlassButton: React.FC<LiquidGlassButtonProps> = ({
   <button
     type={type}
     disabled={disabled || isLoading}
-    className={`crystal-glass crystal-sheen btn-shine inline-flex items-center justify-center font-semibold text-[#3B281B] dark:text-[#F4F1F8] whitespace-nowrap shrink-0 transition-all duration-200 hover:scale-[1.01] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/50 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
+    className={`crystal-glass crystal-sheen btn-shine inline-flex items-center justify-center font-semibold text-[#3B281B] dark:text-[#F4F1F8] whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.01] hover:border-white/95 dark:hover:border-[#E6E0F0]/35 active:scale-[0.975] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/50 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
     {...rest}
   >
     {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : leftIcon}
@@ -54,7 +54,7 @@ export const CrystalPrimaryButton: React.FC<LiquidGlassButtonProps> = ({
   <button
     type={type}
     disabled={disabled || isLoading}
-    className={`crystal-mocha-surface btn-shine inline-flex items-center justify-center font-semibold text-[#F7F6F4] border border-white/20 whitespace-nowrap shrink-0 transition-all duration-200 hover:brightness-110 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/60 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
+    className={`crystal-mocha-surface btn-shine inline-flex items-center justify-center font-semibold text-[#F7F6F4] border border-white/25 whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.975] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/60 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
     {...rest}
   >
     {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : leftIcon}
@@ -77,7 +77,7 @@ export const CrystalSecondaryButton: React.FC<LiquidGlassButtonProps> = ({
   <button
     type={type}
     disabled={disabled || isLoading}
-    className={`bg-[#E6E0F0]/75 dark:bg-[#2E2635]/80 backdrop-blur-md text-[#4A3323] dark:text-[#F4F1F8] border border-[#6F4E37]/20 dark:border-[#E5E4E2]/20 inline-flex items-center justify-center font-semibold whitespace-nowrap shrink-0 transition-all duration-200 hover:bg-[#E6E0F0] dark:hover:bg-[#3A3044] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/50 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
+    className={`bg-gradient-to-br from-[#EFEAF6]/85 via-[#E6E0F0]/80 to-[#E5E4E2]/70 dark:from-[#332A3C]/85 dark:to-[#282130]/85 backdrop-blur-md text-[#4A3323] dark:text-[#F4F1F8] border border-[#6F4E37]/20 dark:border-[#E5E4E2]/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] inline-flex items-center justify-center font-semibold whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:from-[#F2EEF8] hover:to-[#E6E0F0] dark:hover:from-[#3D3248] dark:hover:to-[#31283A] active:scale-[0.975] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/50 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
     {...rest}
   >
     {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : leftIcon}
@@ -104,9 +104,9 @@ export const FloatingGlassIconButton: React.FC<FloatingGlassIconButtonProps> = (
     type={type}
     aria-label={label}
     title={label}
-    className={`h-10 w-10 rounded-2xl inline-flex items-center justify-center transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/50 ${
+    className={`h-10 w-10 rounded-2xl inline-flex items-center justify-center transition-all duration-200 active:scale-[0.95] motion-reduce:transform-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/50 ${
       active
-        ? 'crystal-mocha-surface text-white'
+        ? 'crystal-mocha-surface text-white border border-white/25'
         : 'crystal-glass text-[#4A3323] dark:text-[#F4F1F8] hover:scale-105'
     } ${className}`}
     {...rest}
@@ -250,6 +250,8 @@ export const GlassModal: React.FC<GlassModalProps> = ({
   children,
   maxWidthClass = 'max-w-lg',
 }) => {
+  const prefersReducedMotion = useReducedMotion();
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -266,21 +268,22 @@ export const GlassModal: React.FC<GlassModalProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={title}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
         >
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.16 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#241811]/55 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#241811]/55 backdrop-blur-xs"
           />
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className={`relative z-10 w-full ${maxWidthClass} crystal-glass-strong rounded-3xl p-6 max-h-[88vh] overflow-y-auto`}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
+            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className={`relative z-10 w-full ${maxWidthClass} crystal-glass-strong rounded-3xl p-4 sm:p-6 max-h-[90vh] sm:max-h-[88vh] overflow-y-auto`}
           >
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#6F4E37]/12 dark:border-white/10">
               <div>
@@ -323,6 +326,7 @@ export const GlassDropdown: React.FC<GlassDropdownProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const prefersReducedMotion = useReducedMotion();
   const active = options.find((o) => o.value === value) ?? options[0];
 
   useEffect(() => {
@@ -331,8 +335,15 @@ export const GlassDropdown: React.FC<GlassDropdownProps> = ({
         setOpen(false);
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClickOutside);
+      document.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   return (
@@ -358,10 +369,11 @@ export const GlassDropdown: React.FC<GlassDropdownProps> = ({
       <AnimatePresence>
         {open && (
           <motion.ul
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 6 }}
-            className="absolute z-40 mt-2 w-full rounded-2xl crystal-glass-strong p-1.5 space-y-0.5 max-h-60 overflow-y-auto"
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.16 }}
+            className="absolute z-40 mt-2 w-full min-w-[180px] max-w-[calc(100vw-1.5rem)] rounded-2xl crystal-popover p-1.5 space-y-0.5 max-h-60 overflow-y-auto"
           >
             {options.map((opt) => (
               <li key={opt.value}>
@@ -577,6 +589,7 @@ export const GlassTooltip: React.FC<GlassTooltipProps> = ({
   className = '',
 }) => {
   const [visible, setVisible] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
 
   return (
     <span
@@ -591,10 +604,10 @@ export const GlassTooltip: React.FC<GlassTooltipProps> = ({
         {visible && (
           <motion.span
             role="tooltip"
-            initial={{ opacity: 0, y: position === 'top' ? 4 : -4, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: position === 'top' ? 4 : -4, scale: 0.96 }}
-            transition={{ duration: 0.14 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: position === 'top' ? 4 : -4, scale: 0.96 }}
+            animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: position === 'top' ? 4 : -4, scale: 0.96 }}
+            transition={{ duration: prefersReducedMotion ? 0.01 : 0.14 }}
             className={`pointer-events-none absolute left-1/2 -translate-x-1/2 z-50 px-3 py-1.5 rounded-xl crystal-popover text-[11px] font-semibold text-[#2C1E15] dark:text-[#F4F1F8] whitespace-nowrap shadow-lg ${
               position === 'top' ? 'bottom-full mb-2' : 'top-full mt-2'
             }`}

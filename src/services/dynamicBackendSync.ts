@@ -148,7 +148,7 @@ export const dynamicBackendSync = {
 
     const orderId = String(orderRow.id);
     if (params.items.length > 0) {
-      await supabase.from('order_items').insert(
+      const { error: itemsErr } = await supabase.from('order_items').insert(
         params.items.map((it) => ({
           order_id: orderId,
           menu_item_id: isUuid(it.dishId) ? it.dishId : null,
@@ -159,14 +159,22 @@ export const dynamicBackendSync = {
           prep_status: 'queued',
         }))
       );
+      if (itemsErr) {
+        await supabase.from('orders').delete().eq('id', orderId);
+        return { data: null, error: itemsErr.message || 'Could not save order items' };
+      }
     }
 
     return { data: orderRow, error: null };
   },
 
   async updateOrderItemPrepStatus(itemId: string, prepStatus: string) {
-    if (!supabase || !isUuid(itemId)) return;
-    await supabase.from('order_items').update({ prep_status: prepStatus }).eq('id', itemId);
+    if (!supabase || !isUuid(itemId)) return { error: null };
+    const { error } = await supabase
+      .from('order_items')
+      .update({ prep_status: prepStatus })
+      .eq('id', itemId);
+    return { error: error?.message ?? null };
   },
 
   async createServiceRequest(params: {
@@ -175,8 +183,10 @@ export const dynamicBackendSync = {
     requestType: 'call_waiter' | 'water' | 'bill' | 'cutlery' | 'other';
     notes?: string;
   }) {
-    if (!supabase || !isUuid(params.restaurantId) || !isUuid(params.tableId)) return null;
-    const { data } = await supabase
+    if (!supabase || !isUuid(params.restaurantId) || !isUuid(params.tableId)) {
+      return { data: null, error: 'Selected table or restaurant is not linked to a live venue.' };
+    }
+    const { data, error } = await supabase
       .from('service_requests')
       .insert({
         restaurant_id: params.restaurantId,
@@ -187,7 +197,7 @@ export const dynamicBackendSync = {
       })
       .select()
       .single();
-    return data ?? null;
+    return { data: data ?? null, error: error?.message ?? null };
   },
 
   // ---------------- WAITLIST ----------------

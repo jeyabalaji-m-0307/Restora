@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { UnifiedAuthFooterStrip } from '../components/auth/UnifiedAuthFooterStrip';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import {
@@ -319,6 +320,12 @@ export const CustomerLoginPage: React.FC = () => {
           Create an account
         </Link>
       </p>
+
+      <UnifiedAuthFooterStrip
+        activeSection="customer"
+        nextPath={nextPath}
+        showForgotPassword={false}
+      />
     </AuthBackdropShell>
   );
 };
@@ -338,6 +345,7 @@ export const CustomerRegisterPage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -366,6 +374,10 @@ export const CustomerRegisterPage: React.FC = () => {
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Please check your registration details.');
+      return;
+    }
+    if (!termsAccepted) {
+      setError('Please accept the RESTORA Terms & Conditions and Privacy Policy to continue.');
       return;
     }
     setError(null);
@@ -625,6 +637,46 @@ export const CustomerRegisterPage: React.FC = () => {
           </div>
         )}
 
+        <label
+          htmlFor="register-terms-checkbox"
+          className="flex items-start gap-2.5 rounded-2xl p-3 bg-white/65 dark:bg-white/5 border border-[#6F4E37]/15 dark:border-white/12 cursor-pointer select-none"
+        >
+          <input
+            id="register-terms-checkbox"
+            data-testid="register-terms-checkbox"
+            type="checkbox"
+            checked={termsAccepted}
+            onChange={(e) => {
+              setTermsAccepted(e.target.checked);
+              if (e.target.checked && error?.includes('Terms')) {
+                setError(null);
+              }
+            }}
+            className="mt-0.5 h-4 w-4 rounded accent-[#6F4E37] cursor-pointer shrink-0"
+          />
+          <span className="text-xs leading-relaxed text-[#3B281B] dark:text-[#E5E4E2]">
+            I accept the RESTORA{' '}
+            <Link
+              to="/legal/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+            >
+              Terms &amp; Conditions
+            </Link>{' '}
+            and{' '}
+            <Link
+              to="/legal/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+            >
+              Privacy Policy
+            </Link>
+            .
+          </span>
+        </label>
+
         {error && (
           <div
             role="alert"
@@ -660,6 +712,12 @@ export const CustomerRegisterPage: React.FC = () => {
           Sign in
         </Link>
       </p>
+
+      <UnifiedAuthFooterStrip
+        activeSection="register"
+        nextPath={nextPath}
+        showForgotPassword={false}
+      />
     </AuthBackdropShell>
   );
 };
@@ -765,6 +823,7 @@ export const CustomerResetPasswordPage: React.FC = () => {
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

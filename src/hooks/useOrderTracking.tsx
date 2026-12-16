@@ -166,8 +166,6 @@ function loadStoredServiceRequests(): DemoServiceRequest[] {
   return DEMO_SERVICE_REQUESTS;
 }
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
-
 function mapDbOrderStatus(dbStatus: string): TrackedOrderStatus {
   switch (dbStatus) {
     case 'accepted':
@@ -563,13 +561,26 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
     [notifications]
   );
 
+  const pushSyncError = useCallback((actionTitle: string, errorMessage?: string | null) => {
+    const cleanReason =
+      errorMessage && errorMessage.trim().length > 0
+        ? errorMessage
+        : 'Backend synchronization failed. Your previous state was restored.';
+    console.warn(`[RESTORA sync] ${actionTitle}: ${cleanReason}`);
+    setNotifications((prev) => [
+      buildGeneralNotification({
+        category: 'service_request',
+        title: actionTitle,
+        description: cleanReason,
+        restaurantName: 'RESTORA System',
+      }),
+      ...prev,
+    ]);
+  }, []);
+
   const updateTableStatus = useCallback(
     (tableId: string, status: FloorTableStatus, unavailableReason?: string) => {
-      if (!demoAllowed && isUuid(tableId)) {
-        const dbStatus =
-          status === 'cleaning' || status === 'unavailable' ? 'inactive' : status;
-        void dynamicBackendSync.updateTableFields(tableId, { status: dbStatus });
-      }
+      const prevTables = tables;
       setTables((prev) =>
         prev.map((t) =>
           t.id === tableId
@@ -584,41 +595,105 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
             : t
         )
       );
+      if (!demoAllowed && isUuid(tableId)) {
+        const dbStatus =
+          status === 'cleaning' || status === 'unavailable' ? 'inactive' : status;
+        void dynamicBackendSync
+          .updateTableFields(tableId, { status: dbStatus })
+          .then(({ error }) => {
+            if (error) {
+              setTables(prevTables);
+              pushSyncError('Table status not saved', error);
+            }
+          })
+          .catch((err: unknown) => {
+            setTables(prevTables);
+            pushSyncError(
+              'Table status not saved',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+      }
     },
-    [demoAllowed]
+    [demoAllowed, pushSyncError, tables]
   );
 
   const updateTableCategory = useCallback(
     (tableId: string, tableCategory: FloorTableCategory) => {
-      if (!demoAllowed && isUuid(tableId)) {
-        void dynamicBackendSync.updateTableFields(tableId, { table_category: tableCategory });
-      }
+      const prevTables = tables;
       setTables((prev) =>
         prev.map((t) => (t.id === tableId ? { ...t, tableCategory } : t))
       );
+      if (!demoAllowed && isUuid(tableId)) {
+        void dynamicBackendSync
+          .updateTableFields(tableId, { table_category: tableCategory })
+          .then(({ error }) => {
+            if (error) {
+              setTables(prevTables);
+              pushSyncError('Table category not saved', error);
+            }
+          })
+          .catch((err: unknown) => {
+            setTables(prevTables);
+            pushSyncError(
+              'Table category not saved',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+      }
     },
-    [demoAllowed]
+    [demoAllowed, pushSyncError, tables]
   );
 
   const moveTablePosition = useCallback(
     (tableId: string, x: number, y: number) => {
-      if (!demoAllowed && isUuid(tableId)) {
-        void dynamicBackendSync.updateTableFields(tableId, {
-          x_pos: Math.round(x),
-          y_pos: Math.round(y),
-        });
-      }
+      const prevTables = tables;
       setTables((prev) => prev.map((t) => (t.id === tableId ? { ...t, x, y } : t)));
+      if (!demoAllowed && isUuid(tableId)) {
+        void dynamicBackendSync
+          .updateTableFields(tableId, {
+            x_pos: Math.round(x),
+            y_pos: Math.round(y),
+          })
+          .then(({ error }) => {
+            if (error) {
+              setTables(prevTables);
+              pushSyncError('Floor layout position not saved', error);
+            }
+          })
+          .catch((err: unknown) => {
+            setTables(prevTables);
+            pushSyncError(
+              'Floor layout position not saved',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+      }
     },
-    [demoAllowed]
+    [demoAllowed, pushSyncError, tables]
   );
 
   const rotateTableQr = useCallback(
     (tableId: string) => {
+      const prevTables = tables;
       if (!demoAllowed && supabase && isUuid(tableId)) {
         void supabase
           .rpc('generate_table_qr_token', { p_table_id: tableId })
-          .then(() => syncLiveOperationsFromSupabase());
+          .then(({ error }) => {
+            if (error) {
+              setTables(prevTables);
+              pushSyncError('QR token rotation failed', error.message);
+              return;
+            }
+            void syncLiveOperationsFromSupabase();
+          }, (err: unknown) => {
+            setTables(prevTables);
+            pushSyncError(
+              'QR token rotation failed',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+        return;
       }
       setTables((prev) =>
         prev.map((t) =>
@@ -628,23 +703,40 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         )
       );
     },
-    [demoAllowed, syncLiveOperationsFromSupabase]
+    [demoAllowed, pushSyncError, syncLiveOperationsFromSupabase, tables]
   );
 
   const assignTableWaiter = useCallback(
     (tableId: string, waiterName: string) => {
-      if (!demoAllowed && isUuid(tableId)) {
-        void dynamicBackendSync.updateTableFields(tableId, { assigned_waiter_name: waiterName });
-      }
+      const prevTables = tables;
       setTables((prev) =>
         prev.map((t) => (t.id === tableId ? { ...t, assignedWaiter: waiterName } : t))
       );
+      if (!demoAllowed && isUuid(tableId)) {
+        void dynamicBackendSync
+          .updateTableFields(tableId, { assigned_waiter_name: waiterName })
+          .then(({ error }) => {
+            if (error) {
+              setTables(prevTables);
+              pushSyncError('Waiter assignment not saved', error);
+            }
+          })
+          .catch((err: unknown) => {
+            setTables(prevTables);
+            pushSyncError(
+              'Waiter assignment not saved',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+      }
     },
-    [demoAllowed]
+    [demoAllowed, pushSyncError, tables]
   );
 
   const addBooking = useCallback((booking: DemoReservation) => {
-    const next = mockPlatformService.addDemoBooking(booking);
+    const next = demoAllowed
+      ? mockPlatformService.addDemoBooking(booking)
+      : [booking, ...bookings.filter((b) => b.id !== booking.id)];
     setBookings(next);
     // Synchronize table status to 'reserved' across Customer, Owner, and Staff floor plans
     setTables((prev) =>
@@ -664,17 +756,10 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
       }),
       ...prev,
     ]);
-  }, []);
+  }, [bookings, demoAllowed]);
 
-  const updateBookingStatus = useCallback(
+  const applyBookingStatusLocally = useCallback(
     (reservationId: string, status: DemoReservation['status']) => {
-      if (!demoAllowed && supabase && isUuid(reservationId)) {
-        void supabase
-          .from('reservations')
-          .update({ status })
-          .eq('id', reservationId)
-          .then(() => syncLiveOperationsFromSupabase());
-      }
       const target = bookings.find((b) => b.id === reservationId);
       const next = demoAllowed
         ? mockPlatformService.updateDemoBookingStatus(reservationId, status)
@@ -698,7 +783,39 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
     },
-    [bookings, demoAllowed, syncLiveOperationsFromSupabase]
+    [bookings, demoAllowed]
+  );
+
+  const updateBookingStatus = useCallback(
+    (reservationId: string, status: DemoReservation['status']) => {
+      const prevBookings = bookings;
+      const prevTables = tables;
+      applyBookingStatusLocally(reservationId, status);
+
+      if (!demoAllowed && supabase && isUuid(reservationId)) {
+        void supabase
+          .from('reservations')
+          .update({ status })
+          .eq('id', reservationId)
+          .then(({ error }) => {
+            if (error) {
+              setBookings(prevBookings);
+              setTables(prevTables);
+              pushSyncError('Booking status update failed', error.message);
+              return;
+            }
+            void syncLiveOperationsFromSupabase();
+          }, (err: unknown) => {
+            setBookings(prevBookings);
+            setTables(prevTables);
+            pushSyncError(
+              'Booking status update failed',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+      }
+    },
+    [applyBookingStatusLocally, bookings, demoAllowed, pushSyncError, syncLiveOperationsFromSupabase, tables]
   );
 
   const modifyBooking = useCallback(
@@ -711,19 +828,9 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         >
       >
     ) => {
+      const prevBookings = bookings;
+      const prevNotifs = notifications;
       const target = bookings.find((b) => b.id === reservationId);
-      if (!demoAllowed && supabase && isUuid(reservationId)) {
-        const svc = createReservationService(supabase);
-        void svc
-          .modifyReservation({
-            reservationId,
-            reservationDate: patch.date ?? target?.date ?? new Date().toISOString().slice(0, 10),
-            startTime: patch.time ?? target?.time ?? '19:30',
-            partySize: patch.partySize ?? target?.partySize ?? 2,
-            specialRequests: patch.specialRequests,
-          })
-          .then(() => syncLiveOperationsFromSupabase());
-      }
       const stamp = new Date().toLocaleTimeString('en-IN', {
         hour: '2-digit',
         minute: '2-digit',
@@ -768,24 +875,50 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
           ...prev,
         ]);
       }
+
+      if (!demoAllowed && supabase && isUuid(reservationId)) {
+        const svc = createReservationService(supabase);
+        void svc
+          .modifyReservation({
+            reservationId,
+            reservationDate: patch.date ?? target?.date ?? new Date().toISOString().slice(0, 10),
+            startTime: patch.time ?? target?.time ?? '19:30',
+            partySize: patch.partySize ?? target?.partySize ?? 2,
+            specialRequests: patch.specialRequests,
+          })
+          .then((res) => {
+            if (res.error) {
+              setBookings(prevBookings);
+              setNotifications(prevNotifs);
+              pushSyncError('Reservation modification failed', res.error);
+              return;
+            }
+            void syncLiveOperationsFromSupabase();
+          })
+          .catch((err: unknown) => {
+            setBookings(prevBookings);
+            setNotifications(prevNotifs);
+            pushSyncError(
+              'Reservation modification failed',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+      }
     },
-    [bookings, demoAllowed, syncLiveOperationsFromSupabase]
+    [bookings, demoAllowed, notifications, pushSyncError, syncLiveOperationsFromSupabase]
   );
 
   const cancelBooking = useCallback(
     (reservationId: string) => {
-      if (!demoAllowed && supabase && UUID_REGEX.test(reservationId)) {
-        const svc = createReservationService(supabase);
-        void svc.cancelReservation(reservationId, 'Cancelled by customer').then(() => {
-          void syncLiveOperationsFromSupabase();
-        });
-      }
+      const prevBookings = bookings;
+      const prevTables = tables;
+      const prevNotifs = notifications;
       const target = bookings.find((b) => b.id === reservationId);
       const stamp = new Date().toLocaleTimeString('en-IN', {
         hour: '2-digit',
         minute: '2-digit',
       });
-      if (target) {
+      if (target && demoAllowed) {
         const existingHistory = target.historyLog ?? [
           {
             label: `Reservation ${target.bookingCode} created for ${target.partySize} guests (${target.tableNumber})`,
@@ -802,7 +935,7 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
           ],
         });
       }
-      updateBookingStatus(reservationId, 'cancelled');
+      applyBookingStatusLocally(reservationId, 'cancelled');
       if (target) {
         setNotifications((prev) => [
           buildGeneralNotification({
@@ -817,8 +950,41 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
           ...prev,
         ]);
       }
+
+      if (!demoAllowed && supabase && isUuid(reservationId)) {
+        const svc = createReservationService(supabase);
+        void svc
+          .cancelReservation(reservationId, 'Cancelled by customer')
+          .then((res) => {
+            if (res.error) {
+              setBookings(prevBookings);
+              setTables(prevTables);
+              setNotifications(prevNotifs);
+              pushSyncError('Reservation cancellation failed', res.error);
+              return;
+            }
+            void syncLiveOperationsFromSupabase();
+          })
+          .catch((err: unknown) => {
+            setBookings(prevBookings);
+            setTables(prevTables);
+            setNotifications(prevNotifs);
+            pushSyncError(
+              'Reservation cancellation failed',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+      }
     },
-    [bookings, demoAllowed, syncLiveOperationsFromSupabase, updateBookingStatus]
+    [
+      applyBookingStatusLocally,
+      bookings,
+      demoAllowed,
+      notifications,
+      pushSyncError,
+      syncLiveOperationsFromSupabase,
+      tables,
+    ]
   );
 
   const getOrderForReservation = useCallback(
@@ -828,6 +994,19 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const placeFoodOrder = useCallback(
     (input: Omit<CreateOrderInput, 'existingOrders'>): TrackedFoodOrder => {
+      const prevOrders = orders;
+      const prevNotifs = notifications;
+      const created = createTrackedFoodOrder({
+        ...input,
+        assignedStaff: input.assignedStaff ?? activeStaff,
+        existingOrders: orders,
+      });
+      setOrders((prev) => [created, ...prev]);
+      setNotifications((prev) => [
+        buildOrderNotification(created, 'order_placed', created.placedAt),
+        ...prev,
+      ]);
+
       if (!demoAllowed && isUuid(input.restaurantId)) {
         const matchedTable = tables.find(
           (t) => t.tableNumber.toLowerCase() === input.tableNumber.toLowerCase()
@@ -847,34 +1026,42 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
               unitPriceInr: it.unitPriceInr,
             })),
           })
-          .then(() => syncLiveOperationsFromSupabase());
+          .then(({ error }) => {
+            if (error) {
+              setOrders(prevOrders);
+              setNotifications(prevNotifs);
+              pushSyncError('Order submission failed', error);
+              return;
+            }
+            void syncLiveOperationsFromSupabase();
+          })
+          .catch((err: unknown) => {
+            setOrders(prevOrders);
+            setNotifications(prevNotifs);
+            pushSyncError(
+              'Order submission failed',
+              err instanceof Error ? err.message : 'Unable to submit order to Supabase.'
+            );
+          });
       }
-      const created = createTrackedFoodOrder({
-        ...input,
-        assignedStaff: input.assignedStaff ?? activeStaff,
-        existingOrders: orders,
-      });
-      setOrders((prev) => [created, ...prev]);
-      setNotifications((prev) => [
-        buildOrderNotification(created, 'order_placed', created.placedAt),
-        ...prev,
-      ]);
       return created;
     },
-    [activeStaff, demoAllowed, orders, syncLiveOperationsFromSupabase, tables, user?.id]
+    [
+      activeStaff,
+      demoAllowed,
+      notifications,
+      orders,
+      pushSyncError,
+      syncLiveOperationsFromSupabase,
+      tables,
+      user?.id,
+    ]
   );
 
   const updateOrderStatus = useCallback(
     (orderId: string, nextStatus: TrackedOrderStatus, staffOverride?: AssignedStaffInfo) => {
-      if (!demoAllowed && supabase && UUID_REGEX.test(orderId)) {
-        void supabase
-          .rpc('advance_order_kot_status', {
-            p_order_id: orderId,
-            p_next_status: mapUiToDbOrderStatus(nextStatus),
-          })
-          .then(() => syncLiveOperationsFromSupabase());
-      }
-
+      const prevOrders = orders;
+      const prevNotifs = notifications;
       const nowIso = new Date().toISOString();
       let updatedOrder: TrackedFoodOrder | null = null;
 
@@ -897,27 +1084,38 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
           ...prev,
         ]);
       }
+
+      if (!demoAllowed && supabase && isUuid(orderId)) {
+        void supabase
+          .rpc('advance_order_kot_status', {
+            p_order_id: orderId,
+            p_next_status: mapUiToDbOrderStatus(nextStatus),
+          })
+          .then(({ error }) => {
+            if (error) {
+              setOrders(prevOrders);
+              setNotifications(prevNotifs);
+              pushSyncError('Order status update failed', error.message);
+              return;
+            }
+            void syncLiveOperationsFromSupabase();
+          }, (err: unknown) => {
+            setOrders(prevOrders);
+            setNotifications(prevNotifs);
+            pushSyncError(
+              'Order status update failed',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+      }
     },
-    [activeStaff, demoAllowed, syncLiveOperationsFromSupabase]
+    [activeStaff, demoAllowed, notifications, orders, pushSyncError, syncLiveOperationsFromSupabase]
   );
 
   const updateKotStatus = useCallback(
     (orderId: string, kotStatus: Exclude<KotReceiptStatus, 'not_generated' | 'generated'>) => {
-      if (!demoAllowed && supabase && UUID_REGEX.test(orderId)) {
-        const mapped =
-          kotStatus === 'preparing'
-            ? 'preparing'
-            : kotStatus === 'ready_to_serve' || kotStatus === 'completed'
-            ? 'ready'
-            : 'kot_sent';
-        void supabase
-          .rpc('advance_order_kot_status', {
-            p_order_id: orderId,
-            p_next_status: mapped,
-          })
-          .then(() => syncLiveOperationsFromSupabase());
-      }
-
+      const prevOrders = orders;
+      const prevNotifs = notifications;
       const nowIso = new Date().toISOString();
       let updatedOrder: TrackedFoodOrder | null = null;
       let statusChanged = false;
@@ -957,56 +1155,114 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
           ]);
         }
       }
+
+      if (!demoAllowed && supabase && isUuid(orderId)) {
+        const mapped =
+          kotStatus === 'preparing'
+            ? 'preparing'
+            : kotStatus === 'ready_to_serve' || kotStatus === 'completed'
+            ? 'ready'
+            : 'kot_sent';
+        void supabase
+          .rpc('advance_order_kot_status', {
+            p_order_id: orderId,
+            p_next_status: mapped,
+          })
+          .then(({ error }) => {
+            if (error) {
+              setOrders(prevOrders);
+              setNotifications(prevNotifs);
+              pushSyncError('KOT status update failed', error.message);
+              return;
+            }
+            void syncLiveOperationsFromSupabase();
+          }, (err: unknown) => {
+            setOrders(prevOrders);
+            setNotifications(prevNotifs);
+            pushSyncError(
+              'KOT status update failed',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+      }
     },
-    [demoAllowed, syncLiveOperationsFromSupabase]
+    [demoAllowed, notifications, orders, pushSyncError, syncLiveOperationsFromSupabase]
   );
 
   const cycleItemPrepStatus = useCallback(
     (orderId: string, itemId: string) => {
+      const prevOrders = orders;
+      let nextItemStatus: string | null = null;
       setOrders((prev) =>
         prev.map((order) => {
           if (order.id !== orderId) return order;
           const updated = toggleOrderItemPrepStatus(order, itemId);
-          if (!demoAllowed && isUuid(itemId)) {
-            const nextItem = updated.items.find((i) => i.id === itemId);
-            if (nextItem) {
-              void dynamicBackendSync.updateOrderItemPrepStatus(itemId, nextItem.prepStatus);
-            }
-          }
+          nextItemStatus = updated.items.find((i) => i.id === itemId)?.prepStatus ?? null;
           return updated;
         })
       );
+      if (!demoAllowed && isUuid(itemId) && nextItemStatus) {
+        void dynamicBackendSync
+          .updateOrderItemPrepStatus(itemId, nextItemStatus)
+          .then(({ error }) => {
+            if (error) {
+              setOrders(prevOrders);
+              pushSyncError('Dish prep update failed', error);
+            }
+          })
+          .catch((err: unknown) => {
+            setOrders(prevOrders);
+            pushSyncError(
+              'Dish prep update failed',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+      }
     },
-    [demoAllowed]
+    [demoAllowed, orders, pushSyncError]
   );
 
   const markNotificationRead = useCallback(
     (notificationId: string) => {
       const nowIso = new Date().toISOString();
-      if (!demoAllowed && supabase && UUID_REGEX.test(notificationId)) {
-        void supabase
-          .from('notifications')
-          .update({ is_read: true, read_at: nowIso })
-          .eq('id', notificationId);
-      }
+      const prevNotifs = notifications;
       setNotifications((prev) =>
         prev.map((n) => (n.id === notificationId ? { ...n, read: true, readAt: nowIso } : n))
       );
+      if (!demoAllowed && supabase && isUuid(notificationId)) {
+        void supabase
+          .from('notifications')
+          .update({ is_read: true, read_at: nowIso })
+          .eq('id', notificationId)
+          .then(({ error }) => {
+            if (error) {
+              setNotifications(prevNotifs);
+              console.warn('[RESTORA sync] markNotificationRead failed:', error.message);
+            }
+          });
+      }
     },
-    [demoAllowed]
+    [demoAllowed, notifications]
   );
 
   const markAllNotificationsRead = useCallback(() => {
     const nowIso = new Date().toISOString();
+    const prevNotifs = notifications;
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true, readAt: nowIso })));
     if (!demoAllowed && supabase && user?.id) {
       void supabase
         .from('notifications')
         .update({ is_read: true, read_at: nowIso })
         .eq('user_id', user.id)
-        .eq('is_read', false);
+        .eq('is_read', false)
+        .then(({ error }) => {
+          if (error) {
+            setNotifications(prevNotifs);
+            pushSyncError('Could not mark notifications read', error.message);
+          }
+        });
     }
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true, readAt: nowIso })));
-  }, [demoAllowed, user?.id]);
+  }, [demoAllowed, notifications, pushSyncError, user?.id]);
 
   const clearNotification = useCallback((notificationId: string) => {
     setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
@@ -1039,28 +1295,8 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const sendAssistanceRequest = useCallback(
     (action: AssistanceRequestAction) => {
-      if (!demoAllowed) {
-        const matchedTable = tables.find(
-          (t) => t.tableNumber.toLowerCase() === action.tableNumber.toLowerCase()
-        );
-        const matchedBooking = bookings.find((b) => b.id === action.reservationId);
-        const mappedReqType: 'call_waiter' | 'water' | 'bill' | 'cutlery' | 'other' =
-          action.type === 'request_water'
-            ? 'water'
-            : action.type === 'request_bill'
-            ? 'bill'
-            : action.type === 'call_waiter' || action.type === 'request_assistance'
-            ? 'call_waiter'
-            : 'other';
-        void dynamicBackendSync
-          .createServiceRequest({
-            restaurantId: matchedBooking?.restaurantId ?? null,
-            tableId: matchedTable?.id ?? null,
-            requestType: mappedReqType,
-            notes: `Requested via customer booking (${action.label})`,
-          })
-          .then(() => syncLiveOperationsFromSupabase());
-      }
+      const prevRequests = serviceRequests;
+      const prevNotifs = notifications;
       const nowIso = new Date().toISOString();
       const newReq: DemoServiceRequest = {
         id: `sr-${Date.now()}`,
@@ -1087,20 +1323,77 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
         }),
         ...prev,
       ]);
+
+      if (!demoAllowed) {
+        const matchedTable = tables.find(
+          (t) => t.tableNumber.toLowerCase() === action.tableNumber.toLowerCase()
+        );
+        const matchedBooking = bookings.find((b) => b.id === action.reservationId);
+        const mappedReqType: 'call_waiter' | 'water' | 'bill' | 'cutlery' | 'other' =
+          action.type === 'request_water'
+            ? 'water'
+            : action.type === 'request_bill'
+            ? 'bill'
+            : action.type === 'call_waiter' || action.type === 'request_assistance'
+            ? 'call_waiter'
+            : 'other';
+        void dynamicBackendSync
+          .createServiceRequest({
+            restaurantId: matchedBooking?.restaurantId ?? null,
+            tableId: matchedTable?.id ?? null,
+            requestType: mappedReqType,
+            notes: `Requested via customer booking (${action.label})`,
+          })
+          .then(({ error }) => {
+            if (error) {
+              setServiceRequests(prevRequests);
+              setNotifications(prevNotifs);
+              pushSyncError('Service request not sent', error);
+              return;
+            }
+            void syncLiveOperationsFromSupabase();
+          })
+          .catch((err: unknown) => {
+            setServiceRequests(prevRequests);
+            setNotifications(prevNotifs);
+            pushSyncError(
+              'Service request not sent',
+              err instanceof Error ? err.message : 'Unable to reach Supabase.'
+            );
+          });
+      }
     },
-    [bookings, demoAllowed, syncLiveOperationsFromSupabase, tables]
+    [
+      bookings,
+      demoAllowed,
+      notifications,
+      pushSyncError,
+      serviceRequests,
+      syncLiveOperationsFromSupabase,
+      tables,
+    ]
   );
 
   const updateServiceRequestStatus = useCallback(
     (requestId: string, status: DemoServiceRequest['status']) => {
-      if (!demoAllowed && supabase && UUID_REGEX.test(requestId)) {
-        void supabase.from('service_requests').update({ status }).eq('id', requestId);
-      }
+      const prevRequests = serviceRequests;
       setServiceRequests((prev) =>
         prev.map((r) => (r.id === requestId ? { ...r, status } : r))
       );
+      if (!demoAllowed && supabase && isUuid(requestId)) {
+        void supabase
+          .from('service_requests')
+          .update({ status })
+          .eq('id', requestId)
+          .then(({ error }) => {
+            if (error) {
+              setServiceRequests(prevRequests);
+              pushSyncError('Service request status failed', error.message);
+            }
+          });
+      }
     },
-    [demoAllowed]
+    [demoAllowed, pushSyncError, serviceRequests]
   );
 
   const value = useMemo<OrderTrackingContextValue>(

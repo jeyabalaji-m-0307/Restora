@@ -220,7 +220,10 @@ export const RestaurantDetailPage: React.FC = () => {
   // Sync authenticated customer profile defaults & scroll back to booking panel when returning from login
   useEffect(() => {
     if (profile && isAuthenticated) {
-      if (draft.guestName === 'Ananya Sharma' && profile.full_name !== 'Ananya Sharma') {
+      if (
+        !draft.guestName.trim() ||
+        (draft.guestName === 'Ananya Sharma' && profile.full_name !== 'Ananya Sharma')
+      ) {
         updateRestaurantDraft(restaurant.id, {
           guestName: profile.full_name,
           guestEmail: profile.email,

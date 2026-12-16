@@ -104,13 +104,27 @@ export const MembershipAndRewardsPanel: React.FC<MembershipAndRewardsPanelProps>
     });
   };
 
-  const handleCopyCode = (code: string) => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(code).catch(() => {});
+  const handleCopyCode = async (code: string) => {
+    if (!navigator.clipboard) {
+      toast({
+        title: 'Clipboard unavailable',
+        description: 'Select and copy the voucher code manually.',
+        variant: 'error',
+      });
+      return;
     }
-    setCopiedCode(code);
-    toast({ title: 'Voucher Code Copied', description: code, variant: 'info' });
-    setTimeout(() => setCopiedCode(null), 1800);
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
+      toast({ title: 'Voucher Code Copied', description: code, variant: 'info' });
+      setTimeout(() => setCopiedCode(null), 1800);
+    } catch {
+      toast({
+        title: 'Unable to copy voucher code',
+        description: 'Clipboard permission was blocked by your browser.',
+        variant: 'error',
+      });
+    }
   };
 
   return (

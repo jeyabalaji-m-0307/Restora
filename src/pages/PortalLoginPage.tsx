@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { UnifiedAuthFooterStrip } from '../components/auth/UnifiedAuthFooterStrip';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import {
@@ -298,25 +299,29 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
               </CrystalPrimaryButton>
             </form>
 
-            {isDemoAvailable ? (
-              <div className="pt-4 border-t border-[#6F4E37]/14 dark:border-white/10 space-y-2.5">
-                <CrystalSecondaryButton
-                  size="md"
-                  className="w-full"
-                  leftIcon={<Sparkles className="h-4 w-4" />}
-                  onClick={handleQuickDemo}
-                >
-                  {meta.demoCta}
-                </CrystalSecondaryButton>
+            <div className="pt-4 border-t border-[#6F4E37]/14 dark:border-white/10 space-y-2.5">
+              {isDemoAvailable && (
+                <>
+                  <CrystalSecondaryButton
+                    size="md"
+                    className="w-full"
+                    leftIcon={<Sparkles className="h-4 w-4" />}
+                    onClick={handleQuickDemo}
+                  >
+                    {meta.demoCta}
+                  </CrystalSecondaryButton>
+                  <p className="text-[11px] text-center text-[var(--role-text-muted)]">
+                    Frontend preview authentication · Role-protected via Supabase RLS.
+                  </p>
+                </>
+              )}
+              {!isDemoAvailable && (
                 <p className="text-[11px] text-center text-[var(--role-text-muted)]">
-                  Frontend preview authentication · Role-protected via Supabase RLS.
+                  Protected by Supabase Auth, Role Guards &amp; Row Level Security.
                 </p>
-              </div>
-            ) : (
-              <p className="pt-4 border-t border-[#6F4E37]/14 dark:border-white/10 text-[11px] text-center text-[var(--role-text-muted)]">
-                Protected by Supabase Auth, Role Guards &amp; Row Level Security.
-              </p>
-            )}
+              )}
+              <UnifiedAuthFooterStrip activeSection={portal} />
+            </div>
           </GlassCard>
         </div>
       </div>

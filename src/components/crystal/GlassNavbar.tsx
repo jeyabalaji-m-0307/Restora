@@ -352,6 +352,7 @@ export const GlassNavbar: React.FC = () => {
 
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
   const profileActive = isProfilePath(pathname);
 
   useEffect(() => {
@@ -448,7 +449,7 @@ export const GlassNavbar: React.FC = () => {
                 <div className="hidden lg:flex items-center gap-1.5">
                   <Link
                     to="/login"
-                    className="hidden 2xl:inline-flex px-2 py-2 text-xs font-semibold text-[#4A3323] dark:text-[#E5E4E2] hover:text-[#6F4E37] whitespace-nowrap"
+                    className="inline-flex items-center justify-center px-3 h-9 rounded-xl crystal-glass text-xs font-semibold text-[#3B281B] dark:text-[#F4F1F8] hover:border-[#6F4E37]/40 transition-all duration-200 whitespace-nowrap"
                   >
                     Login
                   </Link>
@@ -537,14 +538,15 @@ export const GlassNavbar: React.FC = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.18 }}
               onClick={() => setMobileOpen(false)}
-              className="fixed inset-0 bg-[#241811]/55 backdrop-blur-sm"
+              className="fixed inset-0 bg-[#241811]/55 backdrop-blur-xs"
             />
             <motion.div
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '100%' }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              initial={prefersReducedMotion ? { opacity: 0 } : { x: '100%' }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { x: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { x: '100%' }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.22, ease: [0.16, 1, 0.3, 1] }}
               className="fixed top-0 right-0 bottom-0 w-[85%] max-w-sm crystal-glass-strong flex flex-col"
             >
               <div className="h-16 px-5 border-b border-[#6F4E37]/12 flex items-center justify-between">
