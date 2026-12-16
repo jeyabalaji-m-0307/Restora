@@ -23,7 +23,9 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
         flowType: 'pkce',
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        // Handled explicitly in /auth/callback via AuthCallbackPage to prevent
+        // constructor _initialize() from double-consuming PKCE code verifiers.
+        detectSessionInUrl: false,
       },
     })
   : null;

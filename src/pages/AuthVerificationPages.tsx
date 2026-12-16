@@ -360,7 +360,22 @@ export const AuthCallbackPage: React.FC = () => {
           }
         } else if (parsed.hasImplicitTokens) {
           setStatusMessage('Establishing verified RESTORA session...');
-          await supabase.auth.getSession();
+          const cleanHash = location.hash.startsWith('#') ? location.hash.slice(1) : location.hash;
+          const hp = new URLSearchParams(cleanHash);
+          const accessToken = hp.get('access_token');
+          const refreshToken = hp.get('refresh_token');
+          if (!accessToken || !refreshToken) {
+            failToError('invalid', 'Incomplete session tokens in callback URL.');
+            return;
+          }
+          const { error: sessionErr } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (sessionErr) {
+            failToError(sessionErr.code ?? null, sessionErr.message);
+            return;
+          }
         } else {
           // Check whether client already completed URL exchange before mount
           const { data: existingSession } = await supabase.auth.getSession();
@@ -612,10 +627,22 @@ export const VerificationErrorPage: React.FC = () => {
         <div className="rounded-2xl p-4 bg-rose-500/12 border border-rose-500/30 flex items-start gap-3">
           <AlertCircle className="h-5 w-5 text-rose-700 dark:text-rose-300 shrink-0 mt-0.5" />
           <p className="text-xs text-[#2C1E15] dark:text-[#F4F1F8] leading-relaxed">
-            If your email link expired or was already used when switching browsers or devices, enter
-            your email below to send a new confirmation link.
+            {reason === 'already_used'
+              ? 'If you opened this verification link from another device or email app (for example on your phone after registering on your computer), your email may already be confirmed in Supabase. Try signing in below, or request a fresh link to verify on this device.'
+              : 'If your email link expired or was already used when switching browsers or devices, enter your email below to send a new confirmation link.'}
           </p>
         </div>
+
+        {reason === 'already_used' && (
+          <CrystalPrimaryButton
+            type="button"
+            size="lg"
+            className="w-full"
+            onClick={() => navigate('/login')}
+          >
+            Try Signing In Now
+          </CrystalPrimaryButton>
+        )}
 
         <form onSubmit={handleResend} className="space-y-3">
           <GlassInput

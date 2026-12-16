@@ -599,6 +599,32 @@ export const CustomerRegisterPage: React.FC = () => {
           data-testid="register-confirm-password-input"
         />
 
+        {(password.length > 0 || confirmPassword.length > 0) && (
+          <div className="grid grid-cols-2 gap-1.5 px-3 py-2.5 rounded-xl bg-white/55 dark:bg-white/5 border border-[#6F4E37]/15 text-[11px]">
+            {[
+              { ok: password.length >= 8, label: '8+ characters' },
+              { ok: /[A-Z]/.test(password), label: '1 uppercase (A-Z)' },
+              { ok: /[0-9]/.test(password), label: '1 number (0-9)' },
+              {
+                ok: password.length > 0 && password === confirmPassword,
+                label: 'Passwords match',
+              },
+            ].map((rule) => (
+              <span
+                key={rule.label}
+                className={`inline-flex items-center gap-1 font-semibold ${
+                  rule.ok
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-[var(--role-text-muted)]'
+                }`}
+              >
+                <CheckCircle2 className="h-3 w-3 shrink-0" />
+                <span>{rule.label}</span>
+              </span>
+            ))}
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -726,6 +752,16 @@ export const CustomerResetPasswordPage: React.FC = () => {
   const navigate = useNavigate();
   const { isAuthenticated, loading: authLoading, updatePassword } = useAuth();
   const { toast } = useToast();
+
+  useEffect(() => {
+    const search = window.location.search || '';
+    const hash = window.location.hash || '';
+    if (search.includes('code=') || search.includes('token_hash=') || hash.includes('access_token=')) {
+      const qs = new URLSearchParams(search);
+      if (!qs.has('flow')) qs.set('flow', 'recovery');
+      navigate(`/auth/callback?${qs.toString()}${hash}`, { replace: true });
+    }
+  }, [navigate]);
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
