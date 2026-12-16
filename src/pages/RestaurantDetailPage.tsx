@@ -58,6 +58,7 @@ import { getRelatedRestaurants, getVenueFacilities } from '../lib/reservationWiz
 import { createQrMenuService } from '../services/qrMenuService';
 import { createReservationService } from '../services/reservationService';
 import { createRestaurantService } from '../services/restaurantService';
+import { isUuid } from '../services/dynamicBackendSync';
 import { portalService } from '../services/portalService';
 import { findParentHotelForRestaurant } from '../services/hospitalityNetwork/hospitalityNetworkRules';
 import { computeVenueSeatingStats } from '../services/virtualDining/virtualDiningRules';
@@ -299,11 +300,12 @@ export const RestaurantDetailPage: React.FC = () => {
     });
   };
 
-  const handleBookingConfirmed = async (newBooking: DemoReservation) => {
-    if (!isDemoModeEnabled() && isSupabaseConfigured && supabase) {
+  const handleBookingConfirmed = async (newBooking: DemoReservation): Promise<boolean> => {
+    const isLiveVenue = isUuid(restaurant.id);
+    if (!isDemoModeEnabled() && isLiveVenue && isSupabaseConfigured && supabase) {
       if (!selectedTable?.id) {
         toast({ title: 'Select an available table first', variant: 'error' });
-        return;
+        return false;
       }
       const resSvc = createReservationService(supabase);
       const created = await resSvc.createReservation({
@@ -324,7 +326,7 @@ export const RestaurantDetailPage: React.FC = () => {
           description: created.error ?? 'Selected table may no longer be available.',
           variant: 'error',
         });
-        return;
+        return false;
       }
 
       if (draft.foodCart.length > 0 && activeTableQr?.token) {
@@ -358,7 +360,7 @@ export const RestaurantDetailPage: React.FC = () => {
         description: `Table ${newBooking.tableNumber} confirmed (${created.data.booking_code}).${emailStatusNote}`,
         variant: 'success',
       });
-      return;
+      return true;
     }
 
     addBooking(newBooking);
@@ -392,27 +394,29 @@ export const RestaurantDetailPage: React.FC = () => {
         specialInstructions: newBooking.specialRequests,
       });
 
-      processDemoPayment({
-        restaurantId: restaurant.id,
-        restaurantName: restaurant.name,
-        orderId: createdOrder.orderNumber,
-        reservationId: newBooking.bookingCode,
-        tableNumber: newBooking.tableNumber,
-        items: draft.foodCart.map((line) => ({
-          name: line.name,
-          quantity: line.quantity,
-          unitPriceInr: line.unitPriceInr,
-        })),
-        subtotalInr,
-        taxInr: gstInr,
-        serviceChargeInr: 0,
-        discountInr: 0,
-        amount: subtotalInr + gstInr,
-        paymentMethod: draft.paymentMethodCategory,
-        provider: draft.paymentProvider,
-        maskedIdentifier: 'Demo Checkout',
-        outcome: 'paid_demo',
-      });
+      if (isDemoModeEnabled()) {
+        processDemoPayment({
+          restaurantId: restaurant.id,
+          restaurantName: restaurant.name,
+          orderId: createdOrder.orderNumber,
+          reservationId: newBooking.bookingCode,
+          tableNumber: newBooking.tableNumber,
+          items: draft.foodCart.map((line) => ({
+            name: line.name,
+            quantity: line.quantity,
+            unitPriceInr: line.unitPriceInr,
+          })),
+          subtotalInr,
+          taxInr: gstInr,
+          serviceChargeInr: 0,
+          discountInr: 0,
+          amount: subtotalInr + gstInr,
+          paymentMethod: draft.paymentMethodCategory,
+          provider: draft.paymentProvider,
+          maskedIdentifier: 'Demo Checkout',
+          outcome: 'paid_demo',
+        });
+      }
     }
 
     setConfirmedBooking(newBooking);
@@ -420,10 +424,13 @@ export const RestaurantDetailPage: React.FC = () => {
     toast({
       title: isDemoModeEnabled()
         ? 'Reservation confirmed (Simulated Demo)'
-        : 'Reservation Confirmed',
-      description: `Table ${newBooking.tableNumber} reserved under code ${newBooking.bookingCode}.`,
+        : 'Showcase Reservation Preview Confirmed',
+      description: isDemoModeEnabled()
+        ? `Table ${newBooking.tableNumber} reserved under code ${newBooking.bookingCode}.`
+        : `Showcase preview saved for Table ${newBooking.tableNumber} (${newBooking.bookingCode}). Live Supabase bookings apply to verified partner venues.`,
       variant: 'success',
     });
+    return true;
   };
 
   return (

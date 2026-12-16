@@ -83,7 +83,7 @@ const NEXT_TRACKED_LABEL: Record<TrackedOrderStatus, string> = {
 export const StaffDashboardPage: React.FC = () => {
   const { pathname } = useLocation();
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const demoAllowed = isDemoModeEnabled();
   const {
     bookings,
@@ -97,7 +97,7 @@ export const StaffDashboardPage: React.FC = () => {
     updateServiceRequestStatus,
   } = useOrderTracking();
 
-  const [, setLiveAssignedVenue] = useState<string | null>(null);
+  const [liveAssignedVenue, setLiveAssignedVenue] = useState<string | null>(null);
 
   useEffect(() => {
     if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return;
@@ -118,8 +118,8 @@ export const StaffDashboardPage: React.FC = () => {
   const [onDuty, setOnDuty] = useState(true);
 
   const assignedOrders = useMemo(
-    () => filterStaffAssignedOrders(orders, activeStaffId),
-    [activeStaffId, orders]
+    () => (demoAllowed ? filterStaffAssignedOrders(orders, activeStaffId) : orders),
+    [activeStaffId, demoAllowed, orders]
   );
 
   const openRequestsCount = requests.filter((r) => r.status !== 'resolved').length;
@@ -204,7 +204,11 @@ export const StaffDashboardPage: React.FC = () => {
     <RoleShellLayout
       roleTheme="staff"
       portalName="Staff & Floor Service"
-      roleLabel={`${activeStaff.role} · ${activeStaff.name}`}
+      roleLabel={
+        demoAllowed
+          ? `${activeStaff.role} · ${activeStaff.name}`
+          : `${profile?.full_name ?? 'Floor Specialist'} · ${liveAssignedVenue ?? 'Live Floor Shift'}`
+      }
       welcomeTitle="Evening Service Floor Command"
       welcomeSubtitle="Touch-first control for assigned tables, incoming reservations, guest requests, and live Kitchen Order Tickets (KOT)."
       navItems={navItems}
@@ -274,36 +278,42 @@ export const StaffDashboardPage: React.FC = () => {
                 </Link>
               </div>
               <div className="space-y-3">
-                {requests
-                  .filter((r) => r.status !== 'resolved')
-                  .map((req) => (
-                    <div
-                      key={req.id}
-                      className="p-4 rounded-2xl bg-[#E6E0F0]/65 dark:bg-white/6 border border-[#6F4E37]/15 flex flex-wrap items-center justify-between gap-3"
-                    >
-                      <div>
-                        <p className="text-sm font-extrabold">
-                          Table {req.tableNumber} · {req.type.replace(/_/g, ' ')}
-                        </p>
-                        <p className="text-xs text-[var(--role-text-muted)]">
-                          {req.section} · {req.createdAgo} {req.note ? `· “${req.note}”` : ''}
-                        </p>
-                      </div>
-                      <CrystalPrimaryButton
-                        size="md"
-                        onClick={() => updateRequest(req.id, 'resolved')}
+                {requests.filter((r) => r.status !== 'resolved').length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[var(--role-text-muted)]">
+                    All guest table requests are resolved.
+                  </p>
+                ) : (
+                  requests
+                    .filter((r) => r.status !== 'resolved')
+                    .map((req) => (
+                      <div
+                        key={req.id}
+                        className="p-4 rounded-2xl bg-[#E6E0F0]/65 dark:bg-white/6 border border-[#6F4E37]/15 flex flex-wrap items-center justify-between gap-3"
                       >
-                        Resolve
-                      </CrystalPrimaryButton>
-                    </div>
-                  ))}
+                        <div>
+                          <p className="text-sm font-extrabold">
+                            Table {req.tableNumber} · {req.type.replace(/_/g, ' ')}
+                          </p>
+                          <p className="text-xs text-[var(--role-text-muted)]">
+                            {req.section} · {req.createdAgo} {req.note ? `· “${req.note}”` : ''}
+                          </p>
+                        </div>
+                        <CrystalPrimaryButton
+                          size="md"
+                          onClick={() => updateRequest(req.id, 'resolved')}
+                        >
+                          Resolve
+                        </CrystalPrimaryButton>
+                      </div>
+                    ))
+                )}
               </div>
             </GlassCard>
 
             <GlassCard variant="lavender" className="p-6 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                  Assigned Active Orders ({activeStaff.name})
+                  Assigned Active Orders ({demoAllowed ? activeStaff.name : profile?.full_name ?? 'Live Queue'})
                 </h2>
                 <Link
                   to="/staff/orders"
@@ -313,10 +323,15 @@ export const StaffDashboardPage: React.FC = () => {
                 </Link>
               </div>
               <div className="space-y-3">
-                {assignedOrders
-                  .filter((o) => o.status !== 'served')
-                  .slice(0, 3)
-                  .map((ord) => (
+                {assignedOrders.filter((o) => o.status !== 'served').length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[var(--role-text-muted)]">
+                    No active kitchen or floor orders at the moment.
+                  </p>
+                ) : (
+                  assignedOrders
+                    .filter((o) => o.status !== 'served')
+                    .slice(0, 3)
+                    .map((ord) => (
                     <div
                       key={ord.id}
                       className="p-4 rounded-2xl bg-white/70 dark:bg-white/6 border border-[#6F4E37]/12 flex flex-wrap items-center justify-between gap-3"
@@ -339,7 +354,8 @@ export const StaffDashboardPage: React.FC = () => {
                         </CrystalPrimaryButton>
                       </div>
                     </div>
-                  ))}
+                  ))
+                )}
               </div>
             </GlassCard>
           </div>

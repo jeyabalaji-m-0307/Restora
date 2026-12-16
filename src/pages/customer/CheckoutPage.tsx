@@ -126,7 +126,7 @@ export const CheckoutPage: React.FC = () => {
       });
     }
 
-    if (list.length === 0) {
+    if (list.length === 0 && isDemoModeEnabled()) {
       list.push({
         id: 'sample:surya',
         label: 'ORD-DEMO · Surya Mahal Lake Courtyard (Table R-01)',
@@ -178,11 +178,12 @@ export const CheckoutPage: React.FC = () => {
   const [selectedMethod, setSelectedMethod] = useState<SelectedPaymentOption>(() => ({
     category: preferredSaved?.type ?? 'upi',
     provider: preferredSaved?.provider ?? 'Google Pay',
-    maskedIdentifier: preferredSaved?.maskedIdentifier ?? 'ananya***@okhdfcbank',
-    subDetail: 'Preferred saved demo method',
+    maskedIdentifier:
+      preferredSaved?.maskedIdentifier ?? (isDemoModeEnabled() ? 'ananya***@okhdfcbank' : undefined),
+    subDetail: preferredSaved ? 'Preferred saved method' : 'Instant UPI checkout',
   }));
 
-  const [promoApplied, setPromoApplied] = useState(true);
+  const [promoApplied, setPromoApplied] = useState(() => isDemoModeEnabled());
   const [simulatedOutcome, setSimulatedOutcome] = useState<'auto' | DemoPaymentStatus>('auto');
   const [processing, setProcessing] = useState(false);
   const [completedRecord, setCompletedRecord] = useState<DemoPaymentRecord | null>(null);
@@ -191,8 +192,8 @@ export const CheckoutPage: React.FC = () => {
 
   // Compute transparent INR totals
   const subtotalInr = useMemo(
-    () => activeBill.items.reduce((sum, it) => sum + it.quantity * it.unitPriceInr, 0),
-    [activeBill.items]
+    () => (activeBill ? activeBill.items.reduce((sum, it) => sum + it.quantity * it.unitPriceInr, 0) : 0),
+    [activeBill]
   );
   const taxInr = Math.round(subtotalInr * 0.05);
   const serviceChargeInr = Math.round(subtotalInr * 0.05);
@@ -216,6 +217,10 @@ export const CheckoutPage: React.FC = () => {
 
   const handleConfirmDemoPayment = async () => {
     setCheckoutError(null);
+    if (!activeBill) {
+      setCheckoutError('No active order or booking bill selected.');
+      return;
+    }
     if (!balanceValidation.allowed && simulatedOutcome !== 'failed_demo') {
       setCheckoutError(balanceValidation.message);
       return;
@@ -497,24 +502,30 @@ export const CheckoutPage: React.FC = () => {
                 <PaymentStatusBadge status={completedRecord.status} />
               </div>
               <h2 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                {completedRecord.status === 'paid_demo'
-                  ? 'Demo Payment Successful'
-                  : completedRecord.status === 'pending'
+                {completedRecord.status === 'pending'
                   ? 'Pending Settlement Recorded'
+                  : completedRecord.isSimulated === false
+                  ? 'Payment Verified & Settled'
+                  : completedRecord.status === 'paid_demo'
+                  ? 'Demo Payment Successful'
                   : 'Simulated Payment Failed'}
               </h2>
               <p className="text-xs text-[var(--role-text-muted)] max-w-md mx-auto">
-                {completedRecord.status === 'paid_demo'
-                  ? 'Your simulated settlement has been added to Payment History and synced with Owner and Staff billing portals.'
-                  : completedRecord.status === 'pending'
+                {completedRecord.status === 'pending'
                   ? 'Your table bill is queued as Pending. Floor staff can mark it collected at your table or counter.'
+                  : completedRecord.isSimulated === false
+                  ? 'Payment signature verified via Razorpay and recorded with GST invoice breakdown in Supabase.'
+                  : completedRecord.status === 'paid_demo'
+                  ? 'Your simulated settlement has been added to Payment History and synced with Owner and Staff billing portals.'
                   : 'No funds were moved. You may retry with any other simulated payment method.'}
               </p>
             </div>
 
             <div className="rounded-2xl p-4 bg-white/75 dark:bg-white/6 border border-[#6F4E37]/15 dark:border-white/12 grid grid-cols-1 sm:grid-cols-2 gap-3 text-left text-xs">
               <div>
-                <p className="text-[11px] text-[var(--role-text-muted)]">Demo Transaction Ref</p>
+                <p className="text-[11px] text-[var(--role-text-muted)]">
+                  {completedRecord.isSimulated === false ? 'Transaction Reference' : 'Demo Transaction Ref'}
+                </p>
                 <p
                   className="font-mono font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] mt-0.5"
                   data-testid="checkout-tx-ref"
@@ -571,6 +582,28 @@ export const CheckoutPage: React.FC = () => {
             </div>
           </GlassCard>
         </motion.div>
+      ) : !activeBill ? (
+        <GlassCard variant="strong" className="p-8 text-center space-y-4 max-w-xl mx-auto">
+          <div className="mx-auto h-12 w-12 rounded-2xl crystal-glass flex items-center justify-center text-[#6F4E37] dark:text-[#E6E0F0]">
+            <Receipt className="h-5 w-5" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+              No Pending Orders or Bills Ready for Checkout
+            </h2>
+            <p className="text-xs text-[var(--role-text-muted)] max-w-md mx-auto">
+              Reserve a dining table or place a table QR order first, then return here to complete payment with Razorpay or settle at the venue.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2.5">
+            <CrystalPrimaryButton size="sm" onClick={() => navigate('/restaurants')}>
+              Explore Restaurants
+            </CrystalPrimaryButton>
+            <CrystalSecondaryButton size="sm" onClick={() => navigate('/my-bookings')}>
+              View My Bookings
+            </CrystalSecondaryButton>
+          </div>
+        </GlassCard>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left 7 cols: Active Bill Selector & 5-Category Payment Selector */}
@@ -624,39 +657,41 @@ export const CheckoutPage: React.FC = () => {
             </GlassCard>
 
             {/* Demo Simulation Outcome Control */}
-            <GlassCard variant="lavender" className="p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0]" />
-                  <div>
-                    <p className="text-xs font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                      Frontend Simulation Mode
-                    </p>
-                    <p className="text-[11px] text-[var(--role-text-muted)]">
-                      Test any checkout outcome without touching real payment gateways.
-                    </p>
+            {isDemoModeEnabled() && (
+              <GlassCard variant="lavender" className="p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0]" />
+                    <div>
+                      <p className="text-xs font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                        Frontend Simulation Mode
+                      </p>
+                      <p className="text-[11px] text-[var(--role-text-muted)]">
+                        Test any checkout outcome without touching real payment gateways.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="w-56">
+                    <LiquidGlassSelect
+                      ariaLabel="Simulated payment outcome"
+                      size="sm"
+                      value={simulatedOutcome}
+                      onChange={(v) => setSimulatedOutcome(v as 'auto' | DemoPaymentStatus)}
+                      options={[
+                        {
+                          value: 'auto',
+                          label: isCashLike ? 'Default (Pending)' : 'Default (Paid Demo)',
+                        },
+                        { value: 'paid_demo', label: 'Simulate Paid (Demo)' },
+                        { value: 'pending', label: 'Simulate Pending' },
+                        { value: 'partially_paid_demo', label: 'Simulate Partially Paid' },
+                        { value: 'failed_demo', label: 'Simulate Failure (Demo)' },
+                      ]}
+                    />
                   </div>
                 </div>
-                <div className="w-56">
-                  <LiquidGlassSelect
-                    ariaLabel="Simulated payment outcome"
-                    size="sm"
-                    value={simulatedOutcome}
-                    onChange={(v) => setSimulatedOutcome(v as 'auto' | DemoPaymentStatus)}
-                    options={[
-                      {
-                        value: 'auto',
-                        label: isCashLike ? 'Default (Pending)' : 'Default (Paid Demo)',
-                      },
-                      { value: 'paid_demo', label: 'Simulate Paid (Demo)' },
-                      { value: 'pending', label: 'Simulate Pending' },
-                      { value: 'partially_paid_demo', label: 'Simulate Partially Paid' },
-                      { value: 'failed_demo', label: 'Simulate Failure (Demo)' },
-                    ]}
-                  />
-                </div>
-              </div>
-            </GlassCard>
+              </GlassCard>
+            )}
           </div>
 
           {/* Right 5 cols: Sticky INR Order Summary & Confirm Button */}
@@ -695,19 +730,21 @@ export const CheckoutPage: React.FC = () => {
               </div>
 
               {/* Privilege Discount Toggle */}
-              <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#E6E0F0]/55 dark:bg-white/6 border border-[#6F4E37]/12 dark:border-white/10 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-bold text-[#4A3323] dark:text-[#E6E0F0]">
-                  <Tag className="h-3.5 w-3.5" />
-                  <span>RESTORA {customer.membershipTier} Privilege (Demo)</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPromoApplied((v) => !v)}
-                  className="text-[11px] font-extrabold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline cursor-pointer"
-                >
-                  {promoApplied ? 'Applied (Remove)' : 'Apply 10%'}
-                </button>
-              </div>
+              {isDemoModeEnabled() && (
+                <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#E6E0F0]/55 dark:bg-white/6 border border-[#6F4E37]/12 dark:border-white/10 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-bold text-[#4A3323] dark:text-[#E6E0F0]">
+                    <Tag className="h-3.5 w-3.5" />
+                    <span>RESTORA {customer.membershipTier} Privilege (Demo)</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPromoApplied((v) => !v)}
+                    className="text-[11px] font-extrabold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline cursor-pointer"
+                  >
+                    {promoApplied ? 'Applied (Remove)' : 'Apply 10%'}
+                  </button>
+                </div>
+              )}
 
               {/* Breakdown */}
               <div className="space-y-1.5 pt-2 border-t border-[#6F4E37]/12 dark:border-white/10 text-xs">
@@ -776,15 +813,23 @@ export const CheckoutPage: React.FC = () => {
                 }
               >
                 {processing
-                  ? 'Processing Demo Payment...'
+                  ? isDemoModeEnabled()
+                    ? 'Processing Demo Payment...'
+                    : 'Initiating Payment Verification...'
                   : isCashLike
                   ? `Confirm ${selectedMethod.provider} · ${formatINR(finalAmountInr)}`
-                  : `Confirm Demo Payment · ${formatINR(finalAmountInr)}`}
+                  : isDemoModeEnabled()
+                  ? `Confirm Demo Payment · ${formatINR(finalAmountInr)}`
+                  : `Pay & Verify · ${formatINR(finalAmountInr)}`}
               </CrystalPrimaryButton>
 
               <p className="text-[10px] text-center text-[var(--role-text-muted)] flex items-center justify-center gap-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
-                <span>Simulated frontend payment · No real financial credentials collected</span>
+                <span>
+                  {isDemoModeEnabled()
+                    ? 'Simulated frontend payment · No real financial credentials collected'
+                    : 'Razorpay signature verification & Supabase Edge settlement · Never marks unpaid orders paid'}
+                </span>
               </p>
             </GlassCard>
           </div>

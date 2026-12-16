@@ -33,7 +33,9 @@ import {
   LiquidGlassTimePicker,
   type TimeSlotOption,
 } from '../crystal';
+import { isDemoModeEnabled } from '../../config/environment';
 import { formatINR, type DemoFloorTable, type DemoReservation } from '../../data/indianDemoData';
+import { isUuid } from '../../services/dynamicBackendSync';
 import type { DraftFoodLine } from '../../hooks/useBookingDraft';
 import type { PaymentMethodCategory } from '../../services/payments/paymentRules';
 import type { Restaurant } from '../../types';
@@ -81,7 +83,7 @@ export interface MultiStepReservationPanelProps {
   registerNextUrl: string;
   tableQrPath?: string;
   confirmedBooking: DemoReservation | null;
-  onConfirmBooking: (booking: DemoReservation) => void;
+  onConfirmBooking: (booking: DemoReservation) => Promise<boolean | void> | boolean | void;
   onResetBooking: () => void;
   onOrderFoodNow: () => void;
   onGoToMyBookings: (bookingId: string) => void;
@@ -155,6 +157,8 @@ export const MultiStepReservationPanel: React.FC<MultiStepReservationPanelProps>
 }) => {
   const prefersReduced = useReducedMotion();
   const [error, setError] = useState<string | null>(null);
+  const isLiveVenue = isUuid(restaurant.id);
+  const demoAllowed = isDemoModeEnabled();
   const [simulatingPayment, setSimulatingPayment] = useState(false);
 
   const activeStep: ReservationWizardStepId = confirmedBooking ? 'confirmed' : step;
@@ -225,7 +229,7 @@ export const MultiStepReservationPanel: React.FC<MultiStepReservationPanelProps>
     setError(null);
     setSimulatingPayment(true);
 
-    window.setTimeout(() => {
+    window.setTimeout(async () => {
       const code = `RST-${Math.floor(100000 + Math.random() * 900000)}`;
       const paymentOption: DemoReservation['paymentOption'] = paymentProvider
         .toLowerCase()
@@ -258,10 +262,23 @@ export const MultiStepReservationPanel: React.FC<MultiStepReservationPanelProps>
         paymentOption,
         depositAmountInr: totalAmountInr,
       };
-      setSimulatingPayment(false);
-      onConfirmBooking(newBooking);
-      onStepChange('confirmed');
-    }, 420);
+      try {
+        const confirmed = await onConfirmBooking(newBooking);
+        setSimulatingPayment(false);
+        if (confirmed !== false) {
+          onStepChange('confirmed');
+        } else {
+          setError('Unable to confirm reservation. Please check table availability or try again.');
+        }
+      } catch (err) {
+        setSimulatingPayment(false);
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to confirm reservation. Please try again.'
+        );
+      }
+    }, 320);
   };
 
   return (
@@ -330,10 +347,20 @@ export const MultiStepReservationPanel: React.FC<MultiStepReservationPanelProps>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[#6F4E37] dark:text-[#E6E0F0]">
                   <CheckCircle2 className="h-5 w-5" />
-                  <span className="text-sm font-extrabold">Booking Confirmed (Demo)</span>
+                  <span className="text-sm font-extrabold">
+                    {!demoAllowed && isLiveVenue
+                      ? 'Booking Confirmed'
+                      : demoAllowed
+                      ? 'Booking Confirmed (Demo)'
+                      : 'Showcase Reservation Preview'}
+                  </span>
                 </div>
                 <span className="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-[10px] font-bold text-emerald-800 dark:text-emerald-300">
-                  Simulated
+                  {!demoAllowed && isLiveVenue
+                    ? 'Verified'
+                    : demoAllowed
+                    ? 'Simulated'
+                    : 'Showcase Preview'}
                 </span>
               </div>
               <p className="font-mono text-lg font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
@@ -740,38 +767,57 @@ export const MultiStepReservationPanel: React.FC<MultiStepReservationPanelProps>
                   placeholder="Anniversary, window seat, allergies..."
                 />
 
-                {/* Simulated Payment Selection */}
-                <div className="rounded-2xl p-3.5 bg-[#E6E0F0]/55 dark:bg-white/6 border border-[#6F4E37]/16 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] inline-flex items-center gap-1.5">
-                      <CreditCard className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
-                      <span>Simulated Payment Option</span>
-                    </span>
-                    <span className="text-[10px] font-bold text-[#6F4E37] dark:text-[#E6E0F0]">
-                      Demo Only
-                    </span>
+                {/* Settlement / Payment Option */}
+                {(demoAllowed || !isLiveVenue || foodCart.length > 0) && (
+                  <div className="rounded-2xl p-3.5 bg-[#E6E0F0]/55 dark:bg-white/6 border border-[#6F4E37]/16 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] inline-flex items-center gap-1.5">
+                        <CreditCard className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
+                        <span>
+                          {!demoAllowed && isLiveVenue
+                            ? 'Order Settlement Preference'
+                            : 'Simulated Payment Option'}
+                        </span>
+                      </span>
+                      <span className="text-[10px] font-bold text-[#6F4E37] dark:text-[#E6E0F0]">
+                        {!demoAllowed && isLiveVenue ? 'Pay in Checkout or Venue' : 'Demo Only'}
+                      </span>
+                    </div>
+                    {demoAllowed ? (
+                      <>
+                        <LiquidGlassSelect
+                          value={paymentProvider}
+                          onChange={(val) => {
+                            const found =
+                              DEMO_PAYMENT_CHOICES.find((c) => c.provider === val) ??
+                              DEMO_PAYMENT_CHOICES[0];
+                            onPaymentMethodChange(found.category, found.provider);
+                          }}
+                          options={DEMO_PAYMENT_CHOICES.map((c) => ({
+                            value: c.provider,
+                            label: c.label,
+                            description: c.hint,
+                          }))}
+                        />
+                        <p className="text-[10px] text-[var(--role-text-muted)] flex items-center gap-1">
+                          <ShieldCheck className="h-3 w-3 shrink-0 text-[#6F4E37] dark:text-[#E6E0F0]" />
+                          <span>
+                            Simulated demo transaction — no real card numbers, UPI PINs, or charges.
+                          </span>
+                        </p>
+                      </>
+                    ) : (
+                      <p className="text-[10px] text-[var(--role-text-muted)] flex items-center gap-1">
+                        <ShieldCheck className="h-3 w-3 shrink-0 text-[#6F4E37] dark:text-[#E6E0F0]" />
+                        <span>
+                          {isLiveVenue
+                            ? 'Your table & pre-order are saved in Supabase. Settle online later via RESTORA Checkout (Razorpay) or directly at the restaurant.'
+                            : 'Showcase preview reservation — no payment is charged or faked.'}
+                        </span>
+                      </p>
+                    )}
                   </div>
-                  <LiquidGlassSelect
-                    value={paymentProvider}
-                    onChange={(val) => {
-                      const found =
-                        DEMO_PAYMENT_CHOICES.find((c) => c.provider === val) ??
-                        DEMO_PAYMENT_CHOICES[0];
-                      onPaymentMethodChange(found.category, found.provider);
-                    }}
-                    options={DEMO_PAYMENT_CHOICES.map((c) => ({
-                      value: c.provider,
-                      label: c.label,
-                      description: c.hint,
-                    }))}
-                  />
-                  <p className="text-[10px] text-[var(--role-text-muted)] flex items-center gap-1">
-                    <ShieldCheck className="h-3 w-3 shrink-0 text-[#6F4E37] dark:text-[#E6E0F0]" />
-                    <span>
-                      Simulated demo transaction — no real card numbers, UPI PINs, or charges.
-                    </span>
-                  </p>
-                </div>
+                )}
 
                 {error && (
                   <p className="text-xs font-semibold text-[#9E3A33] dark:text-[#F4A6A0]">{error}</p>
@@ -789,13 +835,21 @@ export const MultiStepReservationPanel: React.FC<MultiStepReservationPanelProps>
                     className="col-span-2"
                     isLoading={simulatingPayment}
                   >
-                    {totalAmountInr > 0
-                      ? `Confirm & Pay ${formatINR(totalAmountInr)} (Demo)`
-                      : 'Confirm Booking (Demo)'}
+                    {!demoAllowed && isLiveVenue
+                      ? totalAmountInr > 0
+                        ? `Confirm Table & Pre-Order (${formatINR(totalAmountInr)})`
+                        : 'Confirm Reservation'
+                      : demoAllowed
+                      ? totalAmountInr > 0
+                        ? `Confirm & Pay ${formatINR(totalAmountInr)} (Demo)`
+                        : 'Confirm Booking (Demo)'
+                      : 'Confirm Showcase Preview'}
                   </CrystalPrimaryButton>
                 </div>
                 <p className="text-[11px] text-center text-[var(--role-text-muted)]">
-                  Frontend demonstration — no real reservation or payment gateway charge occurs.
+                  {!demoAllowed && isLiveVenue
+                    ? 'Table booking saves directly to Supabase with real-time host confirmation.'
+                    : 'Showcase & preview mode — no real payment gateway charge occurs.'}
                 </p>
               </>
             )}

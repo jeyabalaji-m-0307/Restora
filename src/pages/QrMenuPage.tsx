@@ -46,6 +46,8 @@ import {
   DEMO_MENU_ITEMS,
   formatINR,
 } from '../data/indianDemoData';
+import { RECOVERED_SHOWCASE_MENU_ITEMS } from '../data/showcaseRecovery';
+import { isUuid } from '../services/dynamicBackendSync';
 import { useAuth } from '../hooks/useAuth';
 import { useBookingDraft, type DraftFoodLine } from '../hooks/useBookingDraft';
 import { useLiveCatalog } from '../hooks/useLiveCatalog';
@@ -218,13 +220,20 @@ export const QrMenuPage: React.FC = () => {
 
   const liveMenuItemsList = useMemo<MenuItem[]>(() => {
     if (demoAllowed) return DEMO_MENU_ITEMS;
-    if (!liveRpcMenu) return [];
-    return (liveRpcMenu.items ?? []).map((it, idx) => ({
-      ...it,
-      restaurant_id: liveRpcMenu.restaurant.id,
-      sort_order: idx + 1,
-    }));
-  }, [demoAllowed, liveRpcMenu]);
+    if (liveRpcMenu) {
+      return (liveRpcMenu.items ?? []).map((it, idx) => ({
+        ...it,
+        restaurant_id: liveRpcMenu.restaurant.id,
+        sort_order: idx + 1,
+      }));
+    }
+    if (resolution.ok && !isUuid(resolution.restaurant.id)) {
+      return RECOVERED_SHOWCASE_MENU_ITEMS.filter(
+        (m) => m.restaurant_id === resolution.restaurant.id
+      );
+    }
+    return [];
+  }, [demoAllowed, liveRpcMenu, resolution]);
 
   useEffect(() => {
     if (resolution.ok) {
@@ -378,13 +387,15 @@ export const QrMenuPage: React.FC = () => {
   const applyVoiceCommand = (spokenText: string) => {
     setLastVoiceTranscript(spokenText);
     const lower = spokenText.toLowerCase();
+    const menuPool = liveMenuItemsList.length > 0 ? liveMenuItemsList : DEMO_MENU_ITEMS;
     const matched =
-      DEMO_MENU_ITEMS.find((item) =>
+      menuPool.find((item) =>
         item.name
           .toLowerCase()
           .split(/\s+/)
           .some((word) => word.length > 3 && lower.includes(word))
-      ) ?? DEMO_MENU_ITEMS[0];
+      ) ?? menuPool[0];
+    if (!matched) return;
     const qtyMatch = lower.match(/\b([1-6])\b/);
     const qty = qtyMatch ? Number(qtyMatch[1]) : 1;
     addQuickLine(matched, qty);
@@ -433,8 +444,9 @@ export const QrMenuPage: React.FC = () => {
   };
 
   const addChefCombo = (dishIds: string[], comboTitle: string) => {
-    const matched = DEMO_MENU_ITEMS.filter((d) => dishIds.includes(d.id));
-    const list = matched.length > 0 ? matched : DEMO_MENU_ITEMS.slice(0, 2);
+    const menuPool = liveMenuItemsList.length > 0 ? liveMenuItemsList : DEMO_MENU_ITEMS;
+    const matched = menuPool.filter((d) => dishIds.includes(d.id));
+    const list = matched.length > 0 ? matched : menuPool.slice(0, 2);
     list.forEach((dish) => addQuickLine(dish, 1));
     toast({
       title: `Added ${comboTitle}`,
@@ -630,7 +642,7 @@ export const QrMenuPage: React.FC = () => {
     type: 'call_waiter' | 'request_water' | 'request_bill' | 'request_assistance',
     label: string
   ) => {
-    if (!demoAllowed && isSupabaseConfigured && supabase) {
+    if (!demoAllowed && isUuid(restaurant.id) && isSupabaseConfigured && supabase) {
       const qrSvc = createQrMenuService(supabase);
       const { error } = await qrSvc.submitServiceRequest({
         token: resolvedToken ?? record.token,
@@ -676,7 +688,7 @@ export const QrMenuPage: React.FC = () => {
       return;
     }
 
-    if (!demoAllowed && isSupabaseConfigured && supabase) {
+    if (!demoAllowed && isUuid(restaurant.id) && isSupabaseConfigured && supabase) {
       const qrSvc = createQrMenuService(supabase);
       const { data: liveOrder, error: ordErr } = await qrSvc.submitQrOrder({
         token: resolvedToken ?? record.token,
