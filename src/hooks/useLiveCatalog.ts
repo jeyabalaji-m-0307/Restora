@@ -25,49 +25,77 @@ import type { CustomerReview, MenuItem, RegionalSpeciality, Restaurant } from '.
 import { useAuth } from './useAuth';
 
 function mapLiveHotelToRecord(row: LiveHotelRow, linkedRestaurantIds: string[]): LuxuryHotelRecord {
-  const fallbackImg =
-    row.cover_image_url ||
-    'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=1400&q=80';
-  const gallery = (Array.isArray(row.gallery_urls) ? row.gallery_urls : [])
-    .filter(Boolean)
-    .map((src, i) => ({
-      title: `${row.name} View ${i + 1}`,
-      category: 'Architecture' as const,
-      src,
-      alt: `${row.name} in ${row.city}`,
-    }));
+  const heroSrc = row.cover_image_url || '';
+  const categoryImgs = Object.values(row.gallery_categories ?? {})
+    .flat()
+    .filter((u): u is string => Boolean(u));
+  const mergedUrls = Array.from(
+    new Set([...(Array.isArray(row.gallery_urls) ? row.gallery_urls : []), ...categoryImgs].filter(Boolean))
+  );
+  const gallery = mergedUrls.map((src, i) => ({
+    title: `${row.name} View ${i + 1}`,
+    category: 'Architecture' as const,
+    src,
+    alt: `${row.name} in ${row.city}`,
+  }));
+
+  const verifiedStar =
+    typeof row.star_rating === 'number' && Number.isFinite(row.star_rating) && row.star_rating > 0
+      ? row.star_rating
+      : 0;
 
   return {
     id: row.id,
+    slug: row.slug,
     name: row.name,
     propertyCategory: row.property_category || 'Verified Hospitality Property',
-    country: 'India',
+    priceRange: row.price_range ?? null,
+    priceBand:
+      row.price_range === '₹₹₹₹'
+        ? 'ultra'
+        : row.price_range === '₹₹₹'
+        ? 'upscale'
+        : 'moderate',
+    acceptingReservations: row.accepting_reservations ?? true,
+    country: row.country || 'India',
     countryCode: 'IN',
     currencyCode: 'INR',
     timeZone: 'Asia/Kolkata',
     entityKind: 'hotel',
     isDemonstrationProperty: false,
-    tagline: row.description || `Luxury dining & hospitality in ${row.city}, ${row.state}.`,
-    architecturalStyle: 'Indian Heritage & Contemporary Luxury',
+    tagline: row.description || `Verified hospitality & dining in ${row.city}, ${row.state}.`,
+    architecturalStyle: row.restaurant_type || 'Indian Heritage & Contemporary Hospitality',
+    cuisines: Array.isArray(row.cuisine_types) ? row.cuisine_types : [],
     city: row.city,
     region: row.state,
     state: row.state,
     pinCode: row.pin_code,
     latitude: row.latitude ?? null,
     longitude: row.longitude ?? null,
-    isVerified: Boolean(row.is_verified || row.status === 'approved'),
-    starRating: Number(row.star_rating ?? 5),
-    guestScore: Number(row.star_rating ?? 4.8),
+    isVerified: Boolean(
+      row.is_verified || (row.status === 'approved' && row.verification_status === 'verified')
+    ),
+    starRating: verifiedStar,
+    guestScore: verifiedStar,
     reviewCount: 0,
-    heroImage: fallbackImg,
-    lobbyImage: gallery[0]?.src ?? fallbackImg,
-    diningHighlightImage: gallery[1]?.src ?? fallbackImg,
-    gallery: gallery.length > 0 ? gallery : [{ title: row.name, category: 'Architecture', src: fallbackImg, alt: row.name }],
+    heroImage: heroSrc,
+    lobbyImage: gallery[0]?.src ?? heroSrc,
+    diningHighlightImage: gallery[1]?.src ?? heroSrc,
+    gallery:
+      gallery.length > 0
+        ? gallery
+        : heroSrc
+        ? [{ title: row.name, category: 'Architecture', src: heroSrc, alt: row.name }]
+        : [],
     description: row.description || `Verified partner property in ${row.city}, ${row.state}.`,
     amenities: Array.isArray(row.amenities) ? row.amenities : [],
-    guestFacilities: Array.isArray(row.amenities) ? row.amenities : [],
+    guestFacilities: Array.isArray(row.special_facilities)
+      ? row.special_facilities
+      : Array.isArray(row.amenities)
+      ? row.amenities
+      : [],
     locationSummary: {
-      landmark: row.district || row.city,
+      landmark: row.area || row.district || row.city,
       transferTime: row.pin_code ? `PIN ${row.pin_code}` : row.state,
       neighborhoodNote: row.address || `${row.city}, ${row.state}`,
     },
@@ -81,7 +109,13 @@ function mapLiveHotelToRecord(row: LiveHotelRow, linkedRestaurantIds: string[]):
     conciergePhone: row.phone || 'Contact venue directly',
     highlights: [
       { label: 'Location', value: `${row.city}, ${row.state}` },
-      { label: 'Verification', value: row.is_verified || row.status === 'approved' ? 'Verified Partner' : row.status },
+      {
+        label: 'Verification',
+        value:
+          row.is_verified || row.status === 'approved'
+            ? 'Verified Partner'
+            : row.verification_status || row.status,
+      },
     ],
     reviews: [],
   };
@@ -195,6 +229,12 @@ export function useLiveCatalog() {
     const channel = supabase
       .channel(`restora-public-catalog-${catalogChannelSuffix}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurants' }, () => {
+        void loadCatalog();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hotels' }, () => {
+        void loadCatalog();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, () => {
         void loadCatalog();
       })
       .subscribe();

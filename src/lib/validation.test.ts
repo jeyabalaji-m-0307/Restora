@@ -7,6 +7,7 @@ import {
 } from './supabaseConfig';
 import {
   createStaffSchema,
+  customerRegisterSchema,
   forgotPasswordSchema,
   locationSchema,
   loginSchema,
@@ -75,6 +76,26 @@ test('signupSchema enforces password complexity, confirmation match, and omits c
   if (valid.success) {
     assert.equal('role' in valid.data, false);
   }
+});
+
+test('customerRegisterSchema validates mobile number, password complexity, and confirmation', () => {
+  const missingPhone = customerRegisterSchema.safeParse({
+    fullName: 'Ananya Sharma',
+    email: 'ananya@example.com',
+    phone: '',
+    password: 'Password1',
+    confirmPassword: 'Password1',
+  });
+  assert.equal(missingPhone.success, false);
+
+  const valid = customerRegisterSchema.safeParse({
+    fullName: 'Ananya Sharma',
+    email: 'ananya@example.com',
+    phone: '+91 98201 44120',
+    password: 'Password1',
+    confirmPassword: 'Password1',
+  });
+  assert.equal(valid.success, true);
 });
 
 test('reservationSchema validates date, time, party size, and table UUID', () => {

@@ -38,6 +38,9 @@ export interface LuxuryHotelRecord {
   collectionIds?: string[];
   tagline: string;
   architecturalStyle: string;
+  slug?: string;
+  priceRange?: string | null;
+  acceptingReservations?: boolean;
   starRating: number;
   guestScore: number;
   reviewCount: number;

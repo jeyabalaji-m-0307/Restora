@@ -80,12 +80,25 @@ export interface TrackedFoodOrder {
 export type CustomerNotificationCategory =
   | 'order_placed'
   | 'accepted_by_staff'
+  | 'order_accepted'
   | 'kot_sent'
   | 'preparing'
+  | 'food_preparation_started'
   | 'ready_to_serve'
   | 'served'
   | 'reservation'
-  | 'service_request';
+  | 'service_request'
+  | 'account_registration'
+  | 'email_verification'
+  | 'mobile_verification'
+  | 'booking_confirmation'
+  | 'booking_cancellation'
+  | 'booking_modification'
+  | 'reservation_reminder'
+  | 'staff_assignment'
+  | 'payment_confirmation'
+  | 'refund_update'
+  | 'hotel_announcement';
 
 export interface CustomerNotificationItem {
   id: string;
@@ -93,11 +106,14 @@ export interface CustomerNotificationItem {
   title: string;
   description: string;
   restaurantName: string;
+  hotelId?: string;
   reservationId?: string;
   bookingCode?: string;
   orderId?: string;
   orderNumber?: string;
   tableNumber?: string;
+  notificationType?: string;
+  readAt?: string | null;
   timestamp: string; // ISO string
   read: boolean;
 }

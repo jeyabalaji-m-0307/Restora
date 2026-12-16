@@ -452,12 +452,12 @@ interface CustomerPaymentsContextValue {
   giftCardHistory: GiftCardHistoryEntry[];
   totalGiftCardBalanceInr: number;
   payments: DemoPaymentRecord[];
-  updateCustomerProfile: (patch: Partial<CustomerProfileData>) => void;
+  updateCustomerProfile: (patch: Partial<CustomerProfileData>) => Promise<{ error: string | null }>;
   updateCustomerPreferences: (patch: Partial<CustomerPreferences>) => void;
   updateContactPreferences: (patch: Partial<CustomerContactPreferences>) => void;
   updateCustomerSecurity: (patch: Partial<CustomerSecuritySettings>) => void;
-  updateProfilePhoto: (dataUrl: string) => void;
-  removeProfilePhoto: () => void;
+  updateProfilePhoto: (dataUrl: string) => Promise<{ error: string | null }>;
+  removeProfilePhoto: () => Promise<{ error: string | null }>;
   addSavedPaymentMethod: (input: {
     type: PaymentMethodCategory;
     provider: string;
@@ -558,6 +558,7 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
           phone: profile.phone || '',
           profileImage: profile.avatar_url || null,
           joinedDate: new Date(profile.created_at).toLocaleDateString('en-IN', {
+            day: 'numeric',
             month: 'long',
             year: 'numeric',
           }),
@@ -653,28 +654,35 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
   );
 
   const updateCustomerProfile = useCallback(
-    (patch: Partial<CustomerProfileData>) => {
+    async (patch: Partial<CustomerProfileData>): Promise<{ error: string | null }> => {
       if (!demoAllowed && profile?.id) {
         if (patch.name !== undefined || patch.phone !== undefined || patch.profileImage !== undefined) {
-          void updateProfileDetails({
+          const res = await updateProfileDetails({
             full_name: patch.name,
             phone: patch.phone,
             avatar_url: patch.profileImage,
           });
+          if (res.error) {
+            return res;
+          }
         }
         if (patch.favouriteCuisine !== undefined || patch.dietaryPreferences !== undefined) {
-          void livePlatformService.saveCustomerPreferences(profile.id, {
+          const prefRes = await livePlatformService.saveCustomerPreferences(profile.id, {
             favorite_cuisines: patch.favouriteCuisine
               ? patch.favouriteCuisine.split(',').map((s) => s.trim()).filter(Boolean)
               : undefined,
             dietary_preferences: patch.dietaryPreferences,
           });
+          if (prefRes.error) {
+            return prefRes;
+          }
         }
       }
       setState((prev) => ({
         ...prev,
         customer: { ...prev.customer, ...patch },
       }));
+      return { error: null };
     },
     [demoAllowed, profile?.id, updateProfileDetails]
   );
@@ -728,19 +736,32 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
     }));
   }, []);
 
-  const updateProfilePhoto = useCallback((dataUrl: string) => {
-    setState((prev) => ({
-      ...prev,
-      customer: { ...prev.customer, profileImage: dataUrl },
-    }));
-  }, []);
+  const updateProfilePhoto = useCallback(
+    async (dataUrl: string): Promise<{ error: string | null }> => {
+      if (!demoAllowed && profile?.id) {
+        const res = await updateProfileDetails({ avatar_url: dataUrl });
+        if (res.error) return res;
+      }
+      setState((prev) => ({
+        ...prev,
+        customer: { ...prev.customer, profileImage: dataUrl },
+      }));
+      return { error: null };
+    },
+    [demoAllowed, profile?.id, updateProfileDetails]
+  );
 
-  const removeProfilePhoto = useCallback(() => {
+  const removeProfilePhoto = useCallback(async (): Promise<{ error: string | null }> => {
+    if (!demoAllowed && profile?.id) {
+      const res = await updateProfileDetails({ avatar_url: null });
+      if (res.error) return res;
+    }
     setState((prev) => ({
       ...prev,
       customer: { ...prev.customer, profileImage: null },
     }));
-  }, []);
+    return { error: null };
+  }, [demoAllowed, profile?.id, updateProfileDetails]);
 
   const addSavedPaymentMethod = useCallback(
     (input: {

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Building2, MapPin, Star, Utensils } from 'lucide-react';
+import { ArrowRight, Building2, CalendarCheck, MapPin, Navigation, ShieldCheck, Star, Utensils } from 'lucide-react';
 import { CrystalPrimaryButton, CrystalSecondaryButton, GlassCard } from '../crystal';
 import { formatINR } from '../../data/indianDemoData';
 import type { LuxuryHotelRecord } from '../../data/luxuryHotelsData';
@@ -56,14 +56,23 @@ export const LuxuryHotelCard: React.FC<LuxuryHotelCardProps> = ({
                   {hotel.city} · {hotel.region}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-1 font-bold text-white shrink-0 tabular-nums">
-                <Star className="h-3.5 w-3.5 fill-[#E5C185] text-[#E5C185]" aria-hidden="true" />
-                {hotel.guestScore.toFixed(1)}
-              </span>
+              {hotel.guestScore > 0 ? (
+                <span className="inline-flex items-center gap-1 font-bold text-white shrink-0 tabular-nums">
+                  <Star className="h-3.5 w-3.5 fill-[#E5C185] text-[#E5C185]" aria-hidden="true" />
+                  {hotel.guestScore.toFixed(1)}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-bold text-[#E6E0F0] shrink-0">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  Verified
+                </span>
+              )}
             </div>
             <h3 className="text-xl font-extrabold tracking-tight leading-snug">{hotel.name}</h3>
             <p className="text-xs text-[#E5E4E2]/90">
-              {hotel.propertyCategory} · {hotel.starRating}-Star Luxury
+              {hotel.propertyCategory}
+              {hotel.starRating > 0 ? ` · ${hotel.starRating}-Star` : ''}
+              {hotel.priceRange ? ` · ${hotel.priceRange}` : ''}
             </p>
           </div>
         </Link>
@@ -133,13 +142,22 @@ export const LuxuryHotelCard: React.FC<LuxuryHotelCardProps> = ({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
-          <Link to={`/restaurant/${hotel.primaryVirtualRestaurantId}`}>
-            <CrystalSecondaryButton size="sm">Dining Menu</CrystalSecondaryButton>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to={`/direction?selected=${encodeURIComponent(hotel.name)}`}>
+            <CrystalSecondaryButton size="sm" leftIcon={<Navigation className="h-3.5 w-3.5" />}>
+              Direction
+            </CrystalSecondaryButton>
           </Link>
-          <Link to={`/hotels/${hotel.id}`}>
+          {hotel.primaryVirtualRestaurantId && (
+            <Link to={`/restaurant/${hotel.primaryVirtualRestaurantId}#reserve`}>
+              <CrystalSecondaryButton size="sm" leftIcon={<CalendarCheck className="h-3.5 w-3.5" />}>
+                Book a Table
+              </CrystalSecondaryButton>
+            </Link>
+          )}
+          <Link to={`/hotels/${hotel.slug || hotel.id}`}>
             <CrystalPrimaryButton size="sm" rightIcon={<ArrowRight className="h-3.5 w-3.5" />}>
-              View Hotel
+              Explore
             </CrystalPrimaryButton>
           </Link>
         </div>

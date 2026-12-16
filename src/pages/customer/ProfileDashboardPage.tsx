@@ -85,7 +85,16 @@ import { useAuth } from '../../hooks/useAuth';
 import { useCustomerPayments } from '../../hooks/useCustomerPayments';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestoraEcosystem } from '../../hooks/useRestoraEcosystem';
-import { livePlatformService, type LiveUserAddressRow } from '../../services/livePlatformService';
+import {
+  COUNTRY_CALLING_CODES,
+  normalizeToE164Phone,
+  splitPhoneCountryCode,
+} from '../../lib/indianPhone';
+import {
+  livePlatformService,
+  type LiveNotificationPreferences,
+  type LiveUserAddressRow,
+} from '../../services/livePlatformService';
 import { uploadUserAvatar } from '../../services/storageService';
 import {
   DEFAULT_CONTACT_PREFERENCES,
@@ -194,7 +203,17 @@ export const ProfileDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const prefersReducedMotion = useReducedMotion();
   const { toast } = useToast();
-  const { isAuthenticated, user, signOut } = useAuth();
+  const {
+    isAuthenticated,
+    user,
+    profile,
+    signOut,
+    sendMobileOtp,
+    verifyMobileOtp,
+    updateEmailAddress,
+    updatePassword,
+    resendConfirmation,
+  } = useAuth();
   const { bookings } = useOrderTracking();
   const { availablePoints, lifetimeEarnedPoints, tierProgress } = useRestoraEcosystem();
   const {
@@ -243,7 +262,7 @@ export const ProfileDashboardPage: React.FC = () => {
   const [inlinePreview, setInlinePreview] = useState<string | null>(customer.profileImage);
   const [inlinePhotoError, setInlinePhotoError] = useState<string | null>(null);
 
-  // Saved India addresses state (Supabase `user_addresses`)
+  // Saved India addresses & Verification / Notification Preferences state
   const [savedAddresses, setSavedAddresses] = useState<LiveUserAddressRow[]>([]);
   const [addrLabel, setAddrLabel] = useState('Home');
   const [addrLine1, setAddrLine1] = useState('');
@@ -252,9 +271,69 @@ export const ProfileDashboardPage: React.FC = () => {
   const [addrPin, setAddrPin] = useState('');
   const [savingAddr, setSavingAddr] = useState(false);
 
+  const [dbNotifPrefs, setDbNotifPrefs] = useState<LiveNotificationPreferences>({
+    booking_updates: true,
+    order_updates: true,
+    payment_receipts: true,
+    email_confirmations: true,
+    sms_alerts: false,
+    promotions: false,
+  });
+
+  // Mobile OTP Verification modal state
+  const [otpModalOpen, setOtpModalOpen] = useState(false);
+  const [otpCountryCode, setOtpCountryCode] = useState('+91');
+  const [otpNationalNumber, setOtpNationalNumber] = useState('');
+  const [otpSentToE164, setOtpSentToE164] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpError, setOtpError] = useState<string | null>(null);
+
+  // Security Email / Password change state
+  const [newEmailDraft, setNewEmailDraft] = useState('');
+  const [emailSaving, setEmailSaving] = useState(false);
+  const [newPasswordDraft, setNewPasswordDraft] = useState('');
+  const [confirmPasswordDraft, setConfirmPasswordDraft] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+
+  const isEmailVerified = Boolean(profile?.email_verified || user?.email_confirmed_at);
+  const isPhoneVerified = Boolean(profile?.phone_verified);
+  const accountStatusLabel =
+    profile?.account_status === 'suspended'
+      ? 'Suspended'
+      : isEmailVerified && isPhoneVerified
+      ? 'Verified Active'
+      : isEmailVerified
+      ? 'Email Verified (Mobile OTP Pending)'
+      : 'Pending Verification';
+
+  const openOtpModal = () => {
+    const split = splitPhoneCountryCode(customer.phone || profile?.phone || '');
+    setOtpCountryCode(split.countryCode);
+    setOtpNationalNumber(split.nationalNumber);
+    setOtpSentToE164(null);
+    setOtpCode('');
+    setOtpError(null);
+    setOtpModalOpen(true);
+  };
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = window.setInterval(() => {
+      setOtpCooldown((c) => (c > 0 ? c - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, [otpCooldown]);
+
   useEffect(() => {
     if (!user?.id) return;
     void livePlatformService.fetchUserAddresses(user.id).then(setSavedAddresses);
+    void livePlatformService.fetchCustomerPreferences(user.id).then((prefs) => {
+      if (prefs?.notification_preferences) {
+        setDbNotifPrefs((prev) => ({ ...prev, ...prefs.notification_preferences }));
+      }
+    });
   }, [user?.id]);
 
   useEffect(() => {
@@ -336,12 +415,23 @@ export const ProfileDashboardPage: React.FC = () => {
       const uploaded = await uploadUserAvatar(user.id, file);
       if (uploaded.error || !uploaded.publicUrl) {
         setInlinePhotoError(uploaded.error ?? 'Avatar upload failed.');
+        toast({
+          title: 'Photo upload failed',
+          description: uploaded.error ?? 'Could not upload photo to Supabase Storage.',
+          variant: 'error',
+        });
+        return;
+      }
+      const saveRes = await updateProfilePhoto(uploaded.publicUrl);
+      if (saveRes.error) {
+        setInlinePhotoError(saveRes.error);
+        toast({ title: 'Could not save profile picture', description: saveRes.error, variant: 'error' });
         return;
       }
       setInlinePreview(uploaded.publicUrl);
-      updateProfilePhoto(uploaded.publicUrl);
       toast({
-        title: 'Avatar uploaded to Supabase Storage',
+        title: 'Profile picture saved',
+        description: 'Uploaded to Supabase Storage and synced to your profile.',
         variant: 'success',
       });
       return;
@@ -776,9 +866,49 @@ export const ProfileDashboardPage: React.FC = () => {
                       </div>
                       <dl className="space-y-2.5 text-xs">
                         <div className="flex justify-between gap-3 py-1.5 border-b border-[#6F4E37]/10 dark:border-white/10">
-                          <dt className="text-[var(--role-text-muted)]">Phone</dt>
+                          <dt className="text-[var(--role-text-muted)]">Registered Email</dt>
+                          <dd className="font-bold text-[#2C1E15] dark:text-[#F4F1F8] flex items-center gap-1.5 truncate">
+                            <span className="truncate">{customer.email || '—'}</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                isEmailVerified
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {isEmailVerified ? 'Verified' : 'Unverified'}
+                            </span>
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-3 py-1.5 border-b border-[#6F4E37]/10 dark:border-white/10">
+                          <dt className="text-[var(--role-text-muted)]">Mobile Number</dt>
+                          <dd className="font-bold text-[#2C1E15] dark:text-[#F4F1F8] tabular-nums flex items-center gap-1.5">
+                            <span>{customer.phone || 'Not added yet'}</span>
+                            {isPhoneVerified ? (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-100 text-emerald-800">
+                                OTP Verified
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={openOtpModal}
+                                className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#6F4E37] text-white hover:opacity-90 cursor-pointer"
+                              >
+                                Verify OTP
+                              </button>
+                            )}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-3 py-1.5 border-b border-[#6F4E37]/10 dark:border-white/10">
+                          <dt className="text-[var(--role-text-muted)]">Account Status</dt>
+                          <dd className="font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                            {accountStatusLabel}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-3 py-1.5 border-b border-[#6F4E37]/10 dark:border-white/10">
+                          <dt className="text-[var(--role-text-muted)]">Account Created</dt>
                           <dd className="font-bold text-[#2C1E15] dark:text-[#F4F1F8] tabular-nums">
-                            {customer.phone}
+                            {customer.joinedDate || '—'}
                           </dd>
                         </div>
                         <div className="flex justify-between gap-3 py-1.5 border-b border-[#6F4E37]/10 dark:border-white/10">
@@ -896,9 +1026,15 @@ export const ProfileDashboardPage: React.FC = () => {
                     {[
                       { label: 'Full Name', value: customer.name },
                       { label: 'Customer ID', value: customer.id, mono: true },
-                      { label: 'Email Address', value: customer.email },
-                      { label: 'Phone Number', value: customer.phone },
-                      { label: 'Date of Birth', value: customer.dateOfBirth || 'Not specified' },
+                      {
+                        label: 'Email Verification Status',
+                        value: `${customer.email || '—'} · ${isEmailVerified ? 'Verified' : 'Pending Verification'}`,
+                      },
+                      {
+                        label: 'Mobile Verification Status',
+                        value: `${customer.phone || 'Not set'} · ${isPhoneVerified ? 'OTP Verified' : 'Unverified'}`,
+                      },
+                      { label: 'Account Status', value: accountStatusLabel },
                       { label: 'Location', value: customer.location },
                       { label: 'Favourite Cuisine', value: customer.favouriteCuisine },
                       { label: 'Member Since', value: customer.joinedDate },
@@ -919,6 +1055,34 @@ export const ProfileDashboardPage: React.FC = () => {
                         </p>
                       </div>
                     ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {!isPhoneVerified && (
+                      <CrystalPrimaryButton size="sm" onClick={openOtpModal}>
+                        Verify Indian Mobile (+91) via OTP
+                      </CrystalPrimaryButton>
+                    )}
+                    {isPhoneVerified && (
+                      <CrystalSecondaryButton size="sm" onClick={openOtpModal}>
+                        Change Verified Mobile Number
+                      </CrystalSecondaryButton>
+                    )}
+                    {!isEmailVerified && customer.email && (
+                      <CrystalSecondaryButton
+                        size="sm"
+                        onClick={async () => {
+                          const res = await resendConfirmation(customer.email);
+                          toast({
+                            title: res.error ? 'Could not resend' : 'Verification email dispatched',
+                            description: res.error ?? `Check ${customer.email} for confirmation instructions.`,
+                            variant: res.error ? 'error' : 'success',
+                          });
+                        }}
+                      >
+                        Resend Email Verification Link
+                      </CrystalSecondaryButton>
+                    )}
                   </div>
 
                   <div className="p-4 rounded-2xl bg-[#E6E0F0]/55 dark:bg-white/6 border border-[#6F4E37]/12 dark:border-white/10 space-y-2">
@@ -1111,38 +1275,76 @@ export const ProfileDashboardPage: React.FC = () => {
                     />
 
                     <div className="space-y-3">
-                      <LiquidGlassSwitch
-                        checked={contactPrefs.emailBookingUpdates}
-                        onChange={(checked) =>
-                          updateContactPreferences({ emailBookingUpdates: checked })
-                        }
-                        label="Email Reservation & Payment Summaries"
-                        description="Receive demo receipts and reservation itinerary updates by email."
-                      />
-                      <LiquidGlassSwitch
-                        checked={contactPrefs.smsTableAlerts}
-                        onChange={(checked) =>
-                          updateContactPreferences({ smsTableAlerts: checked })
-                        }
-                        label="SMS Waitlist & Table-Ready Alerts"
-                        description="Alert me by SMS when my preferred table or terrace seat is ready."
-                      />
-                      <LiquidGlassSwitch
-                        checked={contactPrefs.whatsappConcierge}
-                        onChange={(checked) =>
-                          updateContactPreferences({ whatsappConcierge: checked })
-                        }
-                        label="WhatsApp Concierge Updates"
-                        description="Allow hotel and restaurant hosts to share arrival directions."
-                      />
-                      <LiquidGlassSwitch
-                        checked={contactPrefs.offerNotifications}
-                        onChange={(checked) =>
-                          updateContactPreferences({ offerNotifications: checked })
-                        }
-                        label="Member Offers & Seasonal Privileges"
-                        description="Receive curated offers matching your dining profile."
-                      />
+                      {(
+                        [
+                          {
+                            key: 'booking_updates',
+                            label: 'Reservation & Status Updates',
+                            description: 'In-app real-time updates for confirmations, reminders, and changes.',
+                          },
+                          {
+                            key: 'order_updates',
+                            label: 'Live Kitchen & Order Alerts',
+                            description: 'Get notified when kitchen preparation starts or order is ready.',
+                          },
+                          {
+                            key: 'email_confirmations',
+                            label: 'Booking Confirmation Emails',
+                            description: 'Receive confirmation itineraries with Google Maps links by email.',
+                          },
+                          {
+                            key: 'payment_receipts',
+                            label: 'Payment & Refund Receipts',
+                            description: 'Audit-logged payment and refund notifications in your inbox.',
+                          },
+                          {
+                            key: 'sms_alerts',
+                            label: 'SMS Table-Ready Alerts',
+                            description: 'Alert via verified mobile number when SMS provider is active.',
+                          },
+                          {
+                            key: 'promotions',
+                            label: 'Hotel Announcements & Culinary Offers',
+                            description: 'Receive curated invitations matching your dining profile.',
+                          },
+                        ] as const
+                      ).map((item) => (
+                        <LiquidGlassSwitch
+                          key={item.key}
+                          checked={dbNotifPrefs[item.key]}
+                          onChange={async (checked) => {
+                            const nextPrefs: LiveNotificationPreferences = {
+                              ...dbNotifPrefs,
+                              [item.key]: checked,
+                            };
+                            setDbNotifPrefs(nextPrefs);
+                            if (item.key === 'email_confirmations') {
+                              updateContactPreferences({ emailBookingUpdates: checked });
+                            } else if (item.key === 'sms_alerts') {
+                              updateContactPreferences({ smsTableAlerts: checked });
+                            } else if (item.key === 'promotions') {
+                              updateContactPreferences({ offerNotifications: checked });
+                            }
+                            if (user?.id) {
+                              const res = await livePlatformService.saveNotificationPreferences(
+                                user.id,
+                                nextPrefs
+                              );
+                              if (res.error) {
+                                toast({
+                                  title: 'Could not save preference',
+                                  description: res.error,
+                                  variant: 'error',
+                                });
+                              } else {
+                                toast({ title: 'Notification preference saved', variant: 'success' });
+                              }
+                            }
+                          }}
+                          label={item.label}
+                          description={item.description}
+                        />
+                      ))}
                     </div>
                   </div>
                 </GlassCard>
@@ -1202,7 +1404,7 @@ export const ProfileDashboardPage: React.FC = () => {
                             Select a photo from your device
                           </p>
                           <p className="text-xs text-[var(--role-text-muted)] mt-0.5">
-                            JPEG, PNG, WebP · Maximum 5 MB · Stored strictly in local browser state
+                            JPEG, PNG, WebP · Maximum 5 MB · Saved securely to Supabase Storage
                           </p>
                         </div>
                         <div className="flex flex-wrap justify-center gap-2">
@@ -1239,16 +1441,20 @@ export const ProfileDashboardPage: React.FC = () => {
                         <CrystalPrimaryButton
                           size="sm"
                           leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
-                          onClick={() => {
+                          onClick={async () => {
                             if (inlinePreview) {
-                              updateProfilePhoto(inlinePreview);
+                              const res = await updateProfilePhoto(inlinePreview);
+                              if (res.error) {
+                                toast({ title: 'Update failed', description: res.error, variant: 'error' });
+                                return;
+                              }
                               toast({
                                 title: 'Profile picture updated',
-                                description: 'Synced to your top-right Profile pill and Dining Pass.',
+                                description: 'Synced to your RESTORA account and Dining Pass.',
                                 variant: 'success',
                               });
                             } else {
-                              removeProfilePhoto();
+                              await removeProfilePhoto();
                               toast({
                                 title: 'Restored default RESTORA avatar',
                                 variant: 'info',
@@ -1802,6 +2008,101 @@ export const ProfileDashboardPage: React.FC = () => {
                       description="Use your favourite cuisines to highlight matching restaurants."
                     />
                   </div>
+
+                  {/* Change Email & Change Password (Live Supabase Auth) */}
+                  <div className="pt-5 border-t border-[#6F4E37]/12 dark:border-white/10 grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const clean = newEmailDraft.trim().toLowerCase();
+                        if (!clean || !clean.includes('@')) {
+                          toast({ title: 'Enter a valid email address', variant: 'error' });
+                          return;
+                        }
+                        setEmailSaving(true);
+                        const res = await updateEmailAddress(clean);
+                        setEmailSaving(false);
+                        if (res.error) {
+                          toast({ title: 'Could not update email', description: res.error, variant: 'error' });
+                          return;
+                        }
+                        toast({
+                          title: 'Verification email sent to new address',
+                          description: `Confirm the link sent to ${clean} to finalize your email change.`,
+                          variant: 'success',
+                        });
+                        setNewEmailDraft('');
+                      }}
+                      className="space-y-3 p-4 rounded-2xl border border-[#6F4E37]/15 bg-white/60 dark:bg-white/5"
+                    >
+                      <h3 className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                        Change Registered Email
+                      </h3>
+                      <p className="text-[11px] text-[var(--role-text-muted)]">
+                        Current: <span className="font-semibold">{customer.email}</span> · Verification required on change.
+                      </p>
+                      <GlassInput
+                        label="New Email Address"
+                        type="email"
+                        value={newEmailDraft}
+                        onChange={(e) => setNewEmailDraft(e.target.value)}
+                        placeholder="newemail@example.com"
+                      />
+                      <CrystalSecondaryButton type="submit" size="sm" disabled={emailSaving}>
+                        {emailSaving ? 'Sending Verification...' : 'Update & Verify Email'}
+                      </CrystalSecondaryButton>
+                    </form>
+
+                    <form
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        if (newPasswordDraft.length < 8 || !/[A-Z]/.test(newPasswordDraft) || !/[0-9]/.test(newPasswordDraft)) {
+                          toast({
+                            title: 'Weak password',
+                            description: 'Password must be at least 8 characters with 1 uppercase letter and 1 number.',
+                            variant: 'error',
+                          });
+                          return;
+                        }
+                        if (newPasswordDraft !== confirmPasswordDraft) {
+                          toast({ title: 'Passwords do not match', variant: 'error' });
+                          return;
+                        }
+                        setPasswordSaving(true);
+                        const res = await updatePassword(newPasswordDraft);
+                        setPasswordSaving(false);
+                        if (res.error) {
+                          toast({ title: 'Could not change password', description: res.error, variant: 'error' });
+                          return;
+                        }
+                        toast({ title: 'Password updated cleanly', variant: 'success' });
+                        setNewPasswordDraft('');
+                        setConfirmPasswordDraft('');
+                      }}
+                      className="space-y-3 p-4 rounded-2xl border border-[#6F4E37]/15 bg-white/60 dark:bg-white/5"
+                    >
+                      <h3 className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                        Change Account Password
+                      </h3>
+                      <GlassInput
+                        label="New Password"
+                        type="password"
+                        value={newPasswordDraft}
+                        onChange={(e) => setNewPasswordDraft(e.target.value)}
+                        placeholder="8+ chars, 1 uppercase, 1 number"
+                      />
+                      <GlassInput
+                        label="Confirm New Password"
+                        type="password"
+                        value={confirmPasswordDraft}
+                        onChange={(e) => setConfirmPasswordDraft(e.target.value)}
+                        placeholder="Re-enter password"
+                      />
+                      <CrystalPrimaryButton type="submit" size="sm" disabled={passwordSaving}>
+                        {passwordSaving ? 'Updating Password...' : 'Save New Password'}
+                      </CrystalPrimaryButton>
+                    </form>
+                  </div>
                 </GlassCard>
               )}
 
@@ -1829,10 +2130,11 @@ export const ProfileDashboardPage: React.FC = () => {
                           leftIcon={<LogOut className="h-3.5 w-3.5" />}
                           onClick={async () => {
                             await signOut();
-                            toast({ title: 'Signed out of demo session', variant: 'info' });
+                            toast({ title: 'Signed out safely', variant: 'info' });
+                            navigate('/', { replace: true });
                           }}
                         >
-                          Sign Out Demo Session
+                          Sign Out
                         </CrystalSecondaryButton>
                       ) : (
                         <CrystalPrimaryButton
@@ -1947,15 +2249,173 @@ export const ProfileDashboardPage: React.FC = () => {
         open={editModalOpen}
         onClose={() => setEditModalOpen(false)}
         customer={customer}
-        onSave={(patch) => {
-          updateCustomerProfile(patch);
+        onSave={async (patch) => {
+          const res = await updateCustomerProfile(patch);
+          if (res.error) {
+            toast({
+              title: 'Could not save profile',
+              description: res.error,
+              variant: 'error',
+            });
+            return;
+          }
           toast({
             title: 'Profile updated',
-            description: 'Your personal details have been saved locally.',
+            description: 'Your personal details have been saved to your account.',
             variant: 'success',
           });
         }}
       />
+
+      {/* Indian Mobile OTP Verification Modal */}
+      <GlassModal
+        open={otpModalOpen}
+        onClose={() => setOtpModalOpen(false)}
+        title="Verify Indian Mobile Number (+91 OTP)"
+        subtitle="Uses Supabase Phone Auth + configured SMS provider. Verification badges are granted strictly after server OTP validation."
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-4 text-xs">
+          {otpError && (
+            <div className="p-3 rounded-xl bg-rose-100 border border-rose-300 text-rose-900 font-semibold">
+              {otpError}
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <label className="font-semibold block">Mobile Number</label>
+            <div className="flex gap-2">
+              <select
+                value={otpCountryCode}
+                onChange={(e) => setOtpCountryCode(e.target.value)}
+                disabled={Boolean(otpSentToE164)}
+                className="px-2.5 py-2 rounded-xl border border-[#6F4E37]/25 bg-white/80 font-bold"
+              >
+                {COUNTRY_CALLING_CODES.map((opt) => (
+                  <option key={`${opt.country}-${opt.code}`} value={opt.code}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="tel"
+                inputMode="numeric"
+                value={otpNationalNumber}
+                onChange={(e) => setOtpNationalNumber(e.target.value)}
+                disabled={Boolean(otpSentToE164)}
+                placeholder="9876543210"
+                className="flex-1 px-3 py-2 rounded-xl border border-[#6F4E37]/25 bg-white/80 font-mono"
+              />
+            </div>
+          </div>
+
+          {!otpSentToE164 ? (
+            <div className="flex justify-end gap-2">
+              <CrystalSecondaryButton size="sm" onClick={() => setOtpModalOpen(false)}>
+                Cancel
+              </CrystalSecondaryButton>
+              <CrystalPrimaryButton
+                size="sm"
+                disabled={otpLoading}
+                onClick={async () => {
+                  const check = normalizeToE164Phone(otpNationalNumber, otpCountryCode);
+                  if (!check.valid || !check.e164) {
+                    setOtpError(check.error ?? 'Enter a valid mobile number.');
+                    return;
+                  }
+                  setOtpError(null);
+                  setOtpLoading(true);
+                  const res = await sendMobileOtp(check.e164);
+                  setOtpLoading(false);
+                  if (res.error) {
+                    setOtpError(res.error);
+                    return;
+                  }
+                  setOtpSentToE164(check.e164);
+                  setOtpCooldown(60);
+                  toast({
+                    title: 'OTP sent to mobile',
+                    description: `Enter the verification code sent to ${check.e164}.`,
+                    variant: 'success',
+                  });
+                }}
+              >
+                {otpLoading ? 'Sending OTP...' : 'Send Verification OTP'}
+              </CrystalPrimaryButton>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="font-semibold text-emerald-800 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
+                OTP requested for <span className="font-mono">{otpSentToE164}</span>
+              </p>
+              <GlassInput
+                label="6-Digit OTP Code"
+                inputMode="numeric"
+                maxLength={6}
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                placeholder="123456"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={otpCooldown > 0 || otpLoading}
+                  onClick={async () => {
+                    if (!otpSentToE164) return;
+                    setOtpLoading(true);
+                    const res = await sendMobileOtp(otpSentToE164);
+                    setOtpLoading(false);
+                    if (res.error) {
+                      setOtpError(res.error);
+                    } else {
+                      setOtpCooldown(60);
+                      toast({ title: 'OTP re-sent', variant: 'info' });
+                    }
+                  }}
+                  className="text-xs font-bold text-[#6F4E37] hover:underline disabled:opacity-50 cursor-pointer"
+                >
+                  {otpCooldown > 0 ? `Resend OTP in ${otpCooldown}s` : 'Resend OTP'}
+                </button>
+                <div className="flex gap-2">
+                  <CrystalSecondaryButton
+                    size="sm"
+                    onClick={() => {
+                      setOtpSentToE164(null);
+                      setOtpCode('');
+                      setOtpError(null);
+                    }}
+                  >
+                    Change Number
+                  </CrystalSecondaryButton>
+                  <CrystalPrimaryButton
+                    size="sm"
+                    disabled={otpLoading || otpCode.trim().length < 4}
+                    onClick={async () => {
+                      if (!otpSentToE164) return;
+                      setOtpError(null);
+                      setOtpLoading(true);
+                      const res = await verifyMobileOtp(otpSentToE164, otpCode);
+                      setOtpLoading(false);
+                      if (res.error) {
+                        setOtpError(res.error);
+                        return;
+                      }
+                      toast({
+                        title: 'Mobile number verified!',
+                        description: `${otpSentToE164} is now verified on your RESTORA account.`,
+                        variant: 'success',
+                      });
+                      setOtpModalOpen(false);
+                    }}
+                  >
+                    {otpLoading ? 'Verifying...' : 'Confirm OTP'}
+                  </CrystalPrimaryButton>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </GlassModal>
 
       {/* Profile Photo Modal */}
       <ProfilePhotoModal
@@ -1963,16 +2423,42 @@ export const ProfileDashboardPage: React.FC = () => {
         onClose={() => setPhotoModalOpen(false)}
         currentPhoto={customer.profileImage}
         customerName={customer.name}
-        onSavePhoto={(dataUrl) => {
-          updateProfilePhoto(dataUrl);
+        onSaveFile={
+          !isDemoModeEnabled() && user?.id
+            ? async (file) => {
+                const uploaded = await uploadUserAvatar(user.id, file);
+                if (uploaded.error || !uploaded.publicUrl) {
+                  return { error: uploaded.error ?? 'Upload failed.' };
+                }
+                const saved = await updateProfilePhoto(uploaded.publicUrl);
+                if (saved.error) return saved;
+                toast({
+                  title: 'Profile picture saved',
+                  description: 'Uploaded to Supabase Storage and updated across your profile.',
+                  variant: 'success',
+                });
+                return { error: null };
+              }
+            : undefined
+        }
+        onSavePhoto={async (dataUrl) => {
+          const res = await updateProfilePhoto(dataUrl);
+          if (res.error) {
+            toast({ title: 'Failed to save photo', description: res.error, variant: 'error' });
+            return;
+          }
           toast({
             title: 'Profile picture saved',
             description: 'Displayed across RESTORA navigation and your Digital Dining Pass.',
             variant: 'success',
           });
         }}
-        onRemovePhoto={() => {
-          removeProfilePhoto();
+        onRemovePhoto={async () => {
+          const res = await removeProfilePhoto();
+          if (res.error) {
+            toast({ title: 'Failed to remove photo', description: res.error, variant: 'error' });
+            return;
+          }
           toast({ title: 'Profile picture removed', variant: 'info' });
         }}
       />

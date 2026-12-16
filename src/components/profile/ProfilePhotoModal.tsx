@@ -10,8 +10,9 @@ export interface ProfilePhotoModalProps {
   onClose: () => void;
   currentPhoto: string | null;
   customerName: string;
-  onSavePhoto: (dataUrl: string) => void;
-  onRemovePhoto: () => void;
+  onSavePhoto: (dataUrl: string) => void | Promise<void>;
+  onSaveFile?: (file: File) => Promise<{ error: string | null }>;
+  onRemovePhoto: () => void | Promise<void>;
 }
 
 export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
@@ -20,11 +21,14 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
   currentPhoto,
   customerName,
   onSavePhoto,
+  onSaveFile,
   onRemovePhoto,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(currentPhoto);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -48,6 +52,7 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
     }
 
     setError(null);
+    setSelectedFile(file);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -61,18 +66,34 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    setError(null);
     if (!previewUrl) {
-      onRemovePhoto();
+      setSaving(true);
+      await onRemovePhoto();
+      setSaving(false);
       onClose();
       return;
     }
-    onSavePhoto(previewUrl);
+    if (selectedFile && onSaveFile) {
+      setSaving(true);
+      const res = await onSaveFile(selectedFile);
+      setSaving(false);
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      setSelectedFile(null);
+      onClose();
+      return;
+    }
+    await onSavePhoto(previewUrl);
     onClose();
   };
 
   const handleRestoreDefault = () => {
     setPreviewUrl(null);
+    setSelectedFile(null);
     setSelectedFileName(null);
     setError(null);
   };
@@ -82,7 +103,7 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
       open={open}
       onClose={onClose}
       title="Profile Picture Management"
-      subtitle="Upload a local JPEG, PNG, or WebP photo up to 5 MB. Stored locally in your browser."
+      subtitle="Upload a JPEG, PNG, or WebP photo up to 5 MB."
       maxWidthClass="max-w-lg"
     >
       <div className="space-y-5">
@@ -142,7 +163,7 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
             Drop an image here or browse from your device
           </p>
           <p className="text-[11px] text-[var(--role-text-muted)] mt-1">
-            JPEG, PNG, or WebP · Max size 5 MB · Never uploaded to external servers
+            JPEG, PNG, or WebP · Max size 5 MB · Stored securely in Supabase Storage
           </p>
           <div className="mt-3 flex flex-wrap justify-center gap-2">
             <CrystalSecondaryButton
@@ -200,6 +221,7 @@ export const ProfilePhotoModal: React.FC<ProfilePhotoModalProps> = ({
               size="sm"
               leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
               onClick={handleSave}
+              isLoading={saving}
             >
               Save Photo
             </CrystalPrimaryButton>

@@ -46,9 +46,14 @@ export const HotelDetailPage: React.FC = () => {
   const { restaurants: liveRestaurants, hotels: liveHotels, favoriteHotelIds, toggleFavoriteHotel: toggleFavHotel } = useLiveCatalog();
 
   const hotel: LuxuryHotelRecord | undefined = useMemo(() => {
-    const matched = liveHotels.find((h) => h.id === id || h.name.toLowerCase().replace(/\s+/g, '-') === id);
+    const matched = liveHotels.find(
+      (h) =>
+        h.id === id ||
+        h.slug === id ||
+        h.name.toLowerCase().replace(/\s+/g, '-') === id
+    );
     if (matched) return matched;
-    return isDemoModeEnabled() ? getLuxuryHotelById(id) : liveHotels[0];
+    return isDemoModeEnabled() ? getLuxuryHotelById(id) : undefined;
   }, [id, liveHotels]);
 
   const [lightboxImg, setLightboxImg] = useState<{ src: string; title: string } | null>(null);
@@ -177,10 +182,17 @@ export const HotelDetailPage: React.FC = () => {
               {hotel.tagline}
             </p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-white/90">
-              <span className="inline-flex items-center gap-1 font-bold tabular-nums">
-                <Star className="h-3.5 w-3.5 fill-[#E5C185] text-[#E5C185]" />
-                {hotel.guestScore.toFixed(1)} ({hotel.reviewCount} demo reviews)
-              </span>
+              {hotel.guestScore > 0 ? (
+                <span className="inline-flex items-center gap-1 font-bold tabular-nums">
+                  <Star className="h-3.5 w-3.5 fill-[#E5C185] text-[#E5C185]" />
+                  {hotel.guestScore.toFixed(1)}
+                  {hotel.reviewCount > 0 ? ` (${hotel.reviewCount} verified reviews)` : ''}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-bold text-[#E6E0F0]">
+                  Verified RESTORA Property
+                </span>
+              )}
               <span aria-hidden="true">·</span>
               <span className="font-bold text-[#E6E0F0] tabular-nums">
                 {networkContext.nativePriceLabel}
@@ -595,30 +607,32 @@ export const HotelDetailPage: React.FC = () => {
       </section>
 
       {/* Guest Impressions */}
-      <section className="space-y-4">
-        <h2 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-          Sample Guest Reflections (Demo)
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {hotel.reviews.map((rev) => (
-            <GlassCard key={rev.id} variant="strong" className="p-5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                    {rev.guestName}
-                  </p>
-                  <p className="text-xs text-[var(--role-text-muted)]">{rev.date}</p>
+      {hotel.reviews.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+            Verified Guest Reviews
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {hotel.reviews.map((rev) => (
+              <GlassCard key={rev.id} variant="strong" className="p-5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                      {rev.guestName}
+                    </p>
+                    <p className="text-xs text-[var(--role-text-muted)]">{rev.date}</p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#6F4E37] dark:text-[#E6E0F0] tabular-nums">
+                    <Star className="h-3.5 w-3.5 fill-current" />
+                    {rev.rating.toFixed(1)}
+                  </span>
                 </div>
-                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#6F4E37] dark:text-[#E6E0F0] tabular-nums">
-                  <Star className="h-3.5 w-3.5 fill-current" />
-                  {rev.rating.toFixed(1)}
-                </span>
-              </div>
-              <p className="text-xs text-[var(--role-text-muted)] leading-relaxed">{rev.comment}</p>
-            </GlassCard>
-          ))}
-        </div>
-      </section>
+                <p className="text-xs text-[var(--role-text-muted)] leading-relaxed">{rev.comment}</p>
+              </GlassCard>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Related Luxury Hotels */}
       <section className="space-y-4">
@@ -630,20 +644,25 @@ export const HotelDetailPage: React.FC = () => {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {relatedHotels.map((rel) => (
-            <Link key={rel.id} to={`/hotels/${rel.id}`} className="group block">
+            <Link key={rel.id} to={`/hotels/${rel.slug || rel.id}`} className="group block">
               <GlassCard variant="strong" className="overflow-hidden h-full crystal-glass-hover">
-                <div className="h-44 overflow-hidden">
-                  <img
-                    src={rel.heroImage}
-                    alt={rel.name}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
+                <div className="h-44 overflow-hidden bg-gradient-to-br from-[#2C1E15] via-[#4A3323] to-[#1A110C] flex items-center justify-center">
+                  {rel.heroImage ? (
+                    <img
+                      src={rel.heroImage}
+                      alt={rel.name}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  ) : (
+                    <Building2 className="h-8 w-8 text-[#E6E0F0]/70" />
+                  )}
                 </div>
                 <div className="p-4 space-y-1">
                   <p className="text-xs text-[var(--role-text-muted)]">
-                    {rel.city} · {rel.propertyCategory} · {rel.guestScore.toFixed(1)}★
+                    {rel.city} · {rel.propertyCategory}
+                    {rel.guestScore > 0 ? ` · ${rel.guestScore.toFixed(1)}★` : ''}
                   </p>
                   <h3 className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
                     {rel.name}

@@ -24,6 +24,7 @@ import {
   OffersPage,
 } from './pages/CustomerExtraPages';
 import { ProfileDashboardPage } from './pages/customer/ProfileDashboardPage';
+import { CustomerNotificationsPage } from './pages/customer/CustomerNotificationsPage';
 import { CheckoutPage } from './pages/customer/CheckoutPage';
 import { GroupDiningPage } from './pages/customer/GroupDiningPage';
 import { SupportCenterPage } from './pages/customer/SupportCenterPage';
@@ -42,6 +43,7 @@ import {
   CustomerForgotPasswordPage,
   CustomerLoginPage,
   CustomerRegisterPage,
+  CustomerResetPasswordPage,
 } from './pages/CustomerAuthPages';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { PortalLoginPage } from './pages/PortalLoginPage';
@@ -82,6 +84,7 @@ const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
   { prefix: '/virtual-dining', title: '3D Virtual Dining Room | RESTORA' },
   { prefix: '/menu', title: 'Digital QR Menu | RESTORA' },
   { prefix: '/profile', title: 'Customer Profile | RESTORA' },
+  { prefix: '/notifications', title: 'Notifications & Alerts | RESTORA' },
   { prefix: '/offers', title: 'Dining Privileges & Offers | RESTORA' },
   { prefix: '/favorites', title: 'Saved Restaurants | RESTORA' },
   { prefix: '/support', title: 'Customer Support | RESTORA' },
@@ -155,13 +158,56 @@ export default function App() {
                             <Route path="/virtual-dining" element={<VirtualDiningPage />} />
                             <Route path="/virtual-dining/:id" element={<VirtualDiningPage />} />
                             <Route path="/reservations" element={<ReservationsHubPage />} />
-                          <Route path="/my-bookings" element={<MyBookingsPage />} />
+                          <Route
+                            path="/my-bookings"
+                            element={
+                              <ProtectedRoute>
+                                <MyBookingsPage />
+                              </ProtectedRoute>
+                            }
+                          />
                           <Route path="/offers" element={<OffersPage />} />
                           <Route path="/favorites" element={<FavoritesPage />} />
-                          <Route path="/profile" element={<ProfileDashboardPage />} />
-                          <Route path="/profile/:section" element={<ProfileDashboardPage />} />
-                          <Route path="/checkout" element={<CheckoutPage />} />
-                          <Route path="/checkout/:orderId" element={<CheckoutPage />} />
+                          <Route
+                            path="/profile"
+                            element={
+                              <ProtectedRoute>
+                                <ProfileDashboardPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/profile/:section"
+                            element={
+                              <ProtectedRoute>
+                                <ProfileDashboardPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/notifications"
+                            element={
+                              <ProtectedRoute>
+                                <CustomerNotificationsPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/checkout"
+                            element={
+                              <ProtectedRoute>
+                                <CheckoutPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/checkout/:orderId"
+                            element={
+                              <ProtectedRoute>
+                                <CheckoutPage />
+                              </ProtectedRoute>
+                            }
+                          />
                           <Route path="/group-dining" element={<GroupDiningPage />} />
                           <Route path="/support" element={<SupportCenterPage />} />
                           <Route path="/rewards" element={<RewardsPage />} />
@@ -171,7 +217,14 @@ export default function App() {
                           <Route path="/customer/home" element={<HomePage />} />
                           <Route path="/customer/reservations" element={<ReservationsHubPage />} />
                           <Route path="/customer/favorites" element={<FavoritesPage />} />
-                          <Route path="/customer/profile" element={<ProfileDashboardPage />} />
+                          <Route
+                            path="/customer/profile"
+                            element={
+                              <ProtectedRoute>
+                                <ProfileDashboardPage />
+                              </ProtectedRoute>
+                            }
+                          />
                           <Route path="/setup" element={<SetupPage />} />
                           <Route path="/legal/privacy" element={<PrivacyPolicyPage />} />
                           <Route path="/legal/terms" element={<TermsConditionsPage />} />
@@ -188,7 +241,7 @@ export default function App() {
                     <Route path="/signup" element={<CustomerRegisterPage />} />
                     <Route path="/signup/restaurant" element={<SignupRestaurantPage />} />
                     <Route path="/forgot-password" element={<CustomerForgotPasswordPage />} />
-                    <Route path="/reset-password" element={<CustomerForgotPasswordPage />} />
+                    <Route path="/reset-password" element={<CustomerResetPasswordPage />} />
 
                     {/* ========================================================= */}
                     {/* ADMIN PORTAL (/admin shows dedicated login, NEVER /)      */}

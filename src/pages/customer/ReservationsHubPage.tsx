@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Armchair,
   ArrowLeft,
@@ -73,6 +73,7 @@ const ELEVEN_STEPS = [
 const PARTY_SIZE_PRESETS = [2, 4, 6, 8, 12, 16];
 
 export const ReservationsHubPage: React.FC = () => {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { profile } = useAuth();
   const demoAllowed = isDemoModeEnabled();
@@ -321,10 +322,11 @@ export const ReservationsHubPage: React.FC = () => {
     if (!demoAllowed && isSupabaseConfigured) {
       if (!profile?.id) {
         toast({
-          title: 'Sign in required',
-          description: 'Please sign in to your RESTORA customer account to confirm a live reservation.',
+          title: 'Sign in required to complete reservation',
+          description: 'Redirecting you to sign in so we can confirm your booking securely.',
           variant: 'info',
         });
+        navigate('/login?next=%2Freservations');
         return;
       }
       const availRes = await reservationService.getAvailableTables({
@@ -364,6 +366,13 @@ export const ReservationsHubPage: React.FC = () => {
       }
       bookingCode = rpcRes.data.booking_code ?? bookingCode;
       persistedBookingId = rpcRes.data.id ?? persistedBookingId;
+      if (rpcRes.emailDispatch?.sent) {
+        toast({
+          title: 'Booking Confirmation Email Sent',
+          description: `Dispatched to ${guestEmail.trim()} (${bookingCode}).`,
+          variant: 'success',
+        });
+      }
     }
 
     const primarySeat = selectedSeatDescriptors[0];

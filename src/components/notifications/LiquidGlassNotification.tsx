@@ -32,21 +32,37 @@ import type {
 function getCategoryIcon(category: CustomerNotificationCategory): React.ReactNode {
   switch (category) {
     case 'order_placed':
+    case 'payment_confirmation':
+    case 'refund_update':
       return <ReceiptText className="h-4 w-4" />;
     case 'accepted_by_staff':
+    case 'order_accepted':
+    case 'staff_assignment':
       return <UserCheck className="h-4 w-4" />;
     case 'kot_sent':
       return <FileText className="h-4 w-4" />;
     case 'preparing':
+    case 'food_preparation_started':
       return <Flame className="h-4 w-4" />;
     case 'ready_to_serve':
+    case 'reservation_reminder':
       return <BellRing className="h-4 w-4" />;
     case 'served':
       return <UtensilsCrossed className="h-4 w-4" />;
     case 'reservation':
+    case 'booking_confirmation':
+    case 'booking_modification':
+    case 'account_registration':
+    case 'email_verification':
+    case 'mobile_verification':
       return <CheckCircle2 className="h-4 w-4" />;
+    case 'booking_cancellation':
+      return <X className="h-4 w-4" />;
     case 'service_request':
+    case 'hotel_announcement':
       return <Sparkles className="h-4 w-4" />;
+    default:
+      return <Bell className="h-4 w-4" />;
   }
 }
 

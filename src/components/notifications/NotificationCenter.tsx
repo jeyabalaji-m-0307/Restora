@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { Bell, CheckCheck, Sparkles, X } from 'lucide-react';
+import { isDemoModeEnabled } from '../../config/environment';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { clampPopoverPosition, type PopoverRect } from '../../lib/crystalCalendar';
 import type { CustomerNotificationItem } from '../../types/order';
@@ -147,7 +148,9 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ classNam
                       )}
                     </div>
                     <p className="text-[11px] text-[var(--role-text-muted)] mt-0.5">
-                      Simulated alerts for demo orders &amp; bookings
+                      {isDemoModeEnabled()
+                        ? 'Simulated alerts for demo orders & bookings'
+                        : 'Real-time account, booking, and kitchen alerts'}
                     </p>
                   </div>
 
@@ -203,9 +206,16 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ classNam
 
                 {/* Panel Footer */}
                 <div className="px-4 py-2.5 border-t border-[#6F4E37]/12 dark:border-white/10 bg-white/55 dark:bg-black/20 flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-semibold text-[var(--role-text-muted)]">
-                    Frontend simulation · Demo data
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      navigate('/notifications');
+                    }}
+                    className="text-[11px] font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline cursor-pointer"
+                  >
+                    All Notifications →
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
