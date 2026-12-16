@@ -1519,15 +1519,6 @@ export const AdminHotelManagementPanel: React.FC = () => {
                           )}
                         </div>
                         <div className="flex flex-wrap justify-end gap-2 mt-1.5 text-[10px] font-semibold text-[#6F4E37] dark:text-[#E6E0F0]">
-                          <Link to="/owner/menus" className="hover:underline inline-flex items-center gap-0.5">
-                            <Utensils className="h-2.5 w-2.5" /> Owner Menus
-                          </Link>
-                          <Link to="/owner/tables" className="hover:underline inline-flex items-center gap-0.5">
-                            <Store className="h-2.5 w-2.5" /> Tables
-                          </Link>
-                          <Link to="/owner/reservations" className="hover:underline inline-flex items-center gap-0.5">
-                            <CalendarCheck className="h-2.5 w-2.5" /> Bookings
-                          </Link>
                           <Link
                             to={`/direction?selected=${encodeURIComponent(item.name)}`}
                             className="hover:underline inline-flex items-center gap-0.5"

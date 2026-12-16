@@ -1653,10 +1653,10 @@ export const HomePage: React.FC = () => {
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                   <Link
-                    to="/login"
+                    to="/direction"
                     className="h-11 px-5 rounded-2xl bg-white/14 hover:bg-white/22 border border-white/28 text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors"
                   >
-                    <span>Partner &amp; Staff Portals</span>
+                    <span>Explore Direction Map</span>
                   </Link>
                 </div>
               </div>
