@@ -336,12 +336,23 @@ export const ProfileDashboardPage: React.FC = () => {
       const uploaded = await uploadUserAvatar(user.id, file);
       if (uploaded.error || !uploaded.publicUrl) {
         setInlinePhotoError(uploaded.error ?? 'Avatar upload failed.');
+        toast({
+          title: 'Photo upload failed',
+          description: uploaded.error ?? 'Could not upload photo to Supabase Storage.',
+          variant: 'error',
+        });
+        return;
+      }
+      const saveRes = await updateProfilePhoto(uploaded.publicUrl);
+      if (saveRes.error) {
+        setInlinePhotoError(saveRes.error);
+        toast({ title: 'Could not save profile picture', description: saveRes.error, variant: 'error' });
         return;
       }
       setInlinePreview(uploaded.publicUrl);
-      updateProfilePhoto(uploaded.publicUrl);
       toast({
-        title: 'Avatar uploaded to Supabase Storage',
+        title: 'Profile picture saved',
+        description: 'Uploaded to Supabase Storage and synced to your profile.',
         variant: 'success',
       });
       return;
@@ -776,9 +787,21 @@ export const ProfileDashboardPage: React.FC = () => {
                       </div>
                       <dl className="space-y-2.5 text-xs">
                         <div className="flex justify-between gap-3 py-1.5 border-b border-[#6F4E37]/10 dark:border-white/10">
-                          <dt className="text-[var(--role-text-muted)]">Phone</dt>
+                          <dt className="text-[var(--role-text-muted)]">Registered Email</dt>
+                          <dd className="font-bold text-[#2C1E15] dark:text-[#F4F1F8] truncate">
+                            {customer.email || '—'}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-3 py-1.5 border-b border-[#6F4E37]/10 dark:border-white/10">
+                          <dt className="text-[var(--role-text-muted)]">Mobile Number</dt>
                           <dd className="font-bold text-[#2C1E15] dark:text-[#F4F1F8] tabular-nums">
-                            {customer.phone}
+                            {customer.phone || 'Not added yet'}
+                          </dd>
+                        </div>
+                        <div className="flex justify-between gap-3 py-1.5 border-b border-[#6F4E37]/10 dark:border-white/10">
+                          <dt className="text-[var(--role-text-muted)]">Account Created</dt>
+                          <dd className="font-bold text-[#2C1E15] dark:text-[#F4F1F8] tabular-nums">
+                            {customer.joinedDate || '—'}
                           </dd>
                         </div>
                         <div className="flex justify-between gap-3 py-1.5 border-b border-[#6F4E37]/10 dark:border-white/10">
@@ -1202,7 +1225,7 @@ export const ProfileDashboardPage: React.FC = () => {
                             Select a photo from your device
                           </p>
                           <p className="text-xs text-[var(--role-text-muted)] mt-0.5">
-                            JPEG, PNG, WebP · Maximum 5 MB · Stored strictly in local browser state
+                            JPEG, PNG, WebP · Maximum 5 MB · Saved securely to Supabase Storage
                           </p>
                         </div>
                         <div className="flex flex-wrap justify-center gap-2">
@@ -1239,16 +1262,20 @@ export const ProfileDashboardPage: React.FC = () => {
                         <CrystalPrimaryButton
                           size="sm"
                           leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
-                          onClick={() => {
+                          onClick={async () => {
                             if (inlinePreview) {
-                              updateProfilePhoto(inlinePreview);
+                              const res = await updateProfilePhoto(inlinePreview);
+                              if (res.error) {
+                                toast({ title: 'Update failed', description: res.error, variant: 'error' });
+                                return;
+                              }
                               toast({
                                 title: 'Profile picture updated',
-                                description: 'Synced to your top-right Profile pill and Dining Pass.',
+                                description: 'Synced to your RESTORA account and Dining Pass.',
                                 variant: 'success',
                               });
                             } else {
-                              removeProfilePhoto();
+                              await removeProfilePhoto();
                               toast({
                                 title: 'Restored default RESTORA avatar',
                                 variant: 'info',
@@ -1829,10 +1856,11 @@ export const ProfileDashboardPage: React.FC = () => {
                           leftIcon={<LogOut className="h-3.5 w-3.5" />}
                           onClick={async () => {
                             await signOut();
-                            toast({ title: 'Signed out of demo session', variant: 'info' });
+                            toast({ title: 'Signed out safely', variant: 'info' });
+                            navigate('/', { replace: true });
                           }}
                         >
-                          Sign Out Demo Session
+                          Sign Out
                         </CrystalSecondaryButton>
                       ) : (
                         <CrystalPrimaryButton
@@ -1947,11 +1975,19 @@ export const ProfileDashboardPage: React.FC = () => {
         open={editModalOpen}
         onClose={() => setEditModalOpen(false)}
         customer={customer}
-        onSave={(patch) => {
-          updateCustomerProfile(patch);
+        onSave={async (patch) => {
+          const res = await updateCustomerProfile(patch);
+          if (res.error) {
+            toast({
+              title: 'Could not save profile',
+              description: res.error,
+              variant: 'error',
+            });
+            return;
+          }
           toast({
             title: 'Profile updated',
-            description: 'Your personal details have been saved locally.',
+            description: 'Your personal details have been saved to your account.',
             variant: 'success',
           });
         }}
@@ -1963,16 +1999,42 @@ export const ProfileDashboardPage: React.FC = () => {
         onClose={() => setPhotoModalOpen(false)}
         currentPhoto={customer.profileImage}
         customerName={customer.name}
-        onSavePhoto={(dataUrl) => {
-          updateProfilePhoto(dataUrl);
+        onSaveFile={
+          !isDemoModeEnabled() && user?.id
+            ? async (file) => {
+                const uploaded = await uploadUserAvatar(user.id, file);
+                if (uploaded.error || !uploaded.publicUrl) {
+                  return { error: uploaded.error ?? 'Upload failed.' };
+                }
+                const saved = await updateProfilePhoto(uploaded.publicUrl);
+                if (saved.error) return saved;
+                toast({
+                  title: 'Profile picture saved',
+                  description: 'Uploaded to Supabase Storage and updated across your profile.',
+                  variant: 'success',
+                });
+                return { error: null };
+              }
+            : undefined
+        }
+        onSavePhoto={async (dataUrl) => {
+          const res = await updateProfilePhoto(dataUrl);
+          if (res.error) {
+            toast({ title: 'Failed to save photo', description: res.error, variant: 'error' });
+            return;
+          }
           toast({
             title: 'Profile picture saved',
             description: 'Displayed across RESTORA navigation and your Digital Dining Pass.',
             variant: 'success',
           });
         }}
-        onRemovePhoto={() => {
-          removeProfilePhoto();
+        onRemovePhoto={async () => {
+          const res = await removeProfilePhoto();
+          if (res.error) {
+            toast({ title: 'Failed to remove photo', description: res.error, variant: 'error' });
+            return;
+          }
           toast({ title: 'Profile picture removed', variant: 'info' });
         }}
       />

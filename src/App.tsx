@@ -42,6 +42,7 @@ import {
   CustomerForgotPasswordPage,
   CustomerLoginPage,
   CustomerRegisterPage,
+  CustomerResetPasswordPage,
 } from './pages/CustomerAuthPages';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { PortalLoginPage } from './pages/PortalLoginPage';
@@ -155,13 +156,48 @@ export default function App() {
                             <Route path="/virtual-dining" element={<VirtualDiningPage />} />
                             <Route path="/virtual-dining/:id" element={<VirtualDiningPage />} />
                             <Route path="/reservations" element={<ReservationsHubPage />} />
-                          <Route path="/my-bookings" element={<MyBookingsPage />} />
+                          <Route
+                            path="/my-bookings"
+                            element={
+                              <ProtectedRoute>
+                                <MyBookingsPage />
+                              </ProtectedRoute>
+                            }
+                          />
                           <Route path="/offers" element={<OffersPage />} />
                           <Route path="/favorites" element={<FavoritesPage />} />
-                          <Route path="/profile" element={<ProfileDashboardPage />} />
-                          <Route path="/profile/:section" element={<ProfileDashboardPage />} />
-                          <Route path="/checkout" element={<CheckoutPage />} />
-                          <Route path="/checkout/:orderId" element={<CheckoutPage />} />
+                          <Route
+                            path="/profile"
+                            element={
+                              <ProtectedRoute>
+                                <ProfileDashboardPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/profile/:section"
+                            element={
+                              <ProtectedRoute>
+                                <ProfileDashboardPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/checkout"
+                            element={
+                              <ProtectedRoute>
+                                <CheckoutPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/checkout/:orderId"
+                            element={
+                              <ProtectedRoute>
+                                <CheckoutPage />
+                              </ProtectedRoute>
+                            }
+                          />
                           <Route path="/group-dining" element={<GroupDiningPage />} />
                           <Route path="/support" element={<SupportCenterPage />} />
                           <Route path="/rewards" element={<RewardsPage />} />
@@ -171,7 +207,14 @@ export default function App() {
                           <Route path="/customer/home" element={<HomePage />} />
                           <Route path="/customer/reservations" element={<ReservationsHubPage />} />
                           <Route path="/customer/favorites" element={<FavoritesPage />} />
-                          <Route path="/customer/profile" element={<ProfileDashboardPage />} />
+                          <Route
+                            path="/customer/profile"
+                            element={
+                              <ProtectedRoute>
+                                <ProfileDashboardPage />
+                              </ProtectedRoute>
+                            }
+                          />
                           <Route path="/setup" element={<SetupPage />} />
                           <Route path="/legal/privacy" element={<PrivacyPolicyPage />} />
                           <Route path="/legal/terms" element={<TermsConditionsPage />} />
@@ -188,7 +231,7 @@ export default function App() {
                     <Route path="/signup" element={<CustomerRegisterPage />} />
                     <Route path="/signup/restaurant" element={<SignupRestaurantPage />} />
                     <Route path="/forgot-password" element={<CustomerForgotPasswordPage />} />
-                    <Route path="/reset-password" element={<CustomerForgotPasswordPage />} />
+                    <Route path="/reset-password" element={<CustomerResetPasswordPage />} />
 
                     {/* ========================================================= */}
                     {/* ADMIN PORTAL (/admin shows dedicated login, NEVER /)      */}

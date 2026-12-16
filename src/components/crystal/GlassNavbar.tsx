@@ -364,7 +364,7 @@ export const GlassNavbar: React.FC = () => {
   const handleLogout = async () => {
     await signOut();
     setMobileOpen(false);
-    toast({ title: 'Signed out of demo session', variant: 'info' });
+    toast({ title: 'Signed out', description: 'Your session has ended safely.', variant: 'info' });
     navigate('/');
   };
 

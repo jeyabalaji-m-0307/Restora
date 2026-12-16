@@ -113,10 +113,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             required
           />
           <GlassInput
-            label="Email Address"
+            label="Email Address (Verified Account)"
             type="email"
             value={form.email}
             onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+            disabled={Boolean(customer.id && !customer.id.startsWith('demo-') && !customer.id.startsWith('RST-'))}
             error={errors.email}
             required
           />

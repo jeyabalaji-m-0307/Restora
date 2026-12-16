@@ -1,6 +1,11 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { isDemoModeEnabled } from '../config/environment';
+import {
+  isDuplicateEmailResponse,
+  isEmailNotConfirmedError,
+  mapAuthErrorMessage,
+} from '../lib/authErrors';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type { Profile, UserRole } from '../types';
 
@@ -8,6 +13,7 @@ interface AuthActionResult {
   error: string | null;
   role?: UserRole;
   requiresEmailConfirmation?: boolean;
+  isDuplicateEmail?: boolean;
 }
 
 interface AuthContextValue {
@@ -17,10 +23,17 @@ interface AuthContextValue {
   role: UserRole | null;
   loading: boolean;
   isAuthenticated: boolean;
+  isPasswordRecovery: boolean;
   isDemoSession: boolean;
   isDemoAvailable: boolean;
   signIn: (email: string, password: string) => Promise<AuthActionResult>;
-  signUp: (fullName: string, email: string, password: string) => Promise<AuthActionResult>;
+  signUp: (
+    fullName: string,
+    email: string,
+    password: string,
+    phone?: string
+  ) => Promise<AuthActionResult>;
+  resendConfirmation: (email: string) => Promise<AuthActionResult>;
   signOut: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<AuthActionResult>;
   updatePassword: (newPassword: string) => Promise<AuthActionResult>;
@@ -116,10 +129,39 @@ async function fetchProfileRow(userId: string): Promise<Profile | null> {
   return data as Profile;
 }
 
+async function ensureProfileRow(authUser: User): Promise<Profile | null> {
+  if (!supabase) return null;
+  const existing = await fetchProfileRow(authUser.id);
+  if (existing) return existing;
+
+  // Missing-profile recovery: create customer row strictly for auth.uid() = id
+  const meta = (authUser.user_metadata ?? {}) as Record<string, unknown>;
+  const fullName =
+    String(meta.full_name ?? '').trim() ||
+    authUser.email?.split('@')[0] ||
+    'RESTORA Customer';
+  const phone = String(meta.phone ?? '').trim() || null;
+
+  await supabase.from('profiles').upsert(
+    {
+      id: authUser.id,
+      email: (authUser.email ?? '').toLowerCase(),
+      full_name: fullName,
+      phone,
+      role: 'customer',
+      is_active: true,
+    },
+    { onConflict: 'id', ignoreDuplicates: true }
+  );
+
+  return fetchProfileRow(authUser.id);
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [demoRole, setDemoRole] = useState<UserRole | null>(() => readStoredDemoRole());
   const [demoIdentity, setDemoIdentity] = useState<{ fullName?: string; email?: string } | null>(
     () => {
@@ -132,13 +174,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   );
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const initialResolvedRef = useRef(false);
 
-  const loadProfile = useCallback(async (userId: string | undefined): Promise<Profile | null> => {
-    if (!userId || !supabase) {
+  const loadProfile = useCallback(async (authUser: User | null | undefined): Promise<Profile | null> => {
+    if (!authUser?.id || !supabase) {
       setProfile(null);
       return null;
     }
-    const row = await fetchProfileRow(userId);
+    const row = await ensureProfileRow(authUser);
     setProfile(row);
     return row;
   }, []);
@@ -150,28 +193,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     let mounted = true;
+    initialResolvedRef.current = false;
 
-    supabase.auth.getSession().then(async ({ data }) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
+      if (event === 'INITIAL_SESSION' && initialResolvedRef.current) return;
+      initialResolvedRef.current = true;
+
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      } else if (event === 'SIGNED_OUT') {
+        setIsPasswordRecovery(false);
+      }
+
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
+
+      if (nextSession?.user) {
+        // Defer DB fetch outside onAuthStateChange synchronous callback to prevent Supabase deadlock
+        const authUser = nextSession.user;
+        window.setTimeout(() => {
+          if (mounted) {
+            void loadProfile(authUser).finally(() => {
+              if (mounted) setLoading(false);
+            });
+          }
+        }, 0);
+      } else {
+        setProfile(null);
+        setLoading(false);
+      }
+    });
+
+    supabase.auth.getSession().then(async ({ data, error }) => {
+      if (!mounted) return;
+      if (error) {
+        setSession(null);
+        setUser(null);
+        setProfile(null);
+        setLoading(false);
+        return;
+      }
+      initialResolvedRef.current = true;
       setSession(data.session);
       setUser(data.session?.user ?? null);
       if (data.session?.user) {
-        await loadProfile(data.session.user.id);
+        await loadProfile(data.session.user);
       } else {
         setProfile(null);
       }
       if (mounted) setLoading(false);
-    });
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setUser(nextSession?.user ?? null);
-      if (nextSession?.user) {
-        void loadProfile(nextSession.user.id);
-      } else {
-        setProfile(null);
-      }
-      setLoading(false);
     });
 
     return () => {
@@ -182,9 +253,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const demoLogin = useCallback(
     (nextRole: UserRole, overrides?: { fullName?: string; email?: string }) => {
-      if (!isDemoModeEnabled()) {
-        return;
-      }
+      if (!isDemoModeEnabled()) return;
       setDemoRole(nextRole);
       const cleanOverrides =
         overrides && (overrides.fullName?.trim() || overrides.email?.trim())
@@ -219,73 +288,143 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async (email: string, password: string): Promise<AuthActionResult> => {
       if (!isSupabaseConfigured || !supabase) {
         return {
-          error:
-            'Supabase Auth is not configured yet. Use "Demo Login" below to explore this role workspace, or connect Supabase in Setup.',
+          error: 'Authentication service is not configured. Check your Supabase environment settings.',
         };
       }
 
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
-      });
-
-      if (error) {
-        return { error: error.message };
-      }
-
-      const loaded = await loadProfile(data.user?.id);
-      if (loaded && !loaded.is_active) {
-        await supabase.auth.signOut();
-        return { error: 'Your account has been deactivated. Contact an administrator.' };
-      }
-
-      setDemoRole(null);
       try {
-        window.localStorage.removeItem(DEMO_ROLE_STORAGE_KEY);
-      } catch {
-        // ignore
-      }
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: email.trim().toLowerCase(),
+          password,
+        });
 
-      return { error: null, role: loaded?.role ?? 'customer' };
+        if (error) {
+          const needsVerify = isEmailNotConfirmedError(error.message);
+          return {
+            error: mapAuthErrorMessage(error.message),
+            requiresEmailConfirmation: needsVerify,
+          };
+        }
+
+        const loaded = await loadProfile(data.user);
+        if (loaded && !loaded.is_active) {
+          await supabase.auth.signOut();
+          return { error: 'Your account has been deactivated. Please contact support.' };
+        }
+
+        setSession(data.session);
+        setUser(data.user);
+        setDemoRole(null);
+        try {
+          window.localStorage.removeItem(DEMO_ROLE_STORAGE_KEY);
+          window.localStorage.removeItem(DEMO_IDENTITY_STORAGE_KEY);
+        } catch {
+          // ignore
+        }
+
+        return { error: null, role: loaded?.role ?? 'customer' };
+      } catch (err) {
+        return {
+          error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+        };
+      }
     },
     [loadProfile]
   );
 
   const signUp = useCallback(
-    async (fullName: string, email: string, password: string): Promise<AuthActionResult> => {
+    async (
+      fullName: string,
+      email: string,
+      password: string,
+      phone?: string
+    ): Promise<AuthActionResult> => {
       if (!isSupabaseConfigured || !supabase) {
         return {
-          error:
-            'Supabase Auth is not configured yet. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY or use Demo Login.',
+          error: 'Authentication service is not configured. Check your Supabase environment settings.',
         };
       }
 
-      const { data, error } = await supabase.auth.signUp({
-        email: email.trim().toLowerCase(),
-        password,
-        options: {
-          data: { full_name: fullName.trim() },
-          emailRedirectTo: `${window.location.origin}/login/customer`,
-        },
-      });
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanName = fullName.trim();
+      const cleanPhone = (phone ?? '').trim();
 
-      if (error) {
-        return { error: error.message };
+      try {
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: {
+            data: {
+              full_name: cleanName,
+              ...(cleanPhone ? { phone: cleanPhone } : {}),
+            },
+            emailRedirectTo: `${window.location.origin}/login`,
+          },
+        });
+
+        if (error) {
+          return {
+            error: mapAuthErrorMessage(error.message),
+            isDuplicateEmail: error.message.toLowerCase().includes('already'),
+          };
+        }
+
+        if (isDuplicateEmailResponse(data.user)) {
+          return {
+            error:
+              'An account with this email address already exists. Please sign in or reset your password.',
+            isDuplicateEmail: true,
+          };
+        }
+
+        if (data.session?.user) {
+          setSession(data.session);
+          setUser(data.session.user);
+          const loaded = await loadProfile(data.session.user);
+          return {
+            error: null,
+            role: loaded?.role ?? 'customer',
+            requiresEmailConfirmation: false,
+          };
+        }
+
+        return { error: null, role: 'customer', requiresEmailConfirmation: true };
+      } catch (err) {
+        return {
+          error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+        };
       }
-
-      if (data.session?.user) {
-        const loaded = await loadProfile(data.session.user.id);
-        return { error: null, role: loaded?.role ?? 'customer', requiresEmailConfirmation: false };
-      }
-
-      return { error: null, role: 'customer', requiresEmailConfirmation: true };
     },
     [loadProfile]
   );
 
+  const resendConfirmation = useCallback(async (email: string): Promise<AuthActionResult> => {
+    if (!isSupabaseConfigured || !supabase) {
+      return { error: 'Authentication service is not configured.' };
+    }
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim().toLowerCase(),
+        options: {
+          emailRedirectTo: `${window.location.origin}/login`,
+        },
+      });
+      if (error) {
+        return { error: mapAuthErrorMessage(error.message) };
+      }
+      return { error: null };
+    } catch (err) {
+      return {
+        error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+      };
+    }
+  }, []);
+
   const signOut = useCallback(async () => {
     setDemoRole(null);
     setDemoIdentity(null);
+    setIsPasswordRecovery(false);
     try {
       window.localStorage.removeItem(DEMO_ROLE_STORAGE_KEY);
       window.localStorage.removeItem(DEMO_IDENTITY_STORAGE_KEY);
@@ -306,28 +445,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         error: 'Supabase Auth is not configured yet. Configure your environment variables first.',
       };
     }
-
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-
-    if (error) return { error: error.message };
-    return { error: null };
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) return { error: mapAuthErrorMessage(error.message) };
+      return { error: null };
+    } catch (err) {
+      return {
+        error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+      };
+    }
   }, []);
 
   const updatePassword = useCallback(async (newPassword: string): Promise<AuthActionResult> => {
     if (!isSupabaseConfigured || !supabase) {
       return { error: 'Supabase Auth is not configured yet.' };
     }
-
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    if (error) return { error: error.message };
-    return { error: null };
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) return { error: mapAuthErrorMessage(error.message) };
+      setIsPasswordRecovery(false);
+      return { error: null };
+    } catch (err) {
+      return {
+        error: mapAuthErrorMessage(err instanceof Error ? err.message : 'Network error'),
+      };
+    }
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    return loadProfile(user?.id);
-  }, [loadProfile, user?.id]);
+    return loadProfile(user);
+  }, [loadProfile, user]);
 
   const updateProfileDetails = useCallback(
     async (updates: {
@@ -338,19 +487,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!supabase || !user?.id) {
         return { error: 'Authenticated Supabase session is required to save profile changes.' };
       }
+
+      const payload: Record<string, unknown> = {
+        updated_at: new Date().toISOString(),
+      };
+      if (updates.full_name !== undefined) payload.full_name = updates.full_name.trim();
+      if (updates.phone !== undefined) payload.phone = updates.phone ? updates.phone.trim() : null;
+      if (updates.avatar_url !== undefined) payload.avatar_url = updates.avatar_url;
+
       const { error } = await supabase
         .from('profiles')
-        .update({
-          ...updates,
-          updated_at: new Date().toISOString(),
-        })
+        .update(payload)
         .eq('id', user.id);
 
       if (error) return { error: error.message };
-      await loadProfile(user.id);
+      await loadProfile(user);
       return { error: null };
     },
-    [loadProfile, user?.id]
+    [loadProfile, user]
   );
 
   const demoAllowed = isDemoModeEnabled();
@@ -375,10 +529,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         role: effectiveProfile?.role ?? null,
         loading,
         isAuthenticated: hasLiveSession || isDemoSession,
+        isPasswordRecovery,
         isDemoSession,
         isDemoAvailable: demoAllowed,
         signIn,
         signUp,
+        resendConfirmation,
         signOut,
         requestPasswordReset,
         updatePassword,
