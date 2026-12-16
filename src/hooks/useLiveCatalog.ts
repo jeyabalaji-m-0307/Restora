@@ -12,11 +12,15 @@
 import { useCallback, useEffect, useId, useState } from 'react';
 import { isDemoModeEnabled } from '../config/environment';
 import {
-  DEMO_INDIAN_RESTAURANTS,
-  DEMO_MENU_ITEMS,
   DEMO_REVIEWS,
 } from '../data/indianDemoData';
-import { LUXURY_HOTELS, type LuxuryHotelRecord } from '../data/luxuryHotelsData';
+import type { LuxuryHotelRecord } from '../data/luxuryHotelsData';
+import {
+  mergeShowcaseWithLiveListings,
+  RECOVERED_SHOWCASE_HOTELS,
+  RECOVERED_SHOWCASE_MENU_ITEMS,
+  RECOVERED_SHOWCASE_RESTAURANTS,
+} from '../data/showcaseRecovery';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { livePlatformService, type LiveHotelRow } from '../services/livePlatformService';
 import { mockPlatformService } from '../services/mockPlatformService';
@@ -57,6 +61,10 @@ function mapLiveHotelToRecord(row: LiveHotelRow, linkedRestaurantIds: string[]):
         ? 'upscale'
         : 'moderate',
     acceptingReservations: row.accepting_reservations ?? true,
+    sourceType: row.source_type === 'showcase' ? 'showcase' : row.source_type === 'owner' ? 'owner' : 'admin',
+    listingType: row.listing_type === 'restaurant' ? 'restaurant' : 'hotel',
+    isFeatured: Boolean(row.is_featured),
+    publicationStatus: row.publication_status ?? 'published',
     country: row.country || 'India',
     countryCode: 'IN',
     currencyCode: 'INR',
@@ -126,15 +134,9 @@ export function useLiveCatalog() {
   const demoAllowed = isDemoModeEnabled();
   const catalogChannelSuffix = useId().replace(/:/g, '');
 
-  const [restaurants, setRestaurants] = useState<Restaurant[]>(() =>
-    demoAllowed ? DEMO_INDIAN_RESTAURANTS : []
-  );
-  const [hotels, setHotels] = useState<LuxuryHotelRecord[]>(() =>
-    demoAllowed ? LUXURY_HOTELS : []
-  );
-  const [menuItems, setMenuItems] = useState<MenuItem[]>(() =>
-    demoAllowed ? DEMO_MENU_ITEMS : []
-  );
+  const [restaurants, setRestaurants] = useState<Restaurant[]>(RECOVERED_SHOWCASE_RESTAURANTS);
+  const [hotels, setHotels] = useState<LuxuryHotelRecord[]>(RECOVERED_SHOWCASE_HOTELS);
+  const [menuItems, setMenuItems] = useState<MenuItem[]>(RECOVERED_SHOWCASE_MENU_ITEMS);
   const [reviews, setReviews] = useState<CustomerReview[]>(() =>
     demoAllowed ? DEMO_REVIEWS : []
   );
@@ -145,22 +147,15 @@ export function useLiveCatalog() {
   const [favoriteHotelIds, setFavoriteHotelIds] = useState<string[]>(() =>
     demoAllowed ? mockPlatformService.getFavoriteHotelIds() : []
   );
-  const [loading, setLoading] = useState<boolean>(!demoAllowed && isSupabaseConfigured);
+  const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
 
   const loadCatalog = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) {
-      if (demoAllowed) {
-        setRestaurants(DEMO_INDIAN_RESTAURANTS);
-        setHotels(LUXURY_HOTELS);
-        setMenuItems(DEMO_MENU_ITEMS);
-        setReviews(DEMO_REVIEWS);
-      } else {
-        setRestaurants([]);
-        setHotels([]);
-        setMenuItems([]);
-        setReviews([]);
-        setRegionalSpecialities([]);
-      }
+      setRestaurants(RECOVERED_SHOWCASE_RESTAURANTS);
+      setHotels(RECOVERED_SHOWCASE_HOTELS);
+      setMenuItems(RECOVERED_SHOWCASE_MENU_ITEMS);
+      setReviews(demoAllowed ? DEMO_REVIEWS : []);
+      setRegionalSpecialities([]);
       setLoading(false);
       return;
     }
@@ -177,7 +172,7 @@ export function useLiveCatalog() {
             .select('*')
             .eq('is_available', true)
             .or('is_archived.is.null,is_archived.eq.false')
-            .limit(160),
+            .limit(200),
           restSvc.getRecentReviews(20),
           supabase
             .from('regional_specialities')
@@ -186,29 +181,39 @@ export function useLiveCatalog() {
             .limit(60),
         ]);
 
-      const liveRestaurants = liveRestaurantsRes.data ?? [];
+      const liveRestaurants = (liveRestaurantsRes.data ?? []).filter((r) => {
+        const pub = r.publication_status ?? 'published';
+        const active = r.is_active ?? true;
+        return r.status === 'approved' && pub === 'published' && active;
+      });
       const liveReviews = liveReviewsRes.data ?? [];
 
-      if (!demoAllowed || liveRestaurants.length > 0) {
-        setRestaurants(liveRestaurants);
-      }
+      const mergedRestaurants = mergeShowcaseWithLiveListings(
+        liveRestaurants,
+        RECOVERED_SHOWCASE_RESTAURANTS
+      ).sort((a, b) => Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured)));
+      setRestaurants(mergedRestaurants);
 
-      if (!demoAllowed || liveHotels.length > 0) {
-        setHotels(
-          liveHotels.map((h: LiveHotelRow) =>
-            mapLiveHotelToRecord(
-              h,
-              liveRestaurants
-                .filter((r: Restaurant) => (r as unknown as { hotel_id?: string }).hotel_id === h.id)
-                .map((r: Restaurant) => r.id)
-            )
-          )
-        );
-      }
+      const mappedLiveHotels = liveHotels.map((h: LiveHotelRow) =>
+        mapLiveHotelToRecord(
+          h,
+          mergedRestaurants
+            .filter((r: Restaurant) => r.hotel_id === h.id)
+            .map((r: Restaurant) => r.id)
+        )
+      );
+      const mergedHotels = mergeShowcaseWithLiveListings(
+        mappedLiveHotels,
+        RECOVERED_SHOWCASE_HOTELS
+      ).sort((a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)));
+      setHotels(mergedHotels);
 
-      if (!demoAllowed || (liveMenus && liveMenus.length > 0)) {
-        setMenuItems((liveMenus ?? []) as MenuItem[]);
-      }
+      const liveMenuArray = (liveMenus ?? []) as MenuItem[];
+      const seenMenuIds = new Set(liveMenuArray.map((m) => m.id));
+      setMenuItems([
+        ...liveMenuArray,
+        ...RECOVERED_SHOWCASE_MENU_ITEMS.filter((m) => !seenMenuIds.has(m.id)),
+      ]);
 
       if (!demoAllowed || liveReviews.length > 0) {
         setReviews(liveReviews);
@@ -224,7 +229,7 @@ export function useLiveCatalog() {
 
   useEffect(() => {
     void loadCatalog();
-    if (!isSupabaseConfigured || !supabase || demoAllowed) return undefined;
+    if (!isSupabaseConfigured || !supabase) return undefined;
 
     const channel = supabase
       .channel(`restora-public-catalog-${catalogChannelSuffix}`)
@@ -232,6 +237,9 @@ export function useLiveCatalog() {
         void loadCatalog();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hotels' }, () => {
+        void loadCatalog();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_categories' }, () => {
         void loadCatalog();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, () => {
@@ -242,7 +250,7 @@ export function useLiveCatalog() {
     return () => {
       void supabase?.removeChannel(channel);
     };
-  }, [catalogChannelSuffix, demoAllowed, loadCatalog]);
+  }, [catalogChannelSuffix, loadCatalog]);
 
   useEffect(() => {
     if (demoAllowed || !isSupabaseConfigured || !profile?.id) return;

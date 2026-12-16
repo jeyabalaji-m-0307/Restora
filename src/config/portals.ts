@@ -13,6 +13,7 @@
  */
 
 import type { UserRole } from '../types';
+import { getAppBaseUrl } from './appUrl';
 
 export type PortalId = 'customer' | 'owner' | 'admin' | 'staff';
 
@@ -117,11 +118,7 @@ export function buildQrMenuUrl(params: {
   token: string;
   origin?: string;
 }): string {
-  const baseOrigin =
-    params.origin ??
-    (typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : RESTORA_PORTALS.customer.productionOrigin);
+  const baseOrigin = params.origin ?? getAppBaseUrl();
   const cleanOrigin = baseOrigin.replace(/\/+$/, '');
   return `${cleanOrigin}/menu/${encodeURIComponent(params.restaurantId)}/${encodeURIComponent(
     params.tableId

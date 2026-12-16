@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { isDemoModeEnabled } from '../config/environment';
 import type { ReservationWizardStepId } from '../lib/reservationWizard';
 import type { PaymentMethodCategory } from '../services/payments/paymentRules';
 
@@ -48,6 +49,7 @@ interface BookingDraftStore {
 const STORAGE_KEY = 'restora_booking_drafts_v1';
 
 export function createDefaultRestaurantDraft(restaurantId: string): RestaurantBookingDraft {
+  const demoAllowed = isDemoModeEnabled();
   return {
     restaurantId,
     date: new Date().toISOString().slice(0, 10),
@@ -57,9 +59,9 @@ export function createDefaultRestaurantDraft(restaurantId: string): RestaurantBo
     selectedTableId: null,
     selectedSeatIds: [],
     step: 'schedule',
-    guestName: 'Ananya Sharma',
-    guestEmail: 'ananya.sharma@restora.demo',
-    guestPhone: '+91 98201 44120',
+    guestName: demoAllowed ? 'Ananya Sharma' : '',
+    guestEmail: demoAllowed ? 'ananya.sharma@restora.demo' : '',
+    guestPhone: demoAllowed ? '+91 98201 44120' : '',
     specialRequests: '',
     foodCart: [],
     paymentMethodCategory: 'upi',

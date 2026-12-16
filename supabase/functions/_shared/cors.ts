@@ -9,6 +9,8 @@ export function buildCorsHeaders(req: Request): Record<string, string> {
   const allowedOrigins = new Set<string>([
     'http://localhost:3000',
     'http://127.0.0.1:3000',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
     'https://restora-8a4b9.web.app',
     'https://restora-8a4b9.firebaseapp.com',
   ]);

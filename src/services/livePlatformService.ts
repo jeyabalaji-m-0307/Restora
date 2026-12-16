@@ -15,6 +15,7 @@
  */
 
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import type { MenuCategory, MenuItem, Restaurant } from '../types';
 
 export interface LiveHotelRow {
   id: string;
@@ -56,6 +57,10 @@ export interface LiveHotelRow {
   verification_status?: 'pending' | 'verified' | 'rejected' | string;
   publication_status?: 'draft' | 'published' | 'unpublished' | string;
   is_verified: boolean;
+  is_featured?: boolean;
+  source_type?: 'showcase' | 'admin' | 'owner' | string;
+  listing_type?: 'hotel' | 'restaurant' | string;
+  menu_document_url?: string | null;
   is_active?: boolean;
   data_source: string;
   created_by?: string | null;
@@ -126,9 +131,51 @@ export interface AdminHotelUpsertInput {
   status?: 'pending' | 'approved' | 'rejected' | 'suspended';
   publication_status?: 'draft' | 'published' | 'unpublished';
   is_active?: boolean;
+  is_featured?: boolean;
+  source_type?: 'showcase' | 'admin' | 'owner';
+  listing_type?: 'hotel' | 'restaurant';
+  menu_document_url?: string | null;
   data_source?: string;
   star_rating?: number | null;
   owner_id?: string | null;
+}
+
+export interface AdminRestaurantUpsertInput {
+  id?: string;
+  name: string;
+  slug?: string;
+  brand_name?: string | null;
+  restaurant_category?: string | null;
+  cuisine: string;
+  price_tier?: 1 | 2 | 3 | 4;
+  description?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  website_url?: string | null;
+  state?: string | null;
+  district?: string | null;
+  city: string;
+  neighborhood?: string | null;
+  address?: string | null;
+  pin_code?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  google_place_id?: string | null;
+  cover_image_url?: string | null;
+  logo_url?: string | null;
+  gallery_urls?: string[];
+  facilities?: string[];
+  dining_options?: string[];
+  operating_hours_json?: Record<string, unknown>;
+  seating_capacity?: number;
+  is_accepting_reservations?: boolean;
+  menu_document_url?: string | null;
+  status?: 'pending' | 'approved' | 'rejected' | 'suspended';
+  publication_status?: 'draft' | 'published' | 'unpublished';
+  is_featured?: boolean;
+  is_verified?: boolean;
+  is_active?: boolean;
+  hotel_id?: string | null;
 }
 
 export interface CsvHotelImportRow {
@@ -994,6 +1041,10 @@ export const livePlatformService = {
       status,
       verification_status: verificationStatus,
       publication_status: publicationStatus,
+      listing_type: input.listing_type ?? 'hotel',
+      is_featured: Boolean(input.is_featured),
+      source_type: input.source_type ?? 'admin',
+      menu_document_url: input.menu_document_url?.trim() || null,
       is_verified: status === 'approved' || verificationStatus === 'verified',
       is_active: input.is_active ?? true,
       data_source: input.data_source || 'admin_curated',
@@ -1054,29 +1105,53 @@ export const livePlatformService = {
           ? savedHotel.cuisine_types
           : ['Multi-Cuisine'];
 
+      const priceTier =
+        savedHotel.price_range === '₹₹₹₹'
+          ? 4
+          : savedHotel.price_range === '₹₹₹'
+          ? 3
+          : savedHotel.price_range === '₹'
+          ? 1
+          : 2;
+
       const restPayload = {
         hotel_id: savedHotel.id,
         owner_id: savedHotel.owner_id ?? user?.id ?? null,
         name: savedHotel.name,
         slug: savedHotel.slug,
-        tagline: savedHotel.brand_name || `${savedHotel.city} Hospitality & Dining`,
+        brand_name: savedHotel.brand_name || null,
+        restaurant_category: savedHotel.restaurant_type || savedHotel.property_category || 'Luxury Hotel Dining',
         description: savedHotel.description || `${savedHotel.name} in ${savedHotel.city}, ${savedHotel.state}.`,
-        cuisine_type: cuisineList.join(', '),
-        cuisine_tags: cuisineList,
-        address: savedHotel.address || `${savedHotel.area ? `${savedHotel.area}, ` : ''}${savedHotel.city}`,
+        cuisine: cuisineList.join(', '),
+        neighborhood: savedHotel.area || savedHotel.city,
+        address: savedHotel.address || `${savedHotel.area ? `${savedHotel.area}, ` : ''}${savedHotel.city}, ${savedHotel.state}`,
         city: savedHotel.city,
+        district: savedHotel.district || null,
         state: savedHotel.state,
-        country: savedHotel.country || 'India',
-        postal_code: savedHotel.pin_code || null,
+        pin_code: savedHotel.pin_code || null,
         latitude: savedHotel.latitude,
         longitude: savedHotel.longitude,
-        phone: savedHotel.phone || '',
+        google_place_id: savedHotel.google_place_id || null,
+        phone: savedHotel.phone || null,
         email: savedHotel.email || null,
         website_url: savedHotel.website_url || null,
         cover_image_url: savedHotel.cover_image_url || null,
+        logo_url: savedHotel.logo_url || null,
         gallery_urls: savedHotel.gallery_urls ?? [],
-        price_range: savedHotel.price_range || '₹₹₹',
+        facilities: savedHotel.amenities ?? [],
+        dining_options: savedHotel.dining_services ?? [],
+        operating_hours_json: savedHotel.opening_hours ?? {},
+        seating_capacity: savedHotel.table_capacity ?? 0,
+        is_accepting_reservations: savedHotel.accepting_reservations ?? true,
+        menu_document_url: savedHotel.menu_document_url || null,
+        price_tier: priceTier,
         status: savedHotel.status === 'approved' ? 'approved' : savedHotel.status,
+        publication_status: savedHotel.publication_status ?? 'published',
+        is_featured: Boolean(savedHotel.is_featured),
+        is_verified: Boolean(savedHotel.is_verified),
+        source_type: savedHotel.source_type ?? 'admin',
+        listing_type: 'hotel',
+        data_source: savedHotel.data_source || 'admin_curated',
         is_active:
           Boolean(savedHotel.is_active) &&
           savedHotel.publication_status === 'published' &&
@@ -1086,13 +1161,31 @@ export const livePlatformService = {
       if (existingRest?.id) {
         await supabase.from('restaurants').update(restPayload).eq('id', existingRest.id);
         linkedRestaurantId = existingRest.id;
-      } else if (restPayload.owner_id) {
+      } else {
         const { data: insertedRest } = await supabase
           .from('restaurants')
-          .insert(restPayload)
+          .insert({
+            ...restPayload,
+            ...(user?.id ? { created_by: user.id } : {}),
+          })
           .select('id')
           .single();
         linkedRestaurantId = insertedRest?.id ?? null;
+
+        if (linkedRestaurantId && (savedHotel.table_capacity ?? 0) > 0) {
+          const tblCount = Math.min(8, Math.max(2, Math.ceil((savedHotel.table_capacity ?? 16) / 4)));
+          const seedTables = Array.from({ length: tblCount }, (_, i) => ({
+            restaurant_id: linkedRestaurantId,
+            table_number: `T${String(i + 1).padStart(2, '0')}`,
+            label: i === 0 ? 'Window Table' : i === tblCount - 1 ? 'Private Booth' : `Dining Table ${i + 1}`,
+            section: i % 2 === 0 ? 'AC Hall' : 'Main Dining',
+            capacity: i === tblCount - 1 ? 6 : 4,
+            min_party_size: 1,
+            status: 'available',
+            is_active: true,
+          }));
+          await supabase.from('restaurant_tables').insert(seedTables);
+        }
       }
     }
 
@@ -1106,6 +1199,7 @@ export const livePlatformService = {
       publication_status?: 'draft' | 'published' | 'unpublished';
       verification_status?: 'pending' | 'verified' | 'rejected';
       is_active?: boolean;
+      is_featured?: boolean;
     }
   ): Promise<{ error: string | null }> {
     if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
@@ -1117,12 +1211,22 @@ export const livePlatformService = {
       patch.is_verified = params.verification_status === 'verified';
     }
     const { error } = await supabase.from('hotels').update(patch).eq('id', hotelId);
-    if (!error && (params.publication_status !== undefined || params.is_active !== undefined || params.status !== undefined)) {
+    if (
+      !error &&
+      (params.publication_status !== undefined ||
+        params.is_active !== undefined ||
+        params.status !== undefined ||
+        params.is_featured !== undefined)
+    ) {
       const restPatch: Record<string, unknown> = {};
       if (params.status) restPatch.status = params.status;
+      if (params.publication_status) restPatch.publication_status = params.publication_status;
+      if (params.is_featured !== undefined) restPatch.is_featured = params.is_featured;
       if (params.publication_status || params.is_active !== undefined) {
         restPatch.is_active =
-          (params.is_active ?? true) && params.publication_status !== 'unpublished' && params.publication_status !== 'draft';
+          (params.is_active ?? true) &&
+          params.publication_status !== 'unpublished' &&
+          params.publication_status !== 'draft';
       }
       if (Object.keys(restPatch).length > 0) {
         await supabase.from('restaurants').update(restPatch).eq('hotel_id', hotelId);
@@ -1133,7 +1237,243 @@ export const livePlatformService = {
 
   async deleteHotelAdmin(hotelId: string): Promise<{ error: string | null }> {
     if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+    const { data: existing } = await supabase
+      .from('hotels')
+      .select('source_type')
+      .eq('id', hotelId)
+      .maybeSingle();
+    if (existing?.source_type === 'showcase') {
+      return { error: 'RESTORA Showcase listings are protected and cannot be deleted.' };
+    }
     const { error } = await supabase.from('hotels').delete().eq('id', hotelId);
+    return { error: error?.message ?? null };
+  },
+
+  async fetchAllRestaurantsAdmin(): Promise<Restaurant[]> {
+    if (!isSupabaseConfigured || !supabase) return [];
+    const { data, error } = await supabase
+      .from('restaurants')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) return [];
+    return (data ?? []) as Restaurant[];
+  },
+
+  async upsertRestaurantAdmin(
+    input: AdminRestaurantUpsertInput
+  ): Promise<{ restaurant: Restaurant | null; error: string | null }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { restaurant: null, error: 'Supabase not configured.' };
+    }
+    const baseSlug = (input.slug?.trim() || input.name.trim())
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+    const safeSlug = input.id ? baseSlug : `${baseSlug}-${Date.now().toString(36)}`;
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    const pubStatus = input.publication_status ?? 'published';
+    const derivedStatus =
+      input.status ?? (pubStatus === 'published' ? 'approved' : 'pending');
+
+    const payload: Record<string, unknown> = {
+      name: input.name.trim(),
+      slug: input.slug?.trim() || safeSlug,
+      brand_name: input.brand_name?.trim() || null,
+      restaurant_category: input.restaurant_category?.trim() || 'Fine Dining',
+      cuisine: input.cuisine.trim() || 'Multi-Cuisine',
+      price_tier: input.price_tier ?? 3,
+      description: input.description?.trim() || null,
+      phone: input.phone?.trim() || null,
+      email: input.email?.trim() || null,
+      website_url: input.website_url?.trim() || null,
+      state: input.state?.trim() || null,
+      district: input.district?.trim() || null,
+      city: input.city.trim(),
+      neighborhood: input.neighborhood?.trim() || input.city.trim(),
+      address: input.address?.trim() || `${input.city.trim()}${input.state ? `, ${input.state.trim()}` : ''}`,
+      pin_code: input.pin_code?.trim() || null,
+      latitude: input.latitude ?? null,
+      longitude: input.longitude ?? null,
+      google_place_id: input.google_place_id?.trim() || null,
+      cover_image_url: input.cover_image_url?.trim() || null,
+      logo_url: input.logo_url?.trim() || null,
+      gallery_urls: input.gallery_urls ?? [],
+      facilities: input.facilities ?? [],
+      dining_options: input.dining_options ?? [],
+      operating_hours_json: input.operating_hours_json ?? {},
+      seating_capacity: input.seating_capacity ?? 0,
+      is_accepting_reservations: input.is_accepting_reservations ?? true,
+      menu_document_url: input.menu_document_url?.trim() || null,
+      status: derivedStatus,
+      publication_status: pubStatus,
+      is_featured: Boolean(input.is_featured),
+      is_verified: input.is_verified ?? derivedStatus === 'approved',
+      is_active: (input.is_active ?? true) && pubStatus === 'published',
+      source_type: 'admin',
+      listing_type: 'restaurant',
+      data_source: 'admin_curated',
+      hotel_id: input.hotel_id ?? null,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (!input.id && user?.id) {
+      payload.created_by = user.id;
+    }
+
+    const query = input.id
+      ? supabase.from('restaurants').update(payload).eq('id', input.id).select('*').single()
+      : supabase.from('restaurants').insert(payload).select('*').single();
+
+    const { data, error } = await query;
+    if (error || !data) {
+      return { restaurant: null, error: error?.message ?? 'Failed to save restaurant.' };
+    }
+
+    const saved = data as Restaurant;
+    if (!input.id && (input.seating_capacity ?? 0) > 0) {
+      const tblCount = Math.min(8, Math.max(2, Math.ceil((input.seating_capacity ?? 16) / 4)));
+      const seedTables = Array.from({ length: tblCount }, (_, i) => ({
+        restaurant_id: saved.id,
+        table_number: `T${String(i + 1).padStart(2, '0')}`,
+        label: i === 0 ? 'Window Table' : `Table ${i + 1}`,
+        section: i % 2 === 0 ? 'Main Dining' : 'AC Hall',
+        capacity: 4,
+        min_party_size: 1,
+        status: 'available',
+        is_active: true,
+      }));
+      await supabase.from('restaurant_tables').insert(seedTables);
+    }
+
+    return { restaurant: saved, error: null };
+  },
+
+  async setRestaurantPublicationAdmin(
+    restaurantId: string,
+    params: {
+      status?: 'pending' | 'approved' | 'rejected' | 'suspended';
+      publication_status?: 'draft' | 'published' | 'unpublished';
+      is_featured?: boolean;
+      is_active?: boolean;
+      is_verified?: boolean;
+    }
+  ): Promise<{ error: string | null }> {
+    if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+    const patch: Record<string, unknown> = {
+      ...params,
+      updated_at: new Date().toISOString(),
+    };
+    const { error } = await supabase.from('restaurants').update(patch).eq('id', restaurantId);
+    return { error: error?.message ?? null };
+  },
+
+  async deleteRestaurantAdmin(restaurantId: string): Promise<{ error: string | null }> {
+    if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+    const { data: existing } = await supabase
+      .from('restaurants')
+      .select('source_type')
+      .eq('id', restaurantId)
+      .maybeSingle();
+    if (existing?.source_type === 'showcase') {
+      return { error: 'RESTORA Showcase restaurants are protected and cannot be deleted.' };
+    }
+    const { error } = await supabase.from('restaurants').delete().eq('id', restaurantId);
+    return { error: error?.message ?? null };
+  },
+
+  async fetchRestaurantMenuAdmin(
+    restaurantId: string
+  ): Promise<{ categories: MenuCategory[]; items: MenuItem[]; error: string | null }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { categories: [], items: [], error: 'Supabase not configured.' };
+    }
+    const [catRes, itemRes] = await Promise.all([
+      supabase
+        .from('menu_categories')
+        .select('*')
+        .eq('restaurant_id', restaurantId)
+        .order('sort_order', { ascending: true }),
+      supabase
+        .from('menu_items')
+        .select('*')
+        .eq('restaurant_id', restaurantId)
+        .order('sort_order', { ascending: true }),
+    ]);
+    return {
+      categories: (catRes.data ?? []) as MenuCategory[],
+      items: (itemRes.data ?? []) as MenuItem[],
+      error: catRes.error?.message || itemRes.error?.message || null,
+    };
+  },
+
+  async upsertMenuCategoryAdmin(
+    restaurantId: string,
+    category: { id?: string; name: string; description?: string | null; sort_order?: number; is_active?: boolean }
+  ): Promise<{ category: MenuCategory | null; error: string | null }> {
+    if (!isSupabaseConfigured || !supabase) return { category: null, error: 'Supabase not configured.' };
+    const payload = {
+      restaurant_id: restaurantId,
+      name: category.name.trim(),
+      description: category.description?.trim() || null,
+      sort_order: category.sort_order ?? 1,
+      is_active: category.is_active ?? true,
+    };
+    const q = category.id
+      ? supabase.from('menu_categories').update(payload).eq('id', category.id).select('*').single()
+      : supabase.from('menu_categories').insert(payload).select('*').single();
+    const { data, error } = await q;
+    return { category: (data as MenuCategory) ?? null, error: error?.message ?? null };
+  },
+
+  async deleteMenuCategoryAdmin(categoryId: string): Promise<{ error: string | null }> {
+    if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+    const { error } = await supabase.from('menu_categories').delete().eq('id', categoryId);
+    return { error: error?.message ?? null };
+  },
+
+  async upsertMenuItemAdmin(
+    restaurantId: string,
+    item: {
+      id?: string;
+      category_id: string | null;
+      name: string;
+      description?: string | null;
+      priceInr: number;
+      image_url?: string | null;
+      dietary: 'veg' | 'non_veg' | 'vegan';
+      is_available?: boolean;
+      is_featured?: boolean;
+      sort_order?: number;
+    }
+  ): Promise<{ item: MenuItem | null; error: string | null }> {
+    if (!isSupabaseConfigured || !supabase) return { item: null, error: 'Supabase not configured.' };
+    const payload = {
+      restaurant_id: restaurantId,
+      category_id: item.category_id,
+      name: item.name.trim(),
+      description: item.description?.trim() || null,
+      price_cents: Math.max(0, Math.round(item.priceInr * 100)),
+      currency: 'INR',
+      image_url: item.image_url?.trim() || null,
+      dietary: item.dietary,
+      is_available: item.is_available ?? true,
+      is_featured: Boolean(item.is_featured),
+      sort_order: item.sort_order ?? 1,
+    };
+    const q = item.id
+      ? supabase.from('menu_items').update(payload).eq('id', item.id).select('*').single()
+      : supabase.from('menu_items').insert(payload).select('*').single();
+    const { data, error } = await q;
+    return { item: (data as MenuItem) ?? null, error: error?.message ?? null };
+  },
+
+  async deleteMenuItemAdmin(itemId: string): Promise<{ error: string | null }> {
+    if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+    const { error } = await supabase.from('menu_items').delete().eq('id', itemId);
     return { error: error?.message ?? null };
   },
 

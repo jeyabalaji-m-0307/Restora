@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
+import { buildAuthRedirectUrl } from '../config/appUrl';
 import { isDemoModeEnabled } from '../config/environment';
 import {
   isDuplicateEmailResponse,
@@ -38,6 +39,7 @@ interface AuthContextValue {
   requestPasswordReset: (email: string) => Promise<AuthActionResult>;
   updatePassword: (newPassword: string) => Promise<AuthActionResult>;
   refreshProfile: () => Promise<Profile | null>;
+  refreshSessionUser: () => Promise<User | null>;
   updateProfileDetails: (updates: {
     full_name?: string;
     phone?: string | null;
@@ -241,10 +243,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       initialResolvedRef.current = true;
       setSession(data.session);
-      setUser(data.session?.user ?? null);
-      if (data.session?.user) {
-        await loadProfile(data.session.user);
+      if (data.session?.user && supabase) {
+        const { data: liveUserRes } = await supabase.auth.getUser();
+        const authoritativeUser = liveUserRes?.user ?? data.session.user;
+        setUser(authoritativeUser);
+        await loadProfile(authoritativeUser);
       } else {
+        setUser(null);
         setProfile(null);
       }
       if (mounted) setLoading(false);
@@ -363,7 +368,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               full_name: cleanName,
               ...(cleanPhone ? { phone: cleanPhone } : {}),
             },
-            emailRedirectTo: `${window.location.origin}/login`,
+            emailRedirectTo: buildAuthRedirectUrl('/auth/callback?flow=signup'),
           },
         });
 
@@ -412,7 +417,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         type: 'signup',
         email: email.trim().toLowerCase(),
         options: {
-          emailRedirectTo: `${window.location.origin}/login`,
+          emailRedirectTo: buildAuthRedirectUrl('/auth/callback?flow=signup'),
         },
       });
       if (error) {
@@ -452,7 +457,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-        redirectTo: `${window.location.origin}/reset-password`,
+        redirectTo: buildAuthRedirectUrl('/auth/callback?flow=recovery'),
       });
       if (error) return { error: mapAuthErrorMessage(error.message) };
       return { error: null };
@@ -512,16 +517,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [loadProfile, user]
   );
 
+  const refreshSessionUser = useCallback(async (): Promise<User | null> => {
+    if (!isSupabaseConfigured || !supabase) return null;
+    try {
+      const { data: sessionRes } = await supabase.auth.getSession();
+      if (!sessionRes.session) {
+        setSession(null);
+        setUser(null);
+        return null;
+      }
+      setSession(sessionRes.session);
+      const { data: userRes, error: userErr } = await supabase.auth.getUser();
+      if (userErr || !userRes.user) {
+        return sessionRes.session.user ?? null;
+      }
+      setUser(userRes.user);
+      return userRes.user;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const otpAttemptsRef = useRef<Record<string, number>>({});
+
   const sendMobileOtp = useCallback(
     async (e164Phone: string): Promise<AuthActionResult> => {
       if (!isSupabaseConfigured || !supabase || !user?.id) {
         return { error: 'Authenticated Supabase session is required to verify a mobile number.' };
       }
+      const normalized = e164Phone.trim();
+      if (!/^\+\d{8,15}$/.test(normalized)) {
+        return { error: 'Enter a valid mobile number in international +E.164 format (e.g., +919876543210).' };
+      }
       try {
-        const { error } = await supabase.auth.updateUser({ phone: e164Phone.trim() });
+        const { error } = await supabase.auth.updateUser({ phone: normalized });
         if (error) {
           return { error: mapAuthErrorMessage(error.message) };
         }
+        otpAttemptsRef.current[normalized] = 0;
         return { error: null };
       } catch (err) {
         return {
@@ -537,23 +570,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!isSupabaseConfigured || !supabase || !user?.id) {
         return { error: 'Authenticated Supabase session is required to verify OTP.' };
       }
+      const normalized = e164Phone.trim();
+      const cleanToken = otpCode.trim();
+      if (!/^\d{4,8}$/.test(cleanToken)) {
+        return { error: 'Enter the numeric OTP code sent to your mobile number.' };
+      }
+      const attempts = otpAttemptsRef.current[normalized] ?? 0;
+      if (attempts >= 5) {
+        return {
+          error: 'Too many incorrect OTP attempts. Please wait and request a fresh verification code.',
+        };
+      }
       try {
         const { error } = await supabase.auth.verifyOtp({
-          phone: e164Phone.trim(),
-          token: otpCode.trim(),
+          phone: normalized,
+          token: cleanToken,
           type: 'phone_change',
         });
         if (error) {
+          otpAttemptsRef.current[normalized] = attempts + 1;
           return { error: mapAuthErrorMessage(error.message) };
         }
+        otpAttemptsRef.current[normalized] = 0;
         const { data: sessionData } = await supabase.auth.refreshSession();
-        if (sessionData.session?.user) {
-          setSession(sessionData.session);
-          setUser(sessionData.session.user);
-          await loadProfile(sessionData.session.user);
-        } else {
-          await loadProfile(user);
+        const { data: serverUserRes } = await supabase.auth.getUser();
+        const verifiedUser = serverUserRes?.user ?? sessionData.session?.user ?? null;
+        if (!verifiedUser?.phone_confirmed_at) {
+          return { error: 'Server did not confirm phone verification status. Please try again.' };
         }
+        if (sessionData.session) setSession(sessionData.session);
+        setUser(verifiedUser);
+        await loadProfile(verifiedUser);
         return { error: null };
       } catch (err) {
         return {
@@ -561,7 +608,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
       }
     },
-    [loadProfile, user]
+    [loadProfile, user?.id]
   );
 
   const updateEmailAddress = useCallback(
@@ -572,7 +619,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const { error } = await supabase.auth.updateUser(
           { email: newEmail.trim().toLowerCase() },
-          { emailRedirectTo: `${window.location.origin}/profile` }
+          { emailRedirectTo: buildAuthRedirectUrl('/auth/callback?flow=email_change') }
         );
         if (error) {
           return { error: mapAuthErrorMessage(error.message) };
@@ -620,6 +667,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         requestPasswordReset,
         updatePassword,
         refreshProfile,
+        refreshSessionUser,
         updateProfileDetails,
         sendMobileOtp,
         verifyMobileOtp,

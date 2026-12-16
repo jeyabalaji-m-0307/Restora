@@ -57,17 +57,31 @@ export const DigitalDiningPassCard: React.FC<DigitalDiningPassCardProps> = ({
     .map((p) => p[0]?.toUpperCase() ?? '')
     .join('');
 
-  const handleCopyMemberId = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(customerId).catch(() => {});
+  const handleCopyMemberId = async () => {
+    if (!navigator.clipboard) {
+      toast({
+        title: 'Clipboard unavailable',
+        description: 'Copy your Member ID manually from the card.',
+        variant: 'error',
+      });
+      return;
     }
-    setCopied(true);
-    toast({
-      title: 'Demo Member ID Copied',
-      description: customerId,
-      variant: 'info',
-    });
-    setTimeout(() => setCopied(false), 1800);
+    try {
+      await navigator.clipboard.writeText(customerId);
+      setCopied(true);
+      toast({
+        title: 'Member ID Copied',
+        description: customerId,
+        variant: 'info',
+      });
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast({
+        title: 'Unable to copy Member ID',
+        description: 'Clipboard access was denied by your browser.',
+        variant: 'error',
+      });
+    }
   };
 
   return (

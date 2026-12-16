@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Bell,
   ChefHat,
@@ -145,6 +145,7 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
   const searchRef = useRef<HTMLDivElement | null>(null);
   const notifRef = useRef<HTMLDivElement | null>(null);
   const profileRef = useRef<HTMLDivElement | null>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -280,14 +281,15 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.18 }}
               onClick={() => setSidebarOpen(false)}
               className="fixed inset-0 bg-[#241811]/55 backdrop-blur-xs"
             />
             <motion.div
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              initial={prefersReducedMotion ? { opacity: 0 } : { x: '-100%' }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { x: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { x: '-100%' }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.22, ease: [0.16, 1, 0.3, 1] }}
               className="fixed top-0 left-0 bottom-0 w-72 max-w-[85vw] shadow-2xl"
             >
               <GlassSidebar
@@ -468,7 +470,7 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
               </FloatingGlassIconButton>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-3xl crystal-glass-strong p-4 z-50 shadow-2xl">
+                <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-3xl crystal-popover p-4 z-50 shadow-2xl">
                   <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-[#6F4E37]/12 dark:border-white/10">
                     <span className="text-xs font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
                       Portal Alerts
@@ -531,7 +533,7 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
               </button>
 
               {profileOpen && (
-                <div className="absolute right-0 mt-2 w-60 rounded-3xl crystal-glass-strong p-2.5 z-50 shadow-2xl space-y-1">
+                <div className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-3xl crystal-popover p-2.5 z-50 shadow-2xl space-y-1">
                   <div className="px-3 py-2.5 border-b border-[#6F4E37]/12 dark:border-white/10">
                     <p className="text-xs font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] truncate">
                       {profile?.full_name ?? 'RESTORA Operator'}

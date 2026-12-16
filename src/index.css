@@ -45,26 +45,28 @@
   /* Glass layering tokens */
   --glass-bg: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.76) 0%,
-    rgba(229, 228, 226, 0.58) 54%,
-    rgba(230, 224, 240, 0.62) 100%
+    rgba(255, 255, 255, 0.8) 0%,
+    rgba(229, 228, 226, 0.62) 52%,
+    rgba(230, 224, 240, 0.66) 100%
   );
   --glass-bg-strong: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.88) 0%,
-    rgba(229, 228, 226, 0.76) 60%,
-    rgba(230, 224, 240, 0.74) 100%
+    rgba(255, 255, 255, 0.91) 0%,
+    rgba(229, 228, 226, 0.8) 58%,
+    rgba(230, 224, 240, 0.78) 100%
   );
-  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-border: rgba(255, 255, 255, 0.82);
   --glass-ring: rgba(111, 78, 55, 0.14);
   --glass-shadow:
-    0 14px 36px -12px rgba(74, 51, 35, 0.14),
+    0 14px 36px -12px rgba(74, 51, 35, 0.15),
     0 2px 6px rgba(74, 51, 35, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    inset 0 1px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -1px 0 rgba(111, 78, 55, 0.06);
   --glass-shadow-hover:
-    0 22px 46px -14px rgba(74, 51, 35, 0.2),
-    0 4px 10px rgba(74, 51, 35, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    0 24px 48px -14px rgba(74, 51, 35, 0.22),
+    0 4px 12px rgba(74, 51, 35, 0.09),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(111, 78, 55, 0.1);
 
   /* Tonal semantic tokens harmonized with Mocha / Platinum / Lavender */
   --status-pending: #A16B2F;
@@ -212,19 +214,51 @@ html.dark[data-role-theme],
 }
 
 .crystal-glass-hover {
-  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease, border-color 220ms ease;
+  transition:
+    transform 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 240ms ease,
+    border-color 240ms ease,
+    filter 240ms ease;
 }
 
 .crystal-glass-hover:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
   box-shadow: var(--glass-shadow-hover);
+  border-color: rgba(255, 255, 255, 0.95);
+}
+
+.dark .crystal-glass-hover:hover {
+  border-color: rgba(230, 224, 240, 0.34);
 }
 
 .crystal-mocha-surface {
-  background: linear-gradient(135deg, #6F4E37 0%, #583D2A 58%, #473020 100%);
+  background: linear-gradient(135deg, #77543B 0%, #6F4E37 32%, #583D2A 68%, #473020 100%);
   box-shadow:
-    0 12px 28px -10px rgba(74, 51, 35, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    0 12px 28px -10px rgba(74, 51, 35, 0.48),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(36, 24, 17, 0.28);
+}
+
+@media (max-width: 768px) {
+  body {
+    background-attachment: scroll;
+  }
+
+  .crystal-glass {
+    backdrop-filter: blur(11px) saturate(128%);
+    -webkit-backdrop-filter: blur(11px) saturate(128%);
+  }
+
+  .crystal-glass-strong {
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+  }
+
+  .crystal-popover,
+  .liquid-crystal-lens {
+    backdrop-filter: blur(16px) saturate(145%);
+    -webkit-backdrop-filter: blur(16px) saturate(145%);
+  }
 }
 
 .crystal-sheen {

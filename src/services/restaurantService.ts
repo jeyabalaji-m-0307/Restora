@@ -44,11 +44,16 @@ export function createRestaurantService(client: SupabaseClient | null) {
           `id, owner_id, hotel_id, slug, name, brand_name, branch_name, restaurant_category, description, cuisine,
            city, district, state, pin_code, neighborhood, address, latitude, longitude, phone, email, website_url,
            price_tier, rating_avg, review_count, cover_image_url, logo_url, gallery_urls, facilities, status,
-           is_verified, last_verified_at, is_accepting_reservations, default_booking_duration_minutes,
-           special_offer_label, timezone, created_at,
+           is_verified, is_featured, source_type, listing_type, publication_status, seating_capacity,
+           dining_options, operating_hours_json, menu_document_url, is_active, last_verified_at,
+           is_accepting_reservations, default_booking_duration_minutes, special_offer_label, timezone, created_at,
            operating_hours:restaurant_operating_hours(id, restaurant_id, day_of_week, open_time, close_time, is_closed)`
         )
         .eq('status', 'approved')
+        .eq('publication_status', 'published')
+        .eq('is_active', true)
+        .order('is_featured', { ascending: false })
+        .order('created_at', { ascending: false })
         .limit(limit);
 
       if (filters.query && filters.query.trim()) {

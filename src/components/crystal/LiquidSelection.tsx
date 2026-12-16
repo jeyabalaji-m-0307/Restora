@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Calendar,
   Check,
@@ -54,6 +54,7 @@ const LiquidPortalPopover: React.FC<LiquidPortalPopoverProps> = ({
 }) => {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [rect, setRect] = useState<PopoverRect | null>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   const updatePosition = useCallback(() => {
     const el = triggerRef.current;
@@ -112,10 +113,10 @@ const LiquidPortalPopover: React.FC<LiquidPortalPopoverProps> = ({
       {open && rect && (
         <motion.div
           ref={panelRef}
-          initial={{ opacity: 0, y: rect.placement === 'top' ? 6 : -6, scale: 0.98 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: rect.placement === 'top' ? 4 : -4, scale: 0.98 }}
-          transition={{ duration: 0.17, ease: [0.16, 1, 0.3, 1] }}
+          initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: rect.placement === 'top' ? 6 : -6, scale: 0.98 }}
+          animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+          exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: rect.placement === 'top' ? 4 : -4, scale: 0.98 }}
+          transition={{ duration: prefersReducedMotion ? 0.01 : 0.17, ease: [0.16, 1, 0.3, 1] }}
           style={{
             position: 'fixed',
             top: rect.top,

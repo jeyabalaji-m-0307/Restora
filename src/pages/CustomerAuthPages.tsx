@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { UnifiedAuthFooterStrip } from '../components/auth/UnifiedAuthFooterStrip';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import {
@@ -260,14 +261,22 @@ export const CustomerLoginPage: React.FC = () => {
               <span>{error}</span>
             </p>
             {needsVerification && (
-              <CrystalSecondaryButton
-                size="sm"
-                onClick={handleResendVerification}
-                isLoading={resending}
-                leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-              >
-                Resend Verification Email
-              </CrystalSecondaryButton>
+              <div className="flex flex-wrap items-center gap-2">
+                <CrystalSecondaryButton
+                  size="sm"
+                  onClick={handleResendVerification}
+                  isLoading={resending}
+                  leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                >
+                  Resend Verification Email
+                </CrystalSecondaryButton>
+                <Link
+                  to={`/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`}
+                  className="text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+                >
+                  Open Verification Hub →
+                </Link>
+              </div>
             )}
           </div>
         )}
@@ -311,6 +320,12 @@ export const CustomerLoginPage: React.FC = () => {
           Create an account
         </Link>
       </p>
+
+      <UnifiedAuthFooterStrip
+        activeSection="customer"
+        nextPath={nextPath}
+        showForgotPassword={false}
+      />
     </AuthBackdropShell>
   );
 };
@@ -330,6 +345,7 @@ export const CustomerRegisterPage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
@@ -360,6 +376,10 @@ export const CustomerRegisterPage: React.FC = () => {
       setError(parsed.error.issues[0]?.message ?? 'Please check your registration details.');
       return;
     }
+    if (!termsAccepted) {
+      setError('Please accept the RESTORA Terms & Conditions and Privacy Policy to continue.');
+      return;
+    }
     setError(null);
     setLoading(true);
 
@@ -378,12 +398,15 @@ export const CustomerRegisterPage: React.FC = () => {
         return;
       }
       if (res.requiresEmailConfirmation) {
-        setAwaitingVerifyEmail(parsed.data.email.trim().toLowerCase());
+        const cleanRegEmail = parsed.data.email.trim().toLowerCase();
         toast({
           title: 'Account registered — verify your email',
-          description: `Verification link sent to ${parsed.data.email.trim().toLowerCase()}.`,
+          description: `Verification link sent to ${cleanRegEmail}.`,
           variant: 'success',
         });
+        const verifyParams = new URLSearchParams({ email: cleanRegEmail });
+        if (nextPath) verifyParams.set('next', nextPath);
+        navigate(`/verify-email?${verifyParams.toString()}`, { replace: true });
         return;
       }
       toast({
@@ -588,6 +611,72 @@ export const CustomerRegisterPage: React.FC = () => {
           data-testid="register-confirm-password-input"
         />
 
+        {(password.length > 0 || confirmPassword.length > 0) && (
+          <div className="grid grid-cols-2 gap-1.5 px-3 py-2.5 rounded-xl bg-white/55 dark:bg-white/5 border border-[#6F4E37]/15 text-[11px]">
+            {[
+              { ok: password.length >= 8, label: '8+ characters' },
+              { ok: /[A-Z]/.test(password), label: '1 uppercase (A-Z)' },
+              { ok: /[0-9]/.test(password), label: '1 number (0-9)' },
+              {
+                ok: password.length > 0 && password === confirmPassword,
+                label: 'Passwords match',
+              },
+            ].map((rule) => (
+              <span
+                key={rule.label}
+                className={`inline-flex items-center gap-1 font-semibold ${
+                  rule.ok
+                    ? 'text-emerald-700 dark:text-emerald-300'
+                    : 'text-[var(--role-text-muted)]'
+                }`}
+              >
+                <CheckCircle2 className="h-3 w-3 shrink-0" />
+                <span>{rule.label}</span>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <label
+          htmlFor="register-terms-checkbox"
+          className="flex items-start gap-2.5 rounded-2xl p-3 bg-white/65 dark:bg-white/5 border border-[#6F4E37]/15 dark:border-white/12 cursor-pointer select-none"
+        >
+          <input
+            id="register-terms-checkbox"
+            data-testid="register-terms-checkbox"
+            type="checkbox"
+            checked={termsAccepted}
+            onChange={(e) => {
+              setTermsAccepted(e.target.checked);
+              if (e.target.checked && error?.includes('Terms')) {
+                setError(null);
+              }
+            }}
+            className="mt-0.5 h-4 w-4 rounded accent-[#6F4E37] cursor-pointer shrink-0"
+          />
+          <span className="text-xs leading-relaxed text-[#3B281B] dark:text-[#E5E4E2]">
+            I accept the RESTORA{' '}
+            <Link
+              to="/legal/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+            >
+              Terms &amp; Conditions
+            </Link>{' '}
+            and{' '}
+            <Link
+              to="/legal/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline"
+            >
+              Privacy Policy
+            </Link>
+            .
+          </span>
+        </label>
+
         {error && (
           <div
             role="alert"
@@ -623,6 +712,12 @@ export const CustomerRegisterPage: React.FC = () => {
           Sign in
         </Link>
       </p>
+
+      <UnifiedAuthFooterStrip
+        activeSection="register"
+        nextPath={nextPath}
+        showForgotPassword={false}
+      />
     </AuthBackdropShell>
   );
 };
@@ -716,8 +811,19 @@ export const CustomerResetPasswordPage: React.FC = () => {
   const { isAuthenticated, loading: authLoading, updatePassword } = useAuth();
   const { toast } = useToast();
 
+  useEffect(() => {
+    const search = window.location.search || '';
+    const hash = window.location.hash || '';
+    if (search.includes('code=') || search.includes('token_hash=') || hash.includes('access_token=')) {
+      const qs = new URLSearchParams(search);
+      if (!qs.has('flow')) qs.set('flow', 'recovery');
+      navigate(`/auth/callback?${qs.toString()}${hash}`, { replace: true });
+    }
+  }, [navigate]);
+
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
