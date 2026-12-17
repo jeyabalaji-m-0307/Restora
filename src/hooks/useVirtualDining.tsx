@@ -8,6 +8,9 @@ import { useAuth } from './useAuth';
 import {
   generateSeatsForFurniture,
   getCatalogSpec,
+  normalizeEnvironmentImages,
+  normalizeLightingPreset,
+  normalizeVirtualFurnitureList,
   pruneExpiredSeatLocks,
   toggleSeatWithConflictCheck,
 } from '../services/virtualDining/virtualDiningRules';
@@ -484,14 +487,12 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
             hotelName: 'RESTORA Hospitality',
             city: 'India',
             digitalTwinNote: 'Synced live with Owner Virtual Environment Studio',
-            lightingPreset: String(row.lighting_preset ?? 'golden_twilight') as LightingPreset,
+            lightingPreset: normalizeLightingPreset(row.lighting_preset),
             roomWidth: 20,
             roomDepth: 18,
             zones: DEFAULT_ZONES,
-            furniture: (Array.isArray(row.furniture) ? row.furniture : []) as VirtualFurnitureItem[],
-            customEnvironmentImages: (Array.isArray(row.environment_images)
-              ? row.environment_images
-              : []) as string[],
+            furniture: normalizeVirtualFurnitureList(row.furniture, rid),
+            customEnvironmentImages: normalizeEnvironmentImages(row.environment_images),
             floorPlanReferenceName:
               row.floor_plan_reference && typeof row.floor_plan_reference === 'object'
                 ? String((row.floor_plan_reference as { fileName?: string }).fileName ?? '')
@@ -653,8 +654,8 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
     (restaurantId: string, seatId: string, holderLabel = 'Another Guest (Demo Session)') => {
       const layout = getLayout(restaurantId);
       let foundSeat: { id: string; seatCode: string; status: SeatStatus } | null = null;
-      for (const f of layout.furniture) {
-        const match = f.seats.find((s) => s.id === seatId);
+      for (const f of Array.isArray(layout?.furniture) ? layout.furniture : []) {
+        const match = (Array.isArray(f?.seats) ? f.seats : []).find((s) => s.id === seatId);
         if (match) {
           foundSeat = match;
           break;
@@ -713,8 +714,8 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
     (restaurantId: string, seatId: string) => {
       const layout = getLayout(restaurantId);
       let targetSeat: { id: string; seatCode: string; status: SeatStatus } | null = null;
-      for (const f of layout.furniture) {
-        const found = f.seats.find((s) => s.id === seatId);
+      for (const f of Array.isArray(layout?.furniture) ? layout.furniture : []) {
+        const found = (Array.isArray(f?.seats) ? f.seats : []).find((s) => s.id === seatId);
         if (found) {
           targetSeat = found;
           break;
@@ -829,7 +830,7 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
         const current = prevMap[restaurantId] ?? getLayout(restaurantId);
         const updatedFurniture = current.furniture.map((item) => ({
           ...item,
-          seats: item.seats.map((seat) => {
+          seats: (Array.isArray(item.seats) ? item.seats : []).map((seat) => {
             if (!selected.includes(seat.id)) return seat;
             reservedCodes.push(seat.seatCode);
             return {
@@ -980,8 +981,9 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
           if (item.id !== furnitureId) return item;
           const nextZone = patch.zoneId ?? item.zoneId;
           const nextChair = patch.chairStyle ?? item.chairStyle;
+          const itemSeats = Array.isArray(item.seats) ? item.seats : [];
           const shouldRegenerateSeats =
-            (patch.seatCount !== undefined && patch.seatCount !== item.seats.length) ||
+            (patch.seatCount !== undefined && patch.seatCount !== itemSeats.length) ||
             patch.zoneId !== undefined ||
             patch.chairStyle !== undefined;
 
@@ -994,12 +996,12 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
                 zoneId: nextZone,
                 width: item.width,
                 depth: item.depth,
-                seatCount: patch.seatCount ?? item.seats.length,
+                seatCount: patch.seatCount ?? itemSeats.length,
                 presetStatuses: Object.fromEntries(
-                  item.seats.map((s, idx) => [idx, s.status])
+                  itemSeats.map((s, idx) => [idx, s.status])
                 ),
               })
-            : item.seats;
+            : itemSeats;
 
           return {
             ...item,
@@ -1038,7 +1040,9 @@ export const VirtualDiningProvider: React.FC<{ children: React.ReactNode }> = ({
             ? f
             : {
                 ...f,
-                seats: f.seats.map((s) => (s.id === seatId ? { ...s, status } : s)),
+                seats: (Array.isArray(f.seats) ? f.seats : []).map((s) =>
+                  s.id === seatId ? { ...s, status } : s
+                ),
               }
         ),
       }));

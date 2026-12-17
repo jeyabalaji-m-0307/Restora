@@ -26,6 +26,7 @@ import { OrderStatusBadge } from '../../components/orders/OrderStatusCard';
 import { OrderTrackingTimeline } from '../../components/orders/OrderTrackingTimeline';
 import { StaffAssignmentCard } from '../../components/orders/StaffAssignmentCard';
 import { useToast } from '../../components/ui';
+import { isDemoModeEnabled } from '../../config/environment';
 import { DEMO_STAFF, formatINR } from '../../data/indianDemoData';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { formatShortClock } from '../../services/notifications/notificationService';
@@ -34,6 +35,7 @@ import type { TrackedFoodOrder, TrackedOrderStatus } from '../../types/order';
 
 export const IncomingOrders: React.FC = () => {
   const { toast } = useToast();
+  const demoAllowed = isDemoModeEnabled();
   const {
     orders,
     activeStaffId,
@@ -46,10 +48,10 @@ export const IncomingOrders: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
-  // Strictly show only orders assigned to the active staff member
+  // In live production show active venue orders; in preview mode scope by selected staff persona
   const assignedOrders = useMemo(
-    () => filterStaffAssignedOrders(orders, activeStaffId),
-    [orders, activeStaffId]
+    () => (demoAllowed ? filterStaffAssignedOrders(orders, activeStaffId) : orders),
+    [activeStaffId, demoAllowed, orders]
   );
 
   const visibleOrders = useMemo(() => {

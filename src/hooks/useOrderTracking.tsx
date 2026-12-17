@@ -374,18 +374,72 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     if (Array.isArray(ordRows)) {
+      const validKotStatuses = new Set<KotReceiptStatus>([
+        'not_generated',
+        'generated',
+        'received',
+        'preparing',
+        'ready_to_serve',
+        'completed',
+      ]);
       setOrders(
         ordRows.map((o) => {
           const rest = (o.restaurants ?? {}) as { name?: string };
           const tbl = (o.restaurant_tables ?? {}) as { table_number?: string; section?: string };
           const itemsRaw = (o.order_items ?? []) as Array<Record<string, unknown>>;
           const mappedStatus = mapDbOrderStatus(String(o.status ?? 'pending'));
+          const placedAt = String(o.created_at ?? new Date().toISOString());
+          const updatedIso = String(o.updated_at ?? placedAt);
+          const kotGeneratedAt = o.kot_generated_at ? String(o.kot_generated_at) : undefined;
+          const kotReceivedAt = o.kot_received_at ? String(o.kot_received_at) : undefined;
+
+          const rawKot = typeof o.kot_status === 'string' ? o.kot_status : '';
+          const kotStatus: KotReceiptStatus = validKotStatuses.has(rawKot as KotReceiptStatus)
+            ? (rawKot as KotReceiptStatus)
+            : o.kot_number && mappedStatus === 'served'
+            ? 'completed'
+            : o.kot_number && mappedStatus === 'ready_to_serve'
+            ? 'ready_to_serve'
+            : o.kot_number && mappedStatus === 'preparing'
+            ? 'preparing'
+            : o.kot_number && mappedStatus === 'kot_sent'
+            ? 'received'
+            : o.kot_number
+            ? 'generated'
+            : 'not_generated';
+
+          const staffIdStr = String(o.assigned_staff_id ?? 'staff-floor-team');
+          const orderNum = String(o.order_number ?? o.id);
+          const assignedStaff: AssignedStaffInfo = {
+            id: staffIdStr,
+            name: o.assigned_staff_id ? 'Assigned Floor Specialist' : 'Floor Team',
+            role: 'Floor Staff',
+            shift: 'Active Shift',
+            initials: o.assigned_staff_id ? 'FS' : 'FT',
+          };
+
+          const stageTimestamps: TrackedFoodOrder['stageTimestamps'] = {
+            order_placed: placedAt,
+            ...(mappedStatus !== 'order_placed' ? { accepted_by_staff: updatedIso } : {}),
+            ...(kotGeneratedAt ? { kot_sent: kotGeneratedAt } : {}),
+            ...(mappedStatus === 'preparing' ||
+            mappedStatus === 'ready_to_serve' ||
+            mappedStatus === 'served'
+              ? { preparing: kotReceivedAt ?? kotGeneratedAt ?? updatedIso }
+              : {}),
+            ...(mappedStatus === 'ready_to_serve' || mappedStatus === 'served'
+              ? { ready_to_serve: updatedIso }
+              : {}),
+            ...(mappedStatus === 'served' ? { served: updatedIso } : {}),
+          };
+
           return {
             id: String(o.id),
-            orderNumber: String(o.order_number ?? o.id),
+            orderNumber: orderNum,
+            reservationId: o.reservation_id ? String(o.reservation_id) : '',
+            bookingCode: '',
             restaurantId: String(o.restaurant_id),
             restaurantName: rest.name ?? 'Verified Restaurant',
-            reservationId: o.reservation_id ? String(o.reservation_id) : undefined,
             tableNumber: tbl.table_number ?? 'Walk-in',
             section: tbl.section ?? 'Dining Hall',
             customerName: String(
@@ -393,41 +447,51 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
                 o.customer_name ??
                 (isOperator ? 'Guest Diner' : profile?.full_name ?? 'Guest')
             ),
-            customerEmail: String(o.guest_email ?? (isOperator ? '' : user.email ?? '')),
+            guestCount: Number(o.guest_count ?? 2),
+            orderDate: placedAt.slice(0, 10),
+            placedAt,
+            status: mappedStatus,
+            kotNumber: o.kot_number ? String(o.kot_number) : undefined,
+            kotStatus,
+            kotGeneratedAt,
+            kotReceivedAt,
+            assignedStaff,
             items: itemsRaw.map((it) => {
               const rawPrep = typeof it.prep_status === 'string' ? it.prep_status : null;
-              const prepStatus: 'queued' | 'preparing' | 'ready' =
-                rawPrep === 'ready' || rawPrep === 'preparing' || rawPrep === 'queued'
+              const prepStatus: 'queued' | 'preparing' | 'ready' | 'served' =
+                rawPrep === 'served' ||
+                rawPrep === 'ready' ||
+                rawPrep === 'preparing' ||
+                rawPrep === 'queued'
                   ? rawPrep
-                  : mappedStatus === 'ready_to_serve' || mappedStatus === 'served'
+                  : mappedStatus === 'served'
+                  ? 'served'
+                  : mappedStatus === 'ready_to_serve'
                   ? 'ready'
                   : mappedStatus === 'preparing'
                   ? 'preparing'
                   : 'queued';
+              const dietaryRaw = String(it.dietary ?? 'veg');
+              const dietary: 'veg' | 'non_veg' | 'vegan' =
+                dietaryRaw === 'non_veg' || dietaryRaw === 'vegan' ? dietaryRaw : 'veg';
               return {
                 id: String(it.id),
+                dishId: String(it.menu_item_id ?? it.id),
                 name: String(it.item_name ?? 'Item'),
                 quantity: Number(it.quantity ?? 1),
                 unitPriceInr: Number(it.unit_price_cents ?? 0) / 100,
+                dietary,
                 prepStatus,
               };
             }),
             subtotalInr: Number(o.subtotal_cents ?? 0) / 100,
-            taxInr: Number(o.tax_cents ?? 0) / 100,
-            serviceChargeInr: Number(o.service_charge_cents ?? 0) / 100,
+            gstInr: Number(o.tax_cents ?? 0) / 100,
             totalInr: Number(o.total_cents ?? 0) / 100,
-            status: mappedStatus,
-            kotStatus:
-              o.kot_number && mappedStatus === 'kot_sent'
-                ? 'received'
-                : o.kot_number
-                ? 'generated'
-                : 'not_generated',
-            kotNumber: o.kot_number ? String(o.kot_number) : undefined,
-            placedAt: String(o.created_at ?? new Date().toISOString()),
-            timeline: [],
+            specialInstructions: o.notes ? String(o.notes) : undefined,
+            stageTimestamps,
+            latestNotificationMessage: `${orderNum} · ${mappedStatus.replace(/_/g, ' ')}`,
             isDemoData: false,
-          } as unknown as TrackedFoodOrder;
+          };
         })
       );
     }

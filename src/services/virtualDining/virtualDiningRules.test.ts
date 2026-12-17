@@ -259,4 +259,66 @@ describe('RESTORA 4.0 Virtual Dining pure seating & spatial rules', () => {
     assert.equal(okRes.conflictDetected, undefined);
     assert.deepEqual(okRes.nextSelectedIds, ['seat-expired']);
   });
+
+  it('normalizes compact Supabase virtual_dining_layouts.furniture JSON without seats into valid 3D items & seats', async () => {
+    const {
+      normalizeEnvironmentImages,
+      normalizeLightingPreset,
+      normalizeVirtualFurnitureList,
+    } = await import('./virtualDiningRules');
+
+    const normalized = normalizeVirtualFurnitureList(
+      [
+        {
+          x: 120,
+          y: 140,
+          shape: 'round',
+          section: 'Courtyard',
+          capacity: 2,
+          tableNumber: 'G-01',
+        },
+        {
+          x: 420,
+          y: 190,
+          shape: 'booth',
+          section: 'AC Hall',
+          capacity: 8,
+          tableNumber: 'C-08',
+        },
+      ],
+      '10000000-0000-4000-8200-000000000001'
+    );
+
+    assert.equal(normalized.length, 2);
+    assert.equal(normalized[0].code, 'G-01');
+    assert.equal(normalized[0].zoneId, 'garden_pavilion');
+    assert.equal(normalized[0].category, 'circular_marble_table');
+    assert.equal(normalized[0].seats.length, 2);
+    assert.equal(normalized[0].seats[0].seatCode, 'G-01-A');
+    assert.ok(Math.abs(normalized[0].x) <= 10 && Math.abs(normalized[0].z) <= 9);
+
+    assert.equal(normalized[1].code, 'C-08');
+    assert.equal(normalized[1].category, 'private_booth');
+    assert.equal(normalized[1].seats.length, 8);
+
+    const stats = computeVenueSeatingStats({
+      restaurantId: '10000000-0000-4000-8200-000000000001',
+      restaurantName: 'Test Venue',
+      hotelName: 'Test Hotel',
+      city: 'Goa',
+      digitalTwinStatus: 'owner_customized',
+      digitalTwinNote: '',
+      lightingPreset: normalizeLightingPreset('Coastal Sunset Glow'),
+      roomWidth: 20,
+      roomDepth: 18,
+      customEnvironmentImages: normalizeEnvironmentImages({ hero: '/src/assets/images/indian_goa_beachside_1796885996346.jpg' }),
+      zones: [],
+      furniture: normalized,
+      updatedAt: '2026-12-17',
+    });
+
+    assert.equal(stats.totalFurniture, 2);
+    assert.equal(stats.totalSeats, 10);
+    assert.equal(stats.availableSeats, 10);
+  });
 });

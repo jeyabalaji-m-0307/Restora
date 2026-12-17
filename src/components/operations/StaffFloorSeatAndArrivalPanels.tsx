@@ -235,8 +235,8 @@ export const StaffIndividualSeatBoard: React.FC = () => {
     let reserved = 0;
     let occupied = 0;
     let unavailable = 0;
-    for (const f of layout.furniture) {
-      for (const s of f.seats) {
+    for (const f of Array.isArray(layout?.furniture) ? layout.furniture : []) {
+      for (const s of Array.isArray(f?.seats) ? f.seats : []) {
         if (s.status === 'available') available += 1;
         else if (s.status === 'reserved') reserved += 1;
         else if (s.status === 'occupied') occupied += 1;
@@ -345,12 +345,12 @@ export const StaffIndividualSeatBoard: React.FC = () => {
                   <h3 className="text-sm font-extrabold truncate">{item.label}</h3>
                 </div>
                 <span className="text-[11px] font-bold text-[var(--role-text-muted)] tabular-nums shrink-0">
-                  {item.seats.filter((s) => s.status === 'available').length}/{item.seats.length} free
+                  {(Array.isArray(item.seats) ? item.seats : []).filter((s) => s.status === 'available').length}/{(Array.isArray(item.seats) ? item.seats : []).length} free
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                {item.seats.map((seat) => (
+                {(Array.isArray(item.seats) ? item.seats : []).map((seat) => (
                   <button
                     key={seat.id}
                     type="button"

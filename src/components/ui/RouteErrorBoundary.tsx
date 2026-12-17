@@ -68,6 +68,11 @@ export class RouteErrorBoundary extends React.Component<
                 ? 'A newer version of RESTORA was published while your browser kept older portal assets cached. Reload once to open your portal.'
                 : 'An unexpected display error interrupted loading this portal view. Reload cleanly or return to RESTORA Home.'}
             </p>
+            {this.state.error?.message && !chunkFailure && (
+              <p className="text-[11px] font-mono text-[#6F4E37] dark:text-[#E6E0F0]/75 bg-[#E6E0F0]/45 dark:bg-white/6 rounded-xl px-3 py-1.5 break-words">
+                {this.state.error.message}
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
