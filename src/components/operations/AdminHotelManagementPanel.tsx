@@ -110,6 +110,8 @@ interface UnifiedAdminListing {
   brandName: string | null;
   listingType: 'hotel' | 'restaurant';
   sourceType: 'admin' | 'showcase';
+  dataSource: string;
+  originKind: 'demo' | 'admin_starter' | 'admin_verified' | 'showcase';
   category: string;
   cuisineLabel: string;
   priceLabel: string;
@@ -332,7 +334,7 @@ export const AdminHotelManagementPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [sourceFilter, setSourceFilter] = useState<'all' | 'admin' | 'showcase'>('all');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'admin' | 'showcase' | 'demo_seed' | 'admin_starter'>('all');
   const [typeFilter, setTypeFilter] = useState<'all' | 'hotel' | 'restaurant'>('all');
   const [pubFilter, setPubFilter] = useState<'all' | 'published' | 'draft' | 'unpublished' | 'featured'>('all');
 
@@ -409,6 +411,7 @@ export const AdminHotelManagementPanel: React.FC = () => {
         { table: 'menu_items' },
         { table: 'qr_codes' },
         { table: 'restaurant_tables' },
+        { table: 'seed_manifest' },
       ],
       onSync: () => {
         void loadListings();
@@ -429,6 +432,15 @@ export const AdminHotelManagementPanel: React.FC = () => {
         | 'published'
         | 'draft'
         | 'unpublished';
+      const ds = h.data_source || 'admin_curated';
+      const originKind: UnifiedAdminListing['originKind'] =
+        ds === 'demo_seed'
+          ? 'demo'
+          : ds === 'admin_starter'
+          ? 'admin_starter'
+          : h.source_type === 'showcase'
+          ? 'showcase'
+          : 'admin_verified';
       return {
         id: h.id,
         slug: h.slug,
@@ -436,6 +448,8 @@ export const AdminHotelManagementPanel: React.FC = () => {
         brandName: h.brand_name ?? null,
         listingType: h.listing_type === 'restaurant' ? 'restaurant' : 'hotel',
         sourceType: h.source_type === 'showcase' ? 'showcase' : 'admin',
+        dataSource: ds,
+        originKind,
         category: h.property_category || 'Luxury Hotel & Dining',
         cuisineLabel: (h.cuisine_types ?? []).join(', ') || 'Multi-Cuisine',
         priceLabel: h.price_range || '₹₹₹',
@@ -467,6 +481,15 @@ export const AdminHotelManagementPanel: React.FC = () => {
           | 'published'
           | 'draft'
           | 'unpublished';
+        const ds = r.data_source || 'admin_curated';
+        const originKind: UnifiedAdminListing['originKind'] =
+          ds === 'demo_seed'
+            ? 'demo'
+            : ds === 'admin_starter'
+            ? 'admin_starter'
+            : r.source_type === 'showcase'
+            ? 'showcase'
+            : 'admin_verified';
         return {
           id: r.id,
           slug: r.slug,
@@ -474,6 +497,8 @@ export const AdminHotelManagementPanel: React.FC = () => {
           brandName: r.brand_name ?? null,
           listingType: 'restaurant',
           sourceType: r.source_type === 'showcase' ? 'showcase' : 'admin',
+          dataSource: ds,
+          originKind,
           category: r.restaurant_category || 'Fine Dining',
           cuisineLabel: r.cuisine || 'Indian Cuisine',
           priceLabel: tierToPriceRange(r.price_tier),
@@ -504,6 +529,8 @@ export const AdminHotelManagementPanel: React.FC = () => {
       brandName: 'RESTORA Showcase Collection',
       listingType: 'hotel',
       sourceType: 'showcase',
+      dataSource: 'showcase_recovered',
+      originKind: 'showcase',
       category: h.propertyCategory,
       cuisineLabel: (h.cuisines ?? []).join(', ') || 'Signature Hospitality',
       priceLabel: h.priceRange || '₹₹₹₹',
@@ -532,6 +559,8 @@ export const AdminHotelManagementPanel: React.FC = () => {
       brandName: 'RESTORA Showcase Dining',
       listingType: 'restaurant',
       sourceType: 'showcase',
+      dataSource: 'showcase_recovered',
+      originKind: 'showcase',
       category: r.restaurant_category || 'Fine Dining',
       cuisineLabel: r.cuisine,
       priceLabel: tierToPriceRange(r.price_tier),
@@ -587,7 +616,13 @@ export const AdminHotelManagementPanel: React.FC = () => {
   const filteredListings = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return unifiedListings.filter((item) => {
-      if (sourceFilter !== 'all' && item.sourceType !== sourceFilter) return false;
+      if (sourceFilter === 'demo_seed') {
+        if (item.dataSource !== 'demo_seed') return false;
+      } else if (sourceFilter === 'admin_starter') {
+        if (item.dataSource !== 'admin_starter') return false;
+      } else if (sourceFilter !== 'all' && item.sourceType !== sourceFilter) {
+        return false;
+      }
       if (typeFilter !== 'all' && item.listingType !== typeFilter) return false;
       if (pubFilter === 'featured') {
         if (!item.isFeatured) return false;
@@ -1055,9 +1090,26 @@ export const AdminHotelManagementPanel: React.FC = () => {
     await loadListings();
   };
 
+  const handleAdoptStarter = async (listing: UnifiedAdminListing) => {
+    const res =
+      listing.listingType === 'hotel'
+        ? await livePlatformService.adoptStarterHotelAdmin(listing.id, listing.linkedRestaurantId)
+        : await livePlatformService.adoptStarterRestaurantAdmin(listing.id);
+    if (res.error) {
+      toast({ title: 'Could not adopt starter record', description: res.error, variant: 'error' });
+      return;
+    }
+    toast({
+      title: 'Starter Record Adopted & Verified',
+      description: `${listing.name} promoted to Admin-Verified in Supabase and seed manifest updated.`,
+      variant: 'success',
+    });
+    await loadListings();
+  };
+
   // ---- MENU MANAGEMENT HANDLERS ----
   const openMenuManager = async (listing: UnifiedAdminListing) => {
-    if (listing.sourceType === 'showcase') {
+    if (listing.sourceType === 'showcase' && listing.dataSource !== 'demo_seed') {
       const restId = listing.linkedRestaurantId || listing.id;
       const cats = RECOVERED_SHOWCASE_MENU_CATEGORIES.filter((c) => c.restaurant_id === restId);
       const items = RECOVERED_SHOWCASE_MENU_ITEMS.filter((i) => i.restaurant_id === restId);
@@ -1311,7 +1363,9 @@ export const AdminHotelManagementPanel: React.FC = () => {
             onChange={(e) => setSourceFilter(e.target.value as typeof sourceFilter)}
             className="px-3 py-2 rounded-xl border border-[#6F4E37]/20 bg-white/75 dark:bg-white/10 text-xs font-semibold outline-none"
           >
-            <option value="all">Source: All (Showcase + Admin)</option>
+            <option value="all">Source: All (Showcase + Demo + Admin)</option>
+            <option value="demo_seed">DEMO Records (Supabase · 2 Seeded)</option>
+            <option value="admin_starter">ADMIN-STYLE STARTER Data (To Adopt)</option>
             <option value="admin">Admin-Managed (Supabase)</option>
             <option value="showcase">RESTORA Showcase (Protected)</option>
           </select>
@@ -1405,12 +1459,22 @@ export const AdminHotelManagementPanel: React.FC = () => {
                             <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                               <span
                                 className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                  isShowcase
+                                  item.originKind === 'demo'
+                                    ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                    : item.originKind === 'admin_starter'
+                                    ? 'bg-indigo-100 text-indigo-900 border border-indigo-300'
+                                    : isShowcase
                                     ? 'bg-[#E6E0F0] text-[#4A3323]'
                                     : 'bg-[#6F4E37] text-white'
                                 }`}
                               >
-                                {isShowcase ? 'Showcase · Protected' : 'Admin · Supabase'}
+                                {item.originKind === 'demo'
+                                  ? 'DEMO · Supabase'
+                                  : item.originKind === 'admin_starter'
+                                  ? 'ADMIN-STYLE STARTER'
+                                  : isShowcase
+                                  ? 'Showcase · Protected'
+                                  : 'Admin · Verified'}
                               </span>
                               <span className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-white/10 border border-[#6F4E37]/20 text-[10px] font-bold uppercase">
                                 {item.listingType}
@@ -1470,6 +1534,16 @@ export const AdminHotelManagementPanel: React.FC = () => {
                           </button>
                           {!isShowcase ? (
                             <>
+                              {item.originKind === 'admin_starter' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleAdoptStarter(item)}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center gap-1 hover:bg-emerald-700 cursor-pointer"
+                                  title="Review and adopt this Admin-Style Starter record as verified Admin data"
+                                >
+                                  <CheckCircle2 className="h-3 w-3" /> Adopt Starter
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => openEditModal(item)}

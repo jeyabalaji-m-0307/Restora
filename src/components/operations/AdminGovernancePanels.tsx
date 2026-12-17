@@ -14,6 +14,8 @@ import {
   GlassCard,
 } from '../crystal';
 import { useToast } from '../ui';
+import { isDemoModeEnabled } from '../../config/environment';
+import { livePlatformService } from '../../services/livePlatformService';
 import { useRestora3Ecosystem } from '../../hooks/useRestora3Ecosystem';
 import { useRestoraEcosystem } from '../../hooks/useRestoraEcosystem';
 
@@ -25,14 +27,21 @@ export const AdminReviewModerationPanel: React.FC = () => {
     Record<string, 'approved' | 'flagged' | 'hidden'>
   >({});
 
-  const setStatus = (reviewId: string, customerName: string, next: 'approved' | 'flagged' | 'hidden') => {
+  const setStatus = async (reviewId: string, customerName: string, next: 'approved' | 'flagged' | 'hidden') => {
     setModerationState((prev) => ({ ...prev, [reviewId]: next }));
+    if (!isDemoModeEnabled()) {
+      const res = await livePlatformService.moderateReviewAdmin(reviewId, next !== 'hidden');
+      if (res.error) {
+        toast({ title: 'Could not update review visibility', description: res.error, variant: 'error' });
+        return;
+      }
+    }
     logActivity({
       portal: 'admin',
       category: 'governance',
       actor: 'Admin Moderation',
       title: `Review by ${customerName} marked ${next}`,
-      detail: 'Moderation queue updated locally.',
+      detail: isDemoModeEnabled() ? 'Moderation queue updated locally.' : 'Review visibility updated in Supabase.',
     });
     toast({ title: `Review marked ${next}`, variant: 'info' });
   };

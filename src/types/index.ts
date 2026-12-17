@@ -92,6 +92,7 @@ export interface Restaurant {
   is_verified?: boolean;
   is_featured?: boolean;
   source_type?: 'showcase' | 'admin' | 'owner' | string;
+  data_source?: string | null;
   listing_type?: 'hotel' | 'restaurant' | string;
   publication_status?: 'draft' | 'published' | 'unpublished' | string;
   seating_capacity?: number;

@@ -1,0 +1,605 @@
+{
+  "generatedAt": "2026-12-17T06:38:42.023Z",
+  "migrationBasis": [
+    "019_seed_manifest_and_realtime.sql",
+    "020_populate_demo_and_starter_data.sql"
+  ],
+  "totalDiscoveredTables": 54,
+  "totalManifestEntries": 227,
+  "tables": [
+    {
+      "table": "audit_logs",
+      "category": "system_protected",
+      "rowCount": 15,
+      "manifestCounts": {
+        "demo": 0,
+        "admin_starter": 0,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "billing_invoices",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "booking_events",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "customer_preferences",
+      "category": "user_bound_capped",
+      "rowCount": 1,
+      "manifestCounts": {
+        "demo": 1,
+        "admin_starter": 1,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "customers",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "data_deletion_requests",
+      "category": "system_protected",
+      "rowCount": 0,
+      "manifestCounts": {
+        "demo": 0,
+        "admin_starter": 0,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "email_logs",
+      "category": "system_protected",
+      "rowCount": 0,
+      "manifestCounts": {
+        "demo": 0,
+        "admin_starter": 0,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "gift_cards",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "group_dining_plans",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "hotel_images",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "hotels",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "indian_locations",
+      "category": "reference_catalog",
+      "rowCount": 86,
+      "manifestCounts": {
+        "demo": 0,
+        "admin_starter": 0,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "inventory_items",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "loyalty_ledger",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "menu_categories",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "menu_items",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "notifications",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 11,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "order_items",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "orders",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "payments",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "permissions",
+      "category": "reference_catalog",
+      "rowCount": 33,
+      "manifestCounts": {
+        "demo": 0,
+        "admin_starter": 0,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "platform_settings",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "private_dining_events",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "profiles",
+      "category": "system_protected",
+      "rowCount": 4,
+      "manifestCounts": {
+        "demo": 0,
+        "admin_starter": 0,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "purchase_requests",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "qr_codes",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "refunds",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "regional_specialities",
+      "category": "reference_catalog",
+      "rowCount": 24,
+      "manifestCounts": {
+        "demo": 0,
+        "admin_starter": 0,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "reservations",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "restaurant_branches",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "restaurant_holidays",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "restaurant_import_jobs",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "restaurant_incidents",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "restaurant_memberships",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "restaurant_offers",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "restaurant_operating_hours",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "restaurant_staff",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "restaurant_tables",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "restaurants",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "reviews",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "saved_hotels",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "saved_restaurants",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "seed_manifest",
+      "category": "system_protected",
+      "rowCount": 227,
+      "manifestCounts": {
+        "demo": 0,
+        "admin_starter": 0,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "service_requests",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "staff_tasks",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "stock_movements",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "suppliers",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "support_tickets",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "table_assignments",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "user_addresses",
+      "category": "seeded_2demo_3starter_rls_private",
+      "rowCount": 2,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "virtual_dining_layouts",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "virtual_seat_locks",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "waitlist_entries",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    },
+    {
+      "table": "waste_logs",
+      "category": "seeded_2demo_3starter",
+      "rowCount": 5,
+      "manifestCounts": {
+        "demo": 2,
+        "admin_starter": 3,
+        "adopted_admin": 0
+      },
+      "queryError": null
+    }
+  ]
+}
