@@ -54,7 +54,12 @@ const LiquidPortalPopover: React.FC<LiquidPortalPopoverProps> = ({
 }) => {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const [rect, setRect] = useState<PopoverRect | null>(null);
+  const [portalMounted, setPortalMounted] = useState(false);
   const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    setPortalMounted(true);
+  }, []);
 
   const updatePosition = useCallback(() => {
     const el = triggerRef.current;
@@ -106,7 +111,7 @@ const LiquidPortalPopover: React.FC<LiquidPortalPopoverProps> = ({
     };
   }, [onClose, open, triggerRef, updatePosition]);
 
-  if (typeof document === 'undefined') return null;
+  if (!portalMounted || typeof document === 'undefined' || !document.body) return null;
 
   return createPortal(
     <AnimatePresence>
