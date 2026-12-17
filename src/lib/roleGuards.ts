@@ -65,6 +65,54 @@ export function sanitizeRedirectPath(nextPath: string | null | undefined): strin
   return trimmed;
 }
 
+const AUTH_LOOP_PATHS = new Set([
+  '/login',
+  '/register',
+  '/signup',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+  '/auth/callback',
+  '/auth/verification-success',
+  '/auth/verification-error',
+]);
+
+/**
+ * Resolves a safe post-login destination path and blocks self-redirect loops
+ * back onto login, trailing-slash portal entry routes (e.g. '/admin/'), or
+ * auth callback pages.
+ */
+export function resolveSafeAuthRedirect(
+  nextPath: string | null | undefined,
+  options: { portal?: AuthPortalKey; fallback: string }
+): string {
+  const clean = sanitizeRedirectPath(nextPath);
+  if (!clean) return options.fallback;
+
+  const pathnameOnly = clean.split(/[?#]/)[0] ?? '/';
+  const normalizedPath =
+    pathnameOnly.length > 1 ? pathnameOnly.replace(/\/+$/, '') : pathnameOnly;
+
+  if (options.portal && options.portal !== 'customer') {
+    const portalBase = `/${options.portal}`;
+    if (
+      normalizedPath === portalBase ||
+      normalizedPath === `${portalBase}/login` ||
+      normalizedPath === `/login/${options.portal}` ||
+      AUTH_LOOP_PATHS.has(normalizedPath) ||
+      !normalizedPath.startsWith(`${portalBase}/`)
+    ) {
+      return options.fallback;
+    }
+    return clean;
+  }
+
+  if (AUTH_LOOP_PATHS.has(normalizedPath)) {
+    return options.fallback;
+  }
+  return clean;
+}
+
 export type SemanticStatusKey =
   | 'pending'
   | 'confirmed'

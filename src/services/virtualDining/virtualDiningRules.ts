@@ -4,6 +4,8 @@ import type {
   DiningZoneId,
   FurnitureCatalogSpec,
   FurnitureCategory,
+  FurnitureMaterialFinish,
+  LightingPreset,
   SeatDisplayInfo,
   SeatHoldLock,
   SeatStatus,
@@ -397,9 +399,11 @@ export function computeVenueSeatingStats(layout: VirtualVenueLayout): {
   let reservedSeats = 0;
   let occupiedSeats = 0;
   let unavailableSeats = 0;
+  const furniture = Array.isArray(layout?.furniture) ? layout.furniture : [];
 
-  for (const item of layout.furniture) {
-    for (const seat of item.seats) {
+  for (const item of furniture) {
+    const seats = Array.isArray(item?.seats) ? item.seats : [];
+    for (const seat of seats) {
       totalSeats += 1;
       if (seat.status === 'available') availableSeats += 1;
       else if (seat.status === 'reserved') reservedSeats += 1;
@@ -409,7 +413,7 @@ export function computeVenueSeatingStats(layout: VirtualVenueLayout): {
   }
 
   return {
-    totalFurniture: layout.furniture.length,
+    totalFurniture: furniture.length,
     totalSeats,
     availableSeats,
     reservedSeats,
@@ -456,8 +460,10 @@ export function findSeatById(
   seatId: string | null
 ): { furniture: VirtualFurnitureItem; seat: VirtualSeat } | null {
   if (!seatId) return null;
-  for (const item of layout.furniture) {
-    const seat = item.seats.find((s) => s.id === seatId);
+  const furniture = Array.isArray(layout?.furniture) ? layout.furniture : [];
+  for (const item of furniture) {
+    const seats = Array.isArray(item?.seats) ? item.seats : [];
+    const seat = seats.find((s) => s.id === seatId);
     if (seat) return { furniture: item, seat };
   }
   return null;
@@ -608,5 +614,183 @@ export function getZoneCameraWaypoint(
     yaw,
     pitch,
   };
+}
+
+const VALID_ZONES = new Set<DiningZoneId>([
+  'entrance',
+  'main_dining',
+  'ocean_window',
+  'private_dining',
+  'luxury_lounge',
+  'rooftop_terrace',
+  'garden_pavilion',
+]);
+
+function resolveZoneFromRaw(raw: Record<string, unknown>): DiningZoneId {
+  if (typeof raw.zoneId === 'string' && VALID_ZONES.has(raw.zoneId as DiningZoneId)) {
+    return raw.zoneId as DiningZoneId;
+  }
+  const section = String(raw.section ?? '').toLowerCase();
+  if (section.includes('courtyard') || section.includes('garden')) return 'garden_pavilion';
+  if (section.includes('rooftop') || section.includes('terrace')) return 'rooftop_terrace';
+  if (section.includes('private') || section.includes('salon')) return 'private_dining';
+  if (section.includes('lounge') || section.includes('bar')) return 'luxury_lounge';
+  if (section.includes('window') || section.includes('ocean')) return 'ocean_window';
+  return 'main_dining';
+}
+
+function resolveCategoryFromRaw(raw: Record<string, unknown>): FurnitureCategory {
+  if (
+    typeof raw.category === 'string' &&
+    FURNITURE_CATALOG.some((c) => c.category === raw.category)
+  ) {
+    return raw.category as FurnitureCategory;
+  }
+  const shape = String(raw.shape ?? '').toLowerCase();
+  if (shape === 'round' || shape === 'circle') return 'circular_marble_table';
+  if (shape === 'square') return 'square_table';
+  if (shape === 'rectangular' || shape === 'rectangle') return 'rectangular_dining_table';
+  if (shape === 'booth') return 'private_booth';
+  return 'wooden_dining_table';
+}
+
+function mapRawCoordToMeters(val: unknown, fallback: number, halfSpan: number): number {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  if (Math.abs(num) <= halfSpan) return Number(num.toFixed(2));
+  const scaled = ((num - 240) / 240) * (halfSpan - 2.2);
+  return Number(Math.max(-halfSpan + 1.5, Math.min(halfSpan - 1.5, scaled)).toFixed(2));
+}
+
+/**
+ * Normalizes any persisted Supabase virtual_dining_layouts.furniture item
+ * (whether full VirtualDining schema or compact seeded summary) into a complete
+ * VirtualFurnitureItem with selectable VirtualSeat entries.
+ */
+export function normalizeVirtualFurnitureItem(
+  rawInput: unknown,
+  index: number,
+  restaurantId: string
+): VirtualFurnitureItem {
+  const raw = (rawInput && typeof rawInput === 'object' ? rawInput : {}) as Record<
+    string,
+    unknown
+  >;
+  const category = resolveCategoryFromRaw(raw);
+  const spec = getCatalogSpec(category);
+  const zoneId = resolveZoneFromRaw(raw);
+  const code = String(raw.code ?? raw.tableNumber ?? `T${String(index + 1).padStart(2, '0')}`);
+  const id = String(
+    raw.id ?? `${restaurantId}-furn-${code.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${index}`
+  );
+  const label = String(raw.label ?? `${spec.name} · ${code}`);
+  const width = Number(raw.width) > 0 ? Number(raw.width) : spec.width;
+  const depth = Number(raw.depth) > 0 ? Number(raw.depth) : spec.depth;
+  const materialFinish =
+    typeof raw.materialFinish === 'string'
+      ? (raw.materialFinish as FurnitureMaterialFinish)
+      : spec.defaultFinish;
+  const chairStyle =
+    typeof raw.chairStyle === 'string' ? (raw.chairStyle as ChairStyle) : spec.defaultChairStyle;
+  const seatCount = Math.max(1, Math.min(10, Number(raw.capacity) || spec.defaultSeats));
+  const x = mapRawCoordToMeters(raw.x, ((index % 3) - 1) * 3.2, 10);
+  const z = mapRawCoordToMeters(raw.z ?? raw.y, Math.floor(index / 3) * 3.2 - 1.6, 9);
+
+  const validSeatStatuses = new Set<SeatStatus>(['available', 'reserved', 'occupied', 'unavailable']);
+  const seats: VirtualSeat[] =
+    Array.isArray(raw.seats) && raw.seats.length > 0
+      ? raw.seats.map((sRaw, sIdx) => {
+          const s = (sRaw && typeof sRaw === 'object' ? sRaw : {}) as Record<string, unknown>;
+          const letter = SEAT_LETTERS[sIdx] ?? String(sIdx + 1);
+          const rawStatus = String(s.status ?? 'available') as SeatStatus;
+          return {
+            id: String(s.id ?? `${id}-seat-${letter.toLowerCase()}`),
+            seatCode: String(s.seatCode ?? `${code}-${letter}`),
+            furnitureId: String(s.furnitureId ?? id),
+            arrangementCode: String(s.arrangementCode ?? code),
+            label: String(s.label ?? `Seat ${code}-${letter}`),
+            chairStyle:
+              typeof s.chairStyle === 'string' ? (s.chairStyle as ChairStyle) : chairStyle,
+            localX: Number.isFinite(Number(s.localX)) ? Number(s.localX) : 0,
+            localZ: Number.isFinite(Number(s.localZ)) ? Number(s.localZ) : 0,
+            localRotationRad: Number.isFinite(Number(s.localRotationRad))
+              ? Number(s.localRotationRad)
+              : 0,
+            zoneId:
+              typeof s.zoneId === 'string' && VALID_ZONES.has(s.zoneId as DiningZoneId)
+                ? (s.zoneId as DiningZoneId)
+                : zoneId,
+            viewPreference: String(
+              s.viewPreference ?? ZONE_VIEW_PREFERENCES[zoneId] ?? 'Dining Hall View'
+            ),
+            status: validSeatStatuses.has(rawStatus) ? rawStatus : 'available',
+            capacity: 1,
+            reservationCode:
+              typeof s.reservationCode === 'string' ? s.reservationCode : undefined,
+            guestName: typeof s.guestName === 'string' ? s.guestName : undefined,
+          };
+        })
+      : generateSeatsForFurniture({
+          furnitureId: id,
+          arrangementCode: code,
+          category,
+          chairStyle,
+          zoneId,
+          width,
+          depth,
+          seatCount,
+        });
+
+  return {
+    id,
+    code,
+    label,
+    category,
+    materialFinish,
+    chairStyle,
+    zoneId,
+    x,
+    z,
+    rotationDeg: Number.isFinite(Number(raw.rotationDeg)) ? Number(raw.rotationDeg) : 0,
+    scale: Number(raw.scale) > 0 ? Number(raw.scale) : 1,
+    width,
+    depth,
+    seats,
+    notes: typeof raw.notes === 'string' ? raw.notes : undefined,
+  };
+}
+
+export function normalizeVirtualFurnitureList(
+  rawList: unknown,
+  restaurantId: string
+): VirtualFurnitureItem[] {
+  if (!Array.isArray(rawList)) return [];
+  return rawList.map((item, idx) => normalizeVirtualFurnitureItem(item, idx, restaurantId));
+}
+
+export function normalizeLightingPreset(raw: unknown): LightingPreset {
+  const s = String(raw ?? '').toLowerCase();
+  if (s === 'champagne_evening' || s.includes('sunset') || s.includes('amber')) {
+    return 'champagne_evening';
+  }
+  if (s === 'crystal_daylight' || s.includes('daylight') || s.includes('morning')) {
+    return 'crystal_daylight';
+  }
+  if (s === 'candlelit_royal' || s.includes('candle') || s.includes('royal')) {
+    return 'candlelit_royal';
+  }
+  return 'golden_twilight';
+}
+
+export function normalizeEnvironmentImages(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+  }
+  if (raw && typeof raw === 'object') {
+    return Object.values(raw).filter(
+      (v): v is string => typeof v === 'string' && v.trim().length > 0
+    );
+  }
+  return [];
 }
 

@@ -100,8 +100,8 @@ export const Architectural2DFloorPlan: React.FC<Architectural2DFloorPlanProps> =
       svgX: number;
       svgY: number;
     }> = [];
-    for (const item of layout.furniture) {
-      for (const seat of item.seats) {
+    for (const item of Array.isArray(layout?.furniture) ? layout.furniture : []) {
+      for (const seat of Array.isArray(item?.seats) ? item.seats : []) {
         const tf = computeSeatWorldTransform(item, seat);
         list.push({
           furniture: item,

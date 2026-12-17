@@ -121,8 +121,9 @@ export function getElapsedMinutes(order: TrackedFoodOrder, nowMs: number = Date.
   const startMs = Date.parse(startIso);
   if (Number.isNaN(startMs)) return 0;
 
-  if (order.kotStatus === 'completed' && order.stageTimestamps.served) {
-    const endMs = Date.parse(order.stageTimestamps.served);
+  const timestamps = order.stageTimestamps ?? {};
+  if (order.kotStatus === 'completed' && timestamps.served) {
+    const endMs = Date.parse(timestamps.served);
     if (!Number.isNaN(endMs)) {
       return Math.max(1, Math.round((endMs - startMs) / 60000));
     }
@@ -135,12 +136,13 @@ export function getPreparationDurationMinutes(
   order: TrackedFoodOrder,
   nowMs: number = Date.now()
 ): number | null {
-  const prepStartIso = order.stageTimestamps.preparing;
+  const timestamps = order.stageTimestamps ?? {};
+  const prepStartIso = timestamps.preparing;
   if (!prepStartIso) return null;
   const startMs = Date.parse(prepStartIso);
   if (Number.isNaN(startMs)) return null;
 
-  const endIso = order.stageTimestamps.ready_to_serve ?? order.stageTimestamps.served;
+  const endIso = timestamps.ready_to_serve ?? timestamps.served;
   const endMs = endIso ? Date.parse(endIso) : nowMs;
   if (Number.isNaN(endMs)) return null;
   return Math.max(0, Math.round((endMs - startMs) / 60000));
@@ -150,7 +152,8 @@ export function getTargetPrepMinutes(order: TrackedFoodOrder): number {
   if (order.estimatedPrepMinutes && order.estimatedPrepMinutes > 0) {
     return order.estimatedPrepMinutes;
   }
-  const totalQty = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const items = Array.isArray(order.items) ? order.items : [];
+  const totalQty = items.reduce((sum, item) => sum + item.quantity, 0);
   return Math.max(12, Math.min(35, 10 + totalQty * 3));
 }
 
@@ -266,7 +269,7 @@ export function groupOrdersBySixStages(
       buckets.ready.push(order);
     } else if (order.kotStatus === 'completed') {
       // Recently served orders show in Served; older archived ones show in Completed
-      if (order.status === 'served' && !order.stageTimestamps.served) {
+      if (order.status === 'served' && !(order.stageTimestamps ?? {}).served) {
         buckets.served.push(order);
       } else {
         buckets.completed.push(order);

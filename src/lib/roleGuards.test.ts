@@ -5,6 +5,7 @@ import {
   canAccessRole,
   getDefaultRouteForRole,
   getLoginRouteForRole,
+  resolveSafeAuthRedirect,
   sanitizeRedirectPath,
 } from './roleGuards';
 
@@ -70,4 +71,46 @@ test('sanitizeRedirectPath blocks open redirects and allows relative app paths',
   assert.equal(sanitizeRedirectPath('//evil.example.com'), null);
   assert.equal(sanitizeRedirectPath('javascript:alert(1)'), null);
   assert.equal(sanitizeRedirectPath(null), null);
+});
+
+test('resolveSafeAuthRedirect breaks portal login self-loops and trailing slash traps', () => {
+  // Trailing slash or /login paths inside a portal must resolve to dashboard, never back to login
+  assert.equal(
+    resolveSafeAuthRedirect('/admin/', { portal: 'admin', fallback: '/admin/dashboard' }),
+    '/admin/dashboard'
+  );
+  assert.equal(
+    resolveSafeAuthRedirect('/admin/login', { portal: 'admin', fallback: '/admin/dashboard' }),
+    '/admin/dashboard'
+  );
+  assert.equal(
+    resolveSafeAuthRedirect('/owner/', { portal: 'owner', fallback: '/owner/dashboard' }),
+    '/owner/dashboard'
+  );
+  assert.equal(
+    resolveSafeAuthRedirect('/staff/login?foo=1', { portal: 'staff', fallback: '/staff/dashboard' }),
+    '/staff/dashboard'
+  );
+  // Genuine sub-routes are preserved
+  assert.equal(
+    resolveSafeAuthRedirect('/admin/dashboard?tab=hotels', { portal: 'admin', fallback: '/admin/dashboard' }),
+    '/admin/dashboard?tab=hotels'
+  );
+  // Cross-portal or external redirects fall back cleanly
+  assert.equal(
+    resolveSafeAuthRedirect('/owner/dashboard', { portal: 'admin', fallback: '/admin/dashboard' }),
+    '/admin/dashboard'
+  );
+  assert.equal(
+    resolveSafeAuthRedirect('//evil.example.com', { portal: 'customer', fallback: '/' }),
+    '/'
+  );
+  assert.equal(
+    resolveSafeAuthRedirect('/login?next=/profile', { portal: 'customer', fallback: '/' }),
+    '/'
+  );
+  assert.equal(
+    resolveSafeAuthRedirect('/my-bookings', { portal: 'customer', fallback: '/' }),
+    '/my-bookings'
+  );
 });

@@ -48,7 +48,7 @@ export const OrdersManagement: React.FC = () => {
     const q = searchQuery.trim().toLowerCase();
     return orders.filter((o) => {
       if (statusFilter !== 'all' && o.status !== statusFilter) return false;
-      if (staffFilter !== 'all' && o.assignedStaff.id !== staffFilter) return false;
+      if (staffFilter !== 'all' && o.assignedStaff?.id !== staffFilter) return false;
       if (dateFilter && o.orderDate !== dateFilter) return false;
       if (q) {
         const hay = [
@@ -57,8 +57,8 @@ export const OrdersManagement: React.FC = () => {
           o.customerName,
           o.tableNumber,
           o.restaurantName,
-          o.assignedStaff.name,
-          ...o.items.map((i) => i.name),
+          o.assignedStaff?.name ?? '',
+          ...(Array.isArray(o.items) ? o.items : []).map((i) => i.name),
         ]
           .join(' ')
           .toLowerCase();

@@ -282,10 +282,11 @@ export function computeOwnerCommandMetrics(input: {
 
   let total3DSeats = 0;
   let available3DSeats = 0;
-  if (layout) {
+  if (layout && Array.isArray(layout.furniture)) {
     for (const f of layout.furniture) {
-      total3DSeats += f.seats.length;
-      available3DSeats += f.seats.filter((s) => s.status === 'available').length;
+      const seats = Array.isArray(f?.seats) ? f.seats : [];
+      total3DSeats += seats.length;
+      available3DSeats += seats.filter((s) => s.status === 'available').length;
     }
   }
   const seatOccupancyPct =
@@ -300,7 +301,7 @@ export function computeOwnerCommandMetrics(input: {
   // Menu performance aggregated from tracked orders + catalog fallback
   const dishStats = new Map<string, { ordersCount: number; revenueInr: number; dietary: string }>();
   for (const order of orders) {
-    for (const item of order.items) {
+    for (const item of Array.isArray(order.items) ? order.items : []) {
       const prev = dishStats.get(item.name) ?? { ordersCount: 0, revenueInr: 0, dietary: 'veg' };
       const catalogMatch = menuItems.find((m) => m.name === item.name);
       dishStats.set(item.name, {

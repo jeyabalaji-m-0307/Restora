@@ -93,6 +93,9 @@ function deriveAllowedPortalsForRole(role: UserRole | null | undefined): AuthPor
 }
 
 async function fetchServerAuthContext(): Promise<{
+  authenticated: boolean;
+  role: UserRole | null;
+  accountStatus?: string;
   allowedPortals: AuthPortalKey[] | null;
   isActive: boolean;
 } | null> {
@@ -102,19 +105,31 @@ async function fetchServerAuthContext(): Promise<{
     if (error || !data || typeof data !== 'object') return null;
     const raw = data as {
       authenticated?: boolean;
+      role?: unknown;
       is_active?: boolean;
       account_status?: string;
       allowed_portals?: unknown;
     };
     if (!raw.authenticated) return null;
     const active = Boolean(raw.is_active !== false && (!raw.account_status || raw.account_status === 'active'));
+    const validRoles = new Set<UserRole>(['customer', 'restaurant_owner', 'restaurant_staff', 'super_admin']);
+    const parsedRole =
+      typeof raw.role === 'string' && validRoles.has(raw.role as UserRole)
+        ? (raw.role as UserRole)
+        : null;
     const validKeys = new Set<AuthPortalKey>(['admin', 'owner', 'staff', 'customer']);
     const parsedPortals = Array.isArray(raw.allowed_portals)
-      ? (raw.allowed_portals.filter(
+      ? raw.allowed_portals.filter(
           (item): item is AuthPortalKey => typeof item === 'string' && validKeys.has(item as AuthPortalKey)
-        ))
+        )
       : null;
-    return { allowedPortals: parsedPortals, isActive: active };
+    return {
+      authenticated: true,
+      role: parsedRole,
+      accountStatus: raw.account_status,
+      allowedPortals: parsedPortals,
+      isActive: active,
+    };
   } catch {
     return null;
   }
@@ -245,32 +260,83 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   );
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [profileLoading, setProfileLoading] = useState<boolean>(false);
   const initialResolvedRef = useRef(false);
+  const activeProfileUserIdRef = useRef<string | null>(null);
+  const inFlightProfileRef = useRef<Map<string, Promise<Profile | null>>>(new Map());
   const inFlightOpsRef = useRef<Set<'signIn' | 'signUp' | 'resend' | 'reset'>>(new Set());
 
   const loadProfile = useCallback(async (authUser: User | null | undefined): Promise<Profile | null> => {
     if (!authUser?.id || !supabase) {
+      activeProfileUserIdRef.current = null;
       setProfile(null);
       setAllowedPortals([]);
+      setProfileLoading(false);
       return null;
     }
-    const [row, serverCtx] = await Promise.all([
-      ensureProfileRow(authUser),
-      fetchServerAuthContext(),
-    ]);
-    if (row && (!isProfileAccountActive(row) || (serverCtx && !serverCtx.isActive))) {
-      await supabase.auth.signOut();
-      setSession(null);
-      setUser(null);
-      setProfile(null);
-      setAllowedPortals([]);
-      return { ...row, is_active: false };
+
+    const existingPromise = inFlightProfileRef.current.get(authUser.id);
+    if (existingPromise) {
+      return existingPromise;
     }
-    setProfile(row);
-    setAllowedPortals(
-      serverCtx?.allowedPortals ?? deriveAllowedPortalsForRole(row?.role)
-    );
-    return row;
+
+    setProfileLoading(true);
+    const task = (async (): Promise<Profile | null> => {
+      try {
+        const [row, serverCtx] = await Promise.all([
+          ensureProfileRow(authUser),
+          fetchServerAuthContext(),
+        ]);
+
+        const effectiveRow: Profile | null =
+          row ??
+          (serverCtx?.authenticated && serverCtx.role
+            ? {
+                id: authUser.id,
+                full_name:
+                  String(authUser.user_metadata?.full_name ?? authUser.user_metadata?.name ?? '') ||
+                  (authUser.email ? authUser.email.split('@')[0] : 'RESTORA User'),
+                email: authUser.email ?? '',
+                phone: authUser.phone ?? null,
+                avatar_url:
+                  (authUser.user_metadata?.avatar_url as string | undefined) ?? null,
+                role: serverCtx.role,
+                is_active: serverCtx.isActive,
+                account_status: serverCtx.accountStatus as Profile['account_status'],
+                email_verified: Boolean(authUser.email_confirmed_at),
+                phone_verified: Boolean(authUser.phone_confirmed_at),
+                created_at: authUser.created_at ?? new Date().toISOString(),
+                updated_at: authUser.updated_at ?? new Date().toISOString(),
+              }
+            : null);
+
+        if (
+          effectiveRow &&
+          (!isProfileAccountActive(effectiveRow) || (serverCtx && !serverCtx.isActive))
+        ) {
+          await supabase.auth.signOut();
+          activeProfileUserIdRef.current = null;
+          setSession(null);
+          setUser(null);
+          setProfile(null);
+          setAllowedPortals([]);
+          return { ...effectiveRow, is_active: false };
+        }
+
+        activeProfileUserIdRef.current = effectiveRow ? effectiveRow.id : null;
+        setProfile(effectiveRow);
+        setAllowedPortals(
+          serverCtx?.allowedPortals ?? deriveAllowedPortalsForRole(effectiveRow?.role)
+        );
+        return effectiveRow;
+      } finally {
+        inFlightProfileRef.current.delete(authUser.id);
+        setProfileLoading(false);
+      }
+    })();
+
+    inFlightProfileRef.current.set(authUser.id, task);
+    return task;
   }, []);
 
   useEffect(() => {
@@ -293,21 +359,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setIsPasswordRecovery(false);
       }
 
-      setSession(nextSession);
-      setUser(nextSession?.user ?? null);
-
       if (nextSession?.user) {
-        // Defer DB fetch outside onAuthStateChange synchronous callback to prevent Supabase deadlock
         const authUser = nextSession.user;
-        window.setTimeout(() => {
-          if (mounted) {
-            void loadProfile(authUser).finally(() => {
-              if (mounted) setLoading(false);
-            });
-          }
-        }, 0);
+        const needsProfileHydration = activeProfileUserIdRef.current !== authUser.id;
+        if (needsProfileHydration) {
+          activeProfileUserIdRef.current = null;
+          setProfile(null);
+          setAllowedPortals([]);
+          setProfileLoading(true);
+        }
+
+        setSession(nextSession);
+        setUser(authUser);
+
+        if (needsProfileHydration) {
+          // Defer DB fetch outside onAuthStateChange synchronous callback to prevent Supabase deadlock
+          window.setTimeout(() => {
+            if (mounted) {
+              void loadProfile(authUser).finally(() => {
+                if (mounted) setLoading(false);
+              });
+            }
+          }, 0);
+        } else {
+          setLoading(false);
+        }
       } else {
+        activeProfileUserIdRef.current = null;
+        setSession(nextSession);
+        setUser(null);
         setProfile(null);
+        setAllowedPortals([]);
+        setProfileLoading(false);
         setLoading(false);
       }
     });
@@ -657,6 +740,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (supabase) {
       await supabase.auth.signOut();
     }
+    activeProfileUserIdRef.current = null;
+    setProfileLoading(false);
     setSession(null);
     setUser(null);
     setProfile(null);
@@ -919,7 +1004,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         allowedPortals: hasLiveSession
           ? allowedPortals
           : deriveAllowedPortalsForRole(effectiveProfile?.role),
-        loading,
+        loading: loading || (hasLiveSession && profileLoading),
         isAuthenticated: hasLiveSession || isDemoSession,
         isPasswordRecovery,
         isDemoSession,

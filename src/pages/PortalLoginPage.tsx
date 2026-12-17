@@ -25,7 +25,11 @@ import { useToast } from '../components/ui';
 import { LOGIN_SCENES } from '../config/media';
 import { useAuth } from '../hooks/useAuth';
 import { UNAUTHORIZED_PORTAL_MESSAGE } from '../lib/authErrors';
-import { canAccessPortal, sanitizeRedirectPath } from '../lib/roleGuards';
+import { readCredentialFieldsFromForm, useAutofillSync } from '../lib/formAutofill';
+import {
+  canAccessPortal,
+  resolveSafeAuthRedirect,
+} from '../lib/roleGuards';
 import { isSupabaseConfigured } from '../lib/supabase';
 import type { UserRole } from '../types';
 
@@ -125,9 +129,10 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
   } = useAuth();
   const { toast } = useToast();
 
-  const rawNext = sanitizeRedirectPath(searchParams.get('next'));
-  const targetRoute =
-    rawNext && rawNext.startsWith(`/${portal}/`) ? rawNext : meta.targetRoute;
+  const targetRoute = resolveSafeAuthRedirect(searchParams.get('next'), {
+    portal,
+    fallback: meta.targetRoute,
+  });
 
   const [email, setEmail] = useState(isDemoAvailable ? meta.defaultEmail : '');
   const [password, setPassword] = useState(isDemoAvailable ? 'restora2026' : '');
@@ -136,6 +141,13 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitLockRef = useRef(false);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const passwordInputRef = useRef<HTMLInputElement | null>(null);
+
+  useAutofillSync([
+    { ref: emailInputRef, currentValue: email, setValue: setEmail },
+    { ref: passwordInputRef, currentValue: password, setValue: setPassword },
+  ]);
 
   useEffect(() => {
     setError(null);
@@ -147,11 +159,21 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
     }
   }, [authLoading, isAuthenticated, isDemoSession, navigate, portal, role, targetRoute]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (loading || submitLockRef.current) return;
 
-    const parsed = portalLoginSchema.safeParse({ email, password });
+    const { email: liveEmail, password: livePassword } = readCredentialFieldsFromForm(
+      e.currentTarget,
+      {
+        email: { ref: emailInputRef, fallback: email },
+        password: { ref: passwordInputRef, fallback: password },
+      }
+    );
+    if (liveEmail !== email) setEmail(liveEmail);
+    if (livePassword !== password) setPassword(livePassword);
+
+    const parsed = portalLoginSchema.safeParse({ email: liveEmail, password: livePassword });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Please verify your credentials.');
       return;
@@ -162,7 +184,8 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
     setLoading(true);
 
     try {
-      const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
+      const canDemoBypass =
+        isDemoAvailable && parsed.data.email.trim().toLowerCase().endsWith('.demo');
       if (isSupabaseConfigured && !canDemoBypass) {
         const res = await signIn(parsed.data.email, parsed.data.password, {
           rememberSession,
@@ -232,22 +255,42 @@ export const PortalLoginPage: React.FC<{ portal: PortalType }> = ({ portal }) =>
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <GlassInput
+          ref={emailInputRef}
+          id={`portal-${portal}-email`}
+          name="email"
           label={meta.emailLabel}
           type="email"
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          onInput={(e) => setEmail((e.currentTarget as HTMLInputElement).value)}
+          onAnimationStart={(e) => {
+            if (e.animationName === 'restoraAutofillStart') {
+              const v = e.currentTarget.value;
+              if (v) setEmail(v);
+            }
+          }}
           placeholder={meta.emailPlaceholder}
           leftIcon={<Mail className="h-4 w-4" />}
           data-testid={`portal-login-email-${portal}`}
         />
 
         <GlassInput
+          ref={passwordInputRef}
+          id={`portal-${portal}-password`}
+          name="password"
           label="Password"
           type={showPass ? 'text' : 'password'}
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          onInput={(e) => setPassword((e.currentTarget as HTMLInputElement).value)}
+          onAnimationStart={(e) => {
+            if (e.animationName === 'restoraAutofillStart') {
+              const v = e.currentTarget.value;
+              if (v) setPassword(v);
+            }
+          }}
           placeholder="Enter your password"
           leftIcon={<Lock className="h-4 w-4" />}
           data-testid={`portal-login-password-${portal}`}
