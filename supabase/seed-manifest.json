@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-17T06:38:42.023Z",
+  "generatedAt": "2026-12-17T06:55:11.657Z",
   "migrationBasis": [
     "019_seed_manifest_and_realtime.sql",
     "020_populate_demo_and_starter_data.sql"
