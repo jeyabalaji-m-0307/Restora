@@ -184,19 +184,43 @@ export const StaffDashboardPage: React.FC = () => {
     return 'dashboard';
   }, [pathname]);
 
-  const setTableStatus = (id: string, status: FloorTableStatus) => {
-    updateTableStatus(id, status);
+  const setTableStatus = async (id: string, status: FloorTableStatus) => {
+    const ok = await updateTableStatus(id, status);
+    if (!ok) {
+      toast({
+        title: 'Table status not saved in Supabase',
+        description: 'Previous table state has been restored.',
+        variant: 'error',
+      });
+      return;
+    }
     toast({ title: `Table status updated to ${FLOOR_STATUS_LABELS[status]}`, variant: 'info' });
   };
 
-  const advanceOrder = (id: string, currentStatus: TrackedOrderStatus) => {
+  const advanceOrder = async (id: string, currentStatus: TrackedOrderStatus) => {
     const next = NEXT_TRACKED_STATUS[currentStatus];
-    updateOrderStatus(id, next, activeStaff);
+    const ok = await updateOrderStatus(id, next, activeStaff);
+    if (!ok) {
+      toast({
+        title: 'Order status not updated in Supabase',
+        description: 'Verify permissions or network connectivity.',
+        variant: 'error',
+      });
+      return;
+    }
     toast({ title: `Order updated · ${NEXT_TRACKED_LABEL[currentStatus]}`, variant: 'success' });
   };
 
-  const updateRequest = (id: string, status: DemoServiceRequest['status']) => {
-    updateServiceRequestStatus(id, status);
+  const updateRequest = async (id: string, status: DemoServiceRequest['status']) => {
+    const ok = await updateServiceRequestStatus(id, status);
+    if (!ok) {
+      toast({
+        title: 'Service request update failed',
+        description: 'Unable to persist service request status.',
+        variant: 'error',
+      });
+      return;
+    }
     toast({ title: `Request marked ${status}`, variant: 'success' });
   };
 

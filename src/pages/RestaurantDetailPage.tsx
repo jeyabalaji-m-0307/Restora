@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -53,6 +53,7 @@ import { useQrRegistry } from '../hooks/useQrRegistry';
 import { useRestoraEcosystem } from '../hooks/useRestoraEcosystem';
 import { useVirtualDining } from '../hooks/useVirtualDining';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import { formatTime12Hour } from '../lib/reservationRules';
 import { getRelatedRestaurants, getVenueFacilities } from '../lib/reservationWizard';
 import { createQrMenuService } from '../services/qrMenuService';
@@ -109,19 +110,25 @@ export const RestaurantDetailPage: React.FC = () => {
   const [liveVenueMenu, setLiveVenueMenu] = useState<MenuItem[]>([]);
   const [liveFloorTables, setLiveFloorTables] = useState<DemoFloorTable[]>(tables);
 
+  const venueChannelSuffix = useId().replace(/:/g, '');
+
   useEffect(() => {
     if (isDemoModeEnabled() || !isSupabaseConfigured || !supabase || !restaurant?.id) return;
     let active = true;
     const svc = createRestaurantService(supabase);
-    void Promise.all([
-      svc.getRestaurantDetailBundle(restaurant.id),
-      portalService.getRestaurantTables(restaurant.id),
-    ]).then(([bundleRes, tablesRes]) => {
+
+    const loadLiveVenueData = async () => {
+      const [bundleRes, tablesRes] = await Promise.all([
+        svc.getRestaurantDetailBundle(restaurant.id),
+        portalService.getRestaurantTables(restaurant.id),
+      ]);
       if (!active) return;
       const bundle = bundleRes.data;
-      if (bundle?.categories?.length) setLiveMenuCategories(bundle.categories);
-      if (bundle?.menuItems?.length) setLiveVenueMenu(bundle.menuItems);
-      if (tablesRes.data?.length) {
+      if (bundle) {
+        setLiveMenuCategories(bundle.categories ?? []);
+        setLiveVenueMenu(bundle.menuItems ?? []);
+      }
+      if (Array.isArray(tablesRes.data)) {
         setLiveFloorTables(
           tablesRes.data.map((t, idx) => ({
             id: t.id,
@@ -143,11 +150,32 @@ export const RestaurantDetailPage: React.FC = () => {
           }))
         );
       }
+    };
+
+    void loadLiveVenueData();
+
+    const unsubscribe = subscribeTablesWithReconnect({
+      client: supabase,
+      channelName: `restora-venue-detail-${restaurant.id}-${venueChannelSuffix}`,
+      tables: [
+        { table: 'menu_categories', filter: `restaurant_id=eq.${restaurant.id}` },
+        { table: 'menu_items', filter: `restaurant_id=eq.${restaurant.id}` },
+        { table: 'restaurant_tables', filter: `restaurant_id=eq.${restaurant.id}` },
+        { table: 'reservations', filter: `restaurant_id=eq.${restaurant.id}` },
+        { table: 'qr_codes', filter: `restaurant_id=eq.${restaurant.id}` },
+      ],
+      onSync: () => {
+        if (active) {
+          void loadLiveVenueData();
+        }
+      },
     });
+
     return () => {
       active = false;
+      unsubscribe();
     };
-  }, [restaurant?.id]);
+  }, [restaurant?.id, venueChannelSuffix]);
 
   if (!restaurant) {
     return (
