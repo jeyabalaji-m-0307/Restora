@@ -565,4 +565,32 @@ html.restora-reduced-motion *::after {
   }
 }
 
+@keyframes restoraAutofillStart {
+  from {
+    opacity: 0.999;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:autofill {
+  animation-name: restoraAutofillStart;
+  animation-duration: 0.01s;
+  -webkit-text-fill-color: #2C1E15;
+  -webkit-box-shadow: 0 0 0 1000px rgba(255, 255, 255, 0.01) inset;
+  transition: background-color 99999s ease-out 0s;
+}
+
+html.dark input:-webkit-autofill,
+html.dark input:-webkit-autofill:hover,
+html.dark input:-webkit-autofill:focus,
+html.dark input:autofill {
+  -webkit-text-fill-color: #F4F1F8;
+  -webkit-box-shadow: 0 0 0 1000px rgba(42, 32, 27, 0.01) inset;
+}
+
 

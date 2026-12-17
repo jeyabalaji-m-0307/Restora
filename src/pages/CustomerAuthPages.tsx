@@ -30,7 +30,12 @@ import { useAuth } from '../hooks/useAuth';
 import { UNAUTHORIZED_PORTAL_MESSAGE } from '../lib/authErrors';
 import { getRemainingCooldownSeconds } from '../lib/authRateLimit';
 import { COUNTRY_CALLING_CODES, normalizeToE164Phone } from '../lib/indianPhone';
-import { canAccessPortal, sanitizeRedirectPath } from '../lib/roleGuards';
+import { readCredentialFieldsFromForm, useAutofillSync } from '../lib/formAutofill';
+import {
+  canAccessPortal,
+  resolveSafeAuthRedirect,
+  sanitizeRedirectPath,
+} from '../lib/roleGuards';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
   customerRegisterSchema,
@@ -68,7 +73,10 @@ export const CustomerLoginPage: React.FC = () => {
   const { toast } = useToast();
 
   const nextPath = sanitizeRedirectPath(searchParams.get('next'));
-  const returnTarget = nextPath || '/';
+  const returnTarget = resolveSafeAuthRedirect(nextPath, {
+    portal: 'customer',
+    fallback: '/',
+  });
 
   const [email, setEmail] = useState(isDemoAvailable ? 'ananya.sharma@restora.demo' : '');
   const [password, setPassword] = useState(isDemoAvailable ? 'restora123' : '');
@@ -80,6 +88,13 @@ export const CustomerLoginPage: React.FC = () => {
   const [needsVerification, setNeedsVerification] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitLockRef = useRef(false);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const passwordInputRef = useRef<HTMLInputElement | null>(null);
+
+  useAutofillSync([
+    { ref: emailInputRef, currentValue: email, setValue: setEmail },
+    { ref: passwordInputRef, currentValue: password, setValue: setPassword },
+  ]);
 
   useEffect(() => {
     const clean = email.trim().toLowerCase();
@@ -105,11 +120,24 @@ export const CustomerLoginPage: React.FC = () => {
     }
   }, [authLoading, isAuthenticated, isDemoSession, navigate, returnTarget, role]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (loading || submitLockRef.current) return;
 
-    const parsed = customerLoginSchema.safeParse({ email, password });
+    const { email: liveEmail, password: livePassword } = readCredentialFieldsFromForm(
+      e.currentTarget,
+      {
+        email: { ref: emailInputRef, fallback: email },
+        password: { ref: passwordInputRef, fallback: password },
+      }
+    );
+    if (liveEmail !== email) setEmail(liveEmail);
+    if (livePassword !== password) setPassword(livePassword);
+
+    const parsed = customerLoginSchema.safeParse({
+      email: liveEmail,
+      password: livePassword,
+    });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'Please enter valid credentials.');
       return;
@@ -120,7 +148,8 @@ export const CustomerLoginPage: React.FC = () => {
     setLoading(true);
 
     try {
-      const canDemoBypass = isDemoAvailable && email.trim().toLowerCase().endsWith('.demo');
+      const canDemoBypass =
+        isDemoAvailable && parsed.data.email.trim().toLowerCase().endsWith('.demo');
       if (isSupabaseConfigured && !canDemoBypass) {
         const res = await signIn(parsed.data.email, parsed.data.password, {
           rememberSession,
@@ -210,22 +239,42 @@ export const CustomerLoginPage: React.FC = () => {
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <GlassInput
+          ref={emailInputRef}
+          id="customer-login-email"
+          name="email"
           label="Email"
           type="email"
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
+          onInput={(e) => setEmail((e.currentTarget as HTMLInputElement).value)}
+          onAnimationStart={(e) => {
+            if (e.animationName === 'restoraAutofillStart') {
+              const v = e.currentTarget.value;
+              if (v) setEmail(v);
+            }
+          }}
           placeholder="you@example.com"
           leftIcon={<Mail className="h-4 w-4" />}
           data-testid="login-email-input"
         />
 
         <GlassInput
+          ref={passwordInputRef}
+          id="customer-login-password"
+          name="password"
           label="Password"
           type={showPass ? 'text' : 'password'}
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
+          onInput={(e) => setPassword((e.currentTarget as HTMLInputElement).value)}
+          onAnimationStart={(e) => {
+            if (e.animationName === 'restoraAutofillStart') {
+              const v = e.currentTarget.value;
+              if (v) setPassword(v);
+            }
+          }}
           placeholder="Enter your password"
           leftIcon={<Lock className="h-4 w-4" />}
           data-testid="login-password-input"
@@ -585,6 +634,8 @@ export const CustomerRegisterPage: React.FC = () => {
 
       <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
         <GlassInput
+          id="customer-register-name"
+          name="name"
           label="Full Name"
           autoComplete="name"
           value={fullName}
@@ -595,6 +646,8 @@ export const CustomerRegisterPage: React.FC = () => {
         />
 
         <GlassInput
+          id="customer-register-email"
+          name="email"
           label="Email"
           type="email"
           autoComplete="email"
@@ -652,6 +705,8 @@ export const CustomerRegisterPage: React.FC = () => {
         </div>
 
         <GlassInput
+          id="customer-register-password"
+          name="password"
           label="Password"
           type={showPass ? 'text' : 'password'}
           autoComplete="new-password"

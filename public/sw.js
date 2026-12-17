@@ -1,5 +1,5 @@
-const CACHE_NAME = 'restora-pwa-v1';
-const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_NAME = 'restora-pwa-v2';
+const APP_SHELL = ['/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -10,11 +10,13 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -25,22 +27,36 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/rest/') || url.pathname.startsWith('/auth/')) return;
 
+  // Always network-first for navigation HTML so users never receive a stale HTML shell
+  // referencing obsolete hashed /assets/* chunks after a new deployment.
   if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req).catch(() =>
+        caches.match('/index.html').then((cached) => cached || Response.error())
+      )
+    );
+    return;
+  }
+
+  // Network-first for hashed JS/CSS bundles and verify Content-Type is not HTML
+  // (Firebase Hosting SPA rewrites missing assets to 200 text/html index.html).
+  if (url.pathname.startsWith('/assets/')) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          const contentType = (res.headers.get('content-type') || '').toLowerCase();
+          if (res.ok && !contentType.includes('text/html')) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => undefined);
           }
           return res;
         })
-        .catch(() => caches.match('/index.html').then((cached) => cached || Response.error()))
+        .catch(() => caches.match(req).then((cached) => cached || Response.error()))
     );
     return;
   }
 
-  if (url.pathname.startsWith('/assets/') || url.pathname === '/icon.svg' || url.pathname === '/manifest.webmanifest') {
+  if (url.pathname === '/icon.svg' || url.pathname === '/manifest.webmanifest') {
     event.respondWith(
       caches.match(req).then((cached) => {
         const fetched = fetch(req)
@@ -51,7 +67,7 @@ self.addEventListener('fetch', (event) => {
             }
             return res;
           })
-          .catch(() => cached);
+          .catch(() => cached || Response.error());
         return cached || fetched;
       })
     );

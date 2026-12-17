@@ -1,6 +1,8 @@
-import React, { Suspense, lazy, useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ToastProvider } from './components/ui';
+import { RouteErrorBoundary } from './components/ui/RouteErrorBoundary';
+import { lazyWithRetry } from './lib/lazyWithRetry';
 import { AuthProvider } from './hooks/useAuth';
 import { LocationProvider } from './hooks/useLocation';
 import { OrderTrackingProvider } from './hooks/useOrderTracking';
@@ -60,19 +62,19 @@ import { RoleNotAllowedPage } from './pages/RoleNotAllowedPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 // Lazy-load heavy Three.js 3D Virtual Dining engine, Google Maps Direction view, and portal workspaces
-const DirectionPage = lazy(() =>
+const DirectionPage = lazyWithRetry(() =>
   import('./pages/customer/DirectionPage').then((m) => ({ default: m.DirectionPage }))
 );
-const VirtualDiningPage = lazy(() =>
+const VirtualDiningPage = lazyWithRetry(() =>
   import('./pages/customer/VirtualDiningPage').then((m) => ({ default: m.VirtualDiningPage }))
 );
-const AdminDashboardPage = lazy(() =>
+const AdminDashboardPage = lazyWithRetry(() =>
   import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
 );
-const StaffDashboardPage = lazy(() =>
+const StaffDashboardPage = lazyWithRetry(() =>
   import('./pages/StaffDashboardPage').then((m) => ({ default: m.StaffDashboardPage }))
 );
-const OwnerDashboardPage = lazy(() =>
+const OwnerDashboardPage = lazyWithRetry(() =>
   import('./pages/OwnerDashboardPage').then((m) => ({ default: m.OwnerDashboardPage }))
 );
 
@@ -145,6 +147,7 @@ export default function App() {
                         <CustomerPaymentsProvider>
                           <BrowserRouter>
                         <RouteDocumentTitle />
+                        <RouteErrorBoundary>
                         <Suspense fallback={<RouteLoadingFallback />}>
                         <Routes>
                           {/* ========================================================= */}
@@ -325,6 +328,7 @@ export default function App() {
                     <Route path="*" element={<NotFoundPage />} />
                   </Routes>
                   </Suspense>
+                  </RouteErrorBoundary>
                 </BrowserRouter>
               </CustomerPaymentsProvider>
               </VirtualDiningProvider>
