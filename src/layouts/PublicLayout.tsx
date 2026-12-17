@@ -1,8 +1,14 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
-import { RestoraAiAssistant } from '../components/assistant/RestoraAiAssistant';
 import { GlassNavbar } from '../components/crystal';
 import { Footer } from '../components/navigation/Footer';
+import { lazyWithRetry } from '../lib/lazyWithRetry';
+
+const RestoraAiAssistant = lazyWithRetry(() =>
+  import('../components/assistant/RestoraAiAssistant').then((m) => ({
+    default: m.RestoraAiAssistant,
+  }))
+);
 
 export const PublicLayout: React.FC = () => {
   return (
@@ -22,7 +28,9 @@ export const PublicLayout: React.FC = () => {
         <Outlet />
       </main>
       <Footer />
-      <RestoraAiAssistant />
+      <Suspense fallback={null}>
+        <RestoraAiAssistant />
+      </Suspense>
     </div>
   );
 };

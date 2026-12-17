@@ -112,6 +112,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', mode === 'dark');
+    root.style.colorScheme = mode;
     root.setAttribute('data-role-theme', roleTheme);
 
     const paletteObj =
@@ -120,6 +121,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     root.style.setProperty('--brand-accent-hover', paletteObj.hover);
     root.style.setProperty('--brand-accent-soft', paletteObj.soft);
     root.style.setProperty('--brand-secondary', paletteObj.secondary);
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', mode === 'dark' ? '#16110F' : paletteObj.accent);
+    }
   }, [brandPalette, mode, roleTheme]);
 
   const setMode = useCallback((next: ColorMode) => {

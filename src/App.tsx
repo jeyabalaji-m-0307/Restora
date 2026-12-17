@@ -16,52 +16,116 @@ import { ThemeProvider } from './hooks/useTheme';
 import { PublicLayout } from './layouts/PublicLayout';
 import { HomePage } from './pages/HomePage';
 import { RestaurantsPage } from './pages/RestaurantsPage';
-import { RestaurantDetailPage } from './pages/RestaurantDetailPage';
-import { HotelDetailPage } from './pages/customer/HotelDetailPage';
-import {
-  AboutPage,
-  ExplorePage,
-  FavoritesPage,
-  MyBookingsPage,
-  OffersPage,
-} from './pages/CustomerExtraPages';
-import { ProfileDashboardPage } from './pages/customer/ProfileDashboardPage';
-import { CustomerNotificationsPage } from './pages/customer/CustomerNotificationsPage';
-import { CheckoutPage } from './pages/customer/CheckoutPage';
-import { GroupDiningPage } from './pages/customer/GroupDiningPage';
-import { SupportCenterPage } from './pages/customer/SupportCenterPage';
-import { RewardsPage } from './pages/customer/RewardsPage';
-import { WaitlistPage } from './pages/customer/WaitlistPage';
-import { PrivateDiningPage } from './pages/customer/PrivateDiningPage';
-import { ReservationsHubPage } from './pages/customer/ReservationsHubPage';
-import { PartnerPortfolioPage } from './pages/customer/PartnerPortfolioPage';
-import { RestoraConnectPage } from './pages/customer/RestoraConnectPage';
-import {
-  CancellationRefundPolicyPage,
-  PrivacyPolicyPage,
-  TermsConditionsPage,
-} from './pages/LegalCompliancePages';
-import {
-  CustomerForgotPasswordPage,
-  CustomerLoginPage,
-  CustomerRegisterPage,
-  CustomerResetPasswordPage,
-} from './pages/CustomerAuthPages';
-import {
-  AuthCallbackPage,
-  VerificationErrorPage,
-  VerificationSuccessPage,
-  VerifyEmailPage,
-} from './pages/AuthVerificationPages';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
-import { PortalLoginPage } from './pages/PortalLoginPage';
-import { QrMenuPage } from './pages/QrMenuPage';
-import { SetupPage } from './pages/SetupPage';
-import { SignupRestaurantPage } from './pages/SignupRestaurantPage';
 import { RoleNotAllowedPage } from './pages/RoleNotAllowedPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
-// Lazy-load heavy Three.js 3D Virtual Dining engine, Google Maps Direction view, and portal workspaces
+// Lazy-load portal login, customer auth, secondary discovery, verification, QR studio, 3D Virtual Dining, and operational workspaces
+const PortalLoginPage = lazyWithRetry(() =>
+  import('./pages/PortalLoginPage').then((m) => ({ default: m.PortalLoginPage }))
+);
+const CustomerLoginPage = lazyWithRetry(() =>
+  import('./pages/CustomerAuthPages').then((m) => ({ default: m.CustomerLoginPage }))
+);
+const CustomerRegisterPage = lazyWithRetry(() =>
+  import('./pages/CustomerAuthPages').then((m) => ({ default: m.CustomerRegisterPage }))
+);
+const AboutPage = lazyWithRetry(() =>
+  import('./pages/CustomerExtraPages').then((m) => ({ default: m.AboutPage }))
+);
+const ExplorePage = lazyWithRetry(() =>
+  import('./pages/CustomerExtraPages').then((m) => ({ default: m.ExplorePage }))
+);
+const FavoritesPage = lazyWithRetry(() =>
+  import('./pages/CustomerExtraPages').then((m) => ({ default: m.FavoritesPage }))
+);
+const MyBookingsPage = lazyWithRetry(() =>
+  import('./pages/CustomerExtraPages').then((m) => ({ default: m.MyBookingsPage }))
+);
+const OffersPage = lazyWithRetry(() =>
+  import('./pages/CustomerExtraPages').then((m) => ({ default: m.OffersPage }))
+);
+const CustomerForgotPasswordPage = lazyWithRetry(() =>
+  import('./pages/CustomerAuthPages').then((m) => ({ default: m.CustomerForgotPasswordPage }))
+);
+const CustomerResetPasswordPage = lazyWithRetry(() =>
+  import('./pages/CustomerAuthPages').then((m) => ({ default: m.CustomerResetPasswordPage }))
+);
+const VerifyEmailPage = lazyWithRetry(() =>
+  import('./pages/AuthVerificationPages').then((m) => ({ default: m.VerifyEmailPage }))
+);
+const AuthCallbackPage = lazyWithRetry(() =>
+  import('./pages/AuthVerificationPages').then((m) => ({ default: m.AuthCallbackPage }))
+);
+const VerificationSuccessPage = lazyWithRetry(() =>
+  import('./pages/AuthVerificationPages').then((m) => ({ default: m.VerificationSuccessPage }))
+);
+const VerificationErrorPage = lazyWithRetry(() =>
+  import('./pages/AuthVerificationPages').then((m) => ({ default: m.VerificationErrorPage }))
+);
+
+// Lazy-load secondary customer detail workflows, QR studio, 3D Virtual Dining engine, Google Maps Direction view, and portal workspaces
+const RestaurantDetailPage = lazyWithRetry(() =>
+  import('./pages/RestaurantDetailPage').then((m) => ({ default: m.RestaurantDetailPage }))
+);
+const HotelDetailPage = lazyWithRetry(() =>
+  import('./pages/customer/HotelDetailPage').then((m) => ({ default: m.HotelDetailPage }))
+);
+const ProfileDashboardPage = lazyWithRetry(() =>
+  import('./pages/customer/ProfileDashboardPage').then((m) => ({ default: m.ProfileDashboardPage }))
+);
+const CustomerNotificationsPage = lazyWithRetry(() =>
+  import('./pages/customer/CustomerNotificationsPage').then((m) => ({
+    default: m.CustomerNotificationsPage,
+  }))
+);
+const CheckoutPage = lazyWithRetry(() =>
+  import('./pages/customer/CheckoutPage').then((m) => ({ default: m.CheckoutPage }))
+);
+const GroupDiningPage = lazyWithRetry(() =>
+  import('./pages/customer/GroupDiningPage').then((m) => ({ default: m.GroupDiningPage }))
+);
+const SupportCenterPage = lazyWithRetry(() =>
+  import('./pages/customer/SupportCenterPage').then((m) => ({ default: m.SupportCenterPage }))
+);
+const RewardsPage = lazyWithRetry(() =>
+  import('./pages/customer/RewardsPage').then((m) => ({ default: m.RewardsPage }))
+);
+const WaitlistPage = lazyWithRetry(() =>
+  import('./pages/customer/WaitlistPage').then((m) => ({ default: m.WaitlistPage }))
+);
+const PrivateDiningPage = lazyWithRetry(() =>
+  import('./pages/customer/PrivateDiningPage').then((m) => ({ default: m.PrivateDiningPage }))
+);
+const ReservationsHubPage = lazyWithRetry(() =>
+  import('./pages/customer/ReservationsHubPage').then((m) => ({ default: m.ReservationsHubPage }))
+);
+const PartnerPortfolioPage = lazyWithRetry(() =>
+  import('./pages/customer/PartnerPortfolioPage').then((m) => ({ default: m.PartnerPortfolioPage }))
+);
+const RestoraConnectPage = lazyWithRetry(() =>
+  import('./pages/customer/RestoraConnectPage').then((m) => ({ default: m.RestoraConnectPage }))
+);
+const QrMenuPage = lazyWithRetry(() =>
+  import('./pages/QrMenuPage').then((m) => ({ default: m.QrMenuPage }))
+);
+const SetupPage = lazyWithRetry(() =>
+  import('./pages/SetupPage').then((m) => ({ default: m.SetupPage }))
+);
+const SignupRestaurantPage = lazyWithRetry(() =>
+  import('./pages/SignupRestaurantPage').then((m) => ({ default: m.SignupRestaurantPage }))
+);
+const PrivacyPolicyPage = lazyWithRetry(() =>
+  import('./pages/LegalCompliancePages').then((m) => ({ default: m.PrivacyPolicyPage }))
+);
+const TermsConditionsPage = lazyWithRetry(() =>
+  import('./pages/LegalCompliancePages').then((m) => ({ default: m.TermsConditionsPage }))
+);
+const CancellationRefundPolicyPage = lazyWithRetry(() =>
+  import('./pages/LegalCompliancePages').then((m) => ({
+    default: m.CancellationRefundPolicyPage,
+  }))
+);
 const DirectionPage = lazyWithRetry(() =>
   import('./pages/customer/DirectionPage').then((m) => ({ default: m.DirectionPage }))
 );

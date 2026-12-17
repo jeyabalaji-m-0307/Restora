@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -27,6 +27,7 @@ import { useCustomerPayments } from '../../hooks/useCustomerPayments';
 import { useTheme } from '../../hooks/useTheme';
 import { useToast } from '../ui';
 import { normalizeNavPath } from '../../lib/navigationMatcher';
+import { computeScrollDepthProgress } from '../../lib/crystalMotion';
 
 const PRIMARY_NAV_ITEMS: LiquidNavItem[] = [
   {
@@ -352,14 +353,33 @@ export const GlassNavbar: React.FC = () => {
 
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const navShellRef = useRef<HTMLDivElement | null>(null);
   const prefersReducedMotion = useReducedMotion();
   const profileActive = isProfilePath(pathname);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 18);
-    onScroll();
+    let rafId: number | null = null;
+    const syncScroll = () => {
+      rafId = null;
+      const y = typeof window !== 'undefined' ? window.scrollY : 0;
+      const nextScrolled = y > 18;
+      setScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
+      if (navShellRef.current) {
+        const depth = computeScrollDepthProgress(y, 160);
+        navShellRef.current.style.setProperty('--crystal-nav-depth', depth.toFixed(3));
+      }
+    };
+    const onScroll = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(syncScroll);
+      }
+    };
+    syncScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   const handleLogout = async () => {
@@ -373,7 +393,8 @@ export const GlassNavbar: React.FC = () => {
     <>
       <header className="sticky top-0 z-40 px-3 sm:px-5 pt-2 md:pt-3 pb-1 md:pb-2 pointer-events-none">
         <div
-          className={`pointer-events-auto max-w-[1400px] mx-auto rounded-3xl px-3.5 sm:px-5 transition-all duration-200 flex items-center justify-between gap-3 xl:gap-5 ${
+          ref={navShellRef}
+          className={`pointer-events-auto crystal-specular-surface max-w-[1400px] mx-auto rounded-3xl px-3.5 sm:px-5 transition-all duration-200 flex items-center justify-between gap-3 xl:gap-5 ${
             scrolled
               ? 'h-14 md:h-16 crystal-glass-strong shadow-lg'
               : 'h-14 md:h-[70px] crystal-glass'
