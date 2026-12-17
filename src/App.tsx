@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ToastProvider } from './components/ui';
 import { RouteErrorBoundary } from './components/ui/RouteErrorBoundary';
 import { lazyWithRetry } from './lib/lazyWithRetry';
+import { resolveRouteSeoMetadata } from './lib/seoMeta';
 import { AuthProvider } from './hooks/useAuth';
 import { LocationProvider } from './hooks/useLocation';
 import { OrderTrackingProvider } from './hooks/useOrderTracking';
@@ -142,42 +143,31 @@ const OwnerDashboardPage = lazyWithRetry(() =>
   import('./pages/OwnerDashboardPage').then((m) => ({ default: m.OwnerDashboardPage }))
 );
 
-const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
-  { prefix: '/owner', title: 'Owner Command Centre | RESTORA' },
-  { prefix: '/admin', title: 'Admin Network Centre | RESTORA' },
-  { prefix: '/staff', title: 'Staff Portal | RESTORA' },
-  { prefix: '/direction', title: 'Direction & Google Maps Navigation | RESTORA' },
-  { prefix: '/restaurants', title: 'Discover Restaurants Across India | RESTORA' },
-  { prefix: '/restaurant', title: 'Restaurant & Digital Menu | RESTORA' },
-  { prefix: '/hotels', title: 'Hotel & Hospitality Profile | RESTORA' },
-  { prefix: '/explore', title: 'Explore Indian Cities & Hospitality | RESTORA' },
-  { prefix: '/reservations', title: 'Table Reservations | RESTORA' },
-  { prefix: '/my-bookings', title: 'My Bookings & Order Tracking | RESTORA' },
-  { prefix: '/virtual-dining', title: '3D Virtual Dining Room | RESTORA' },
-  { prefix: '/menu', title: 'Digital QR Menu | RESTORA' },
-  { prefix: '/profile', title: 'Customer Profile | RESTORA' },
-  { prefix: '/notifications', title: 'Notifications & Alerts | RESTORA' },
-  { prefix: '/offers', title: 'Dining Privileges & Offers | RESTORA' },
-  { prefix: '/favorites', title: 'Saved Restaurants | RESTORA' },
-  { prefix: '/support', title: 'Customer Support | RESTORA' },
-  { prefix: '/legal', title: 'Legal & Privacy | RESTORA' },
-  { prefix: '/signup/restaurant', title: 'Register Your Restaurant | RESTORA' },
-  { prefix: '/about', title: 'About RESTORA — Where Dining Meets Digital.' },
-  { prefix: '/verify-email', title: 'Verify Your Email | RESTORA' },
-  { prefix: '/auth/callback', title: 'Verifying Account | RESTORA' },
-  { prefix: '/auth/verification-success', title: 'Email Verified | RESTORA' },
-  { prefix: '/auth/verification-error', title: 'Verification Issue | RESTORA' },
-];
+function setMetaTagContent(selector: string, attrName: string, attrVal: string, content: string) {
+  let tag = document.querySelector<HTMLMetaElement>(selector);
+  if (!tag) {
+    tag = document.createElement('meta');
+    tag.setAttribute(attrName, attrVal);
+    document.head?.appendChild(tag);
+  }
+  tag.content = content;
+}
 
 const RouteDocumentTitle: React.FC = () => {
   const { pathname } = useLocation();
   useEffect(() => {
-    const match = ROUTE_TITLES.find((r) => pathname.startsWith(r.prefix));
-    document.title = match ? match.title : 'RESTORA — Where Dining Meets Digital.';
+    const seo = resolveRouteSeoMetadata(pathname);
+    document.title = seo.title;
+    const canonicalUrl = `${window.location.origin}${seo.canonicalPath}`;
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) {
-      canonical.href = `${window.location.origin}${pathname}`;
+      canonical.href = canonicalUrl;
     }
+    setMetaTagContent('meta[name="description"]', 'name', 'description', seo.description);
+    setMetaTagContent('meta[name="robots"]', 'name', 'robots', seo.robots);
+    setMetaTagContent('meta[property="og:title"]', 'property', 'og:title', seo.title);
+    setMetaTagContent('meta[property="og:description"]', 'property', 'og:description', seo.description);
+    setMetaTagContent('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
   }, [pathname]);
   return null;
 };

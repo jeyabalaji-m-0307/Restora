@@ -367,6 +367,12 @@ export const GlassNavbar: React.FC = () => {
       if (navShellRef.current) {
         const depth = computeScrollDepthProgress(y, 160);
         navShellRef.current.style.setProperty('--crystal-nav-depth', depth.toFixed(3));
+        const maxScroll = Math.max(
+          1,
+          (document.documentElement?.scrollHeight ?? 0) - window.innerHeight
+        );
+        const pageProgress = computeScrollDepthProgress(y, maxScroll);
+        navShellRef.current.style.setProperty('--crystal-scroll-progress', pageProgress.toFixed(4));
       }
     };
     const onScroll = () => {
@@ -394,12 +400,19 @@ export const GlassNavbar: React.FC = () => {
       <header className="sticky top-0 z-40 px-3 sm:px-5 pt-2 md:pt-3 pb-1 md:pb-2 pointer-events-none">
         <div
           ref={navShellRef}
-          className={`pointer-events-auto crystal-specular-surface max-w-[1400px] mx-auto rounded-3xl px-3.5 sm:px-5 transition-all duration-200 flex items-center justify-between gap-3 xl:gap-5 ${
+          className={`pointer-events-auto relative overflow-visible crystal-specular-surface max-w-[1400px] mx-auto rounded-3xl px-3.5 sm:px-5 transition-all duration-200 flex items-center justify-between gap-3 xl:gap-5 ${
             scrolled
               ? 'h-14 md:h-16 crystal-glass-strong shadow-lg'
               : 'h-14 md:h-[70px] crystal-glass'
           }`}
         >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-5 right-5 bottom-0 h-[1.5px] rounded-full origin-left bg-gradient-to-r from-[#6F4E37]/65 via-[#E6E0F0] to-[#6F4E37]/65 opacity-75 transition-opacity duration-200 motion-reduce:hidden"
+            style={{
+              transform: 'scaleX(var(--crystal-scroll-progress, 0))',
+            }}
+          />
           {/* Brand */}
           <Link
             to="/"

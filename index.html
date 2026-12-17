@@ -15,7 +15,9 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon.svg" />
+    <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://restora-8a4b9.web.app/" />
+    <meta property="og:site_name" content="RESTORA" />
     <meta property="og:title" content="RESTORA — Where Dining Meets Digital." />
     <meta
       property="og:description"
@@ -48,8 +50,18 @@
       (function () {
         try {
           var rawMode = window.localStorage.getItem('restora_crystal_mode');
-          var parsedMode = rawMode ? JSON.parse(rawMode) : 'light';
-          var isDark = parsedMode === 'dark';
+          var parsedMode = null;
+          if (rawMode) {
+            try {
+              parsedMode = JSON.parse(rawMode);
+            } catch (_parseErr) {
+              parsedMode = null;
+            }
+          }
+          var prefersDark =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = parsedMode === 'dark' || (parsedMode !== 'light' && prefersDark);
           var root = document.documentElement;
           root.classList.toggle('dark', isDark);
           root.style.colorScheme = isDark ? 'dark' : 'light';

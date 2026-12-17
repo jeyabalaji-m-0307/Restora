@@ -1,94 +1,142 @@
-# RESTORA — Final Audit & Production Readiness Verification Report
+# RESTORA — Complete Final Audit & Production Readiness Verification Report
 
 - **Project Path**: `RESTORA/`
-- **Production Hosting URL**: `https://restora-8a4b9.web.app` (Firebase project `restora-8a4b9`)
+- **Official Brand**: `RESTORA` — *Where Dining Meets Digital.*
+- **Production Hosting**: `https://restora-8a4b9.web.app` (Firebase project `restora-8a4b9`)
 - **Backend Database & Auth**: Supabase project `viyvjeqwltxgrkqjhuuu` (`https://viyvjeqwltxgrkqjhuuu.supabase.co`)
 - **Verification Date**: `2026-12-17`
-- **Overall Release Decision**: **READY FOR STAGING — PRODUCTION CONFIGURATION ITEMS REMAIN** (Full web application functionality, theme stability, bundle splitting, Firebase Hosting deployment, live Supabase synchronization, Realtime, and RLS checks pass; embedded interactive Google Maps canvas and real browser DevTools UI verification remain `BLOCKED` by missing external key/runtime capability, and custom domains `*.restora.in` await DNS verification).
+- **Final Release Classification**: **READY FOR STAGING — PRODUCTION REQUIREMENTS REMAIN**
 
 ---
 
-## A. Executive Summary & System Classification
+## SECTION A — PROJECT OVERVIEW
 
-| Subsystem | Classification | Verified Evidence |
+- **Repository Inspected**: Existing `RESTORA` React + TypeScript + Vite 8 application, `54` PostgreSQL tables, `9` active Edge Functions (`admin-manage-platform`, `create-payment-order`, `create-staff-user`, `delete-customer-data`, `payment-webhook`, `places-search`, `restora-ai-chat`, `send-booking-email`, `verify-payment`), `public/` PWA & SEO assets, and `RESTORA/reports/`.
+- **Architecture Preserved**: Existing four role-isolated portals (Customer storefront `/`, Admin `/admin`, Owner `/owner`, Staff `/staff`), Supabase client & RPC layer, showcase hotel/restaurant separation (`source_type`), Tailwind CSS tokens (`#6F4E37`, `#E5E4E2`, `#E6E0F0`), and working reservation/QR/3D/payment modules preserved without destructive resets or rewrites (`hotels=5`, `restaurants=5`, `reservations=5`, `orders=5`, `seed_manifest=227`).
+- **Created Files (This Audit & Enhancement Cycle)**:
+  - `RESTORA/src/lib/crystalMotion.ts` & `RESTORA/src/lib/crystalMotion.test.ts` — rAF cursor glass reflection hook, 3D tilt math, scroll depth computation, and fine-pointer / reduced-motion checks (`4` unit tests).
+  - `RESTORA/src/lib/seoMeta.ts` & `RESTORA/src/lib/seoMeta.test.ts` — Dynamic per-route `<title>`, meta description, canonical URL, Open Graph, and index/noindex resolver (`2` unit test blocks).
+  - `RESTORA/public/robots.txt` & `RESTORA/public/sitemap.xml` — Search engine crawl rules and XML sitemap covering public RESTORA routes and live approved `hotels` (`5`) and `restaurants` (`5`) URLs.
+  - `RESTORA/supabase/migrations/021_advisor_rls_initplan_and_security_hardening.sql` — Rewrites `auth.uid()` inside `(SELECT auth.uid())`, splits redundant `FOR ALL` policies over `FOR SELECT`, consolidates `service_requests` policies, adds `WITH CHECK` ownership checks on `UPDATE` policies, and revokes PostgREST `EXECUTE` on `public.rls_auto_enable()`.
+  - `RESTORA/supabase/migrations/022_fix_self_referential_hotel_restaurant_rls.sql` — Adds `SECURITY DEFINER` status lookup functions `current_hotel_status` and `current_restaurant_status` to eliminate PostgreSQL `42P17` self-referential policy recursion during `hotels` and `restaurants` updates.
+- **Modified Files**:
+  - `RESTORA/index.html` — Pre-paint FOUC prevention script supporting persisted preference (`restora_crystal_mode`), OS `(prefers-color-scheme: dark)` detection, brand palette restoration (`restora_crystal_palette`), `colorScheme`, `<meta name="theme-color">`, and `<meta name="robots">` + `og:site_name`.
+  - `RESTORA/src/hooks/useTheme.tsx` — Added OS dark-mode detection fallback + `prefers-color-scheme` change listener when unset and synced `colorScheme` and `<meta name="theme-color">`.
+  - `RESTORA/src/index.css` — Light muted-text contrast refinement (`rgba(59, 40, 27, 0.74)`), `:where(...):focus-visible` outlines, and `.crystal-specular-surface` optical highlight gated to `(hover: hover) and (pointer: fine)` and `prefers-reduced-motion: no-preference`.
+  - `RESTORA/src/components/motion/MotionPrimitives.tsx` — Upgraded `TiltCard` to rAF DOM style mutations via `useCursorGlassReflection` (removing per-frame `useState` updates).
+  - `RESTORA/src/components/crystal/LiquidCrystal.tsx` — Wired cursor specular reflection into `LiquidGlassButton`, `CrystalPrimaryButton`, `CrystalSecondaryButton`, and interactive `GlassCard` surfaces while preserving caller pointer handlers.
+  - `RESTORA/src/components/crystal/GlassNavbar.tsx` — Added rAF scroll depth (`--crystal-nav-depth`) and GPU-composited hairline scroll progress bar (`scaleX(var(--crystal-scroll-progress, 0))`).
+  - `RESTORA/src/components/auth/SplitPortalAuthShell.tsx` — Added Moon/Sun theme toggle across Customer, Admin, Owner, and Staff authentication screens.
+  - `RESTORA/src/layouts/RoleShellLayout.tsx` — Connected Owner/Staff/Admin portal header notification dropdowns directly to live `public.notifications` Supabase Realtime subscriptions when backend auth is active instead of static fallback samples.
+  - `RESTORA/src/layouts/PublicLayout.tsx` & `RESTORA/src/App.tsx` — Lazy-loaded `RestoraAiAssistant`, secondary customer routes, auth/verification pages, legal pages, and dashboards via `lazyWithRetry`, and updated `RouteDocumentTitle` to apply `resolveRouteSeoMetadata`.
+  - `RESTORA/vite.config.ts` — Replaced deprecated `__dirname` with `import.meta.dirname ?? process.cwd()` and configured Vite 8 Rolldown `build.rolldownOptions.output.codeSplitting.groups`.
+- **Dependencies Changed**: `0` external npm packages added or removed (`package.json` preserved).
+
+---
+
+## SECTION B — VISUAL EXPERIENCE
+
+- **Liquid Glass System**: Multi-layer frosted crystal panels (`.crystal-glass`, `.crystal-glass-strong`, `.crystal-popover`, `.liquid-crystal-lens`), translucent Mocha Brown (`#6F4E37`), Platinum Silver (`#E5E4E2`), and Pale Lavender (`#E6E0F0`) highlights.
+- **Mouse Interactions**: rAF-throttled radial specular highlights (`--crystal-mx`, `--crystal-my`, `--crystal-glow-opacity`) across buttons, interactive `GlassCard`s, and `TiltCard`, updating DOM styles directly with `0` React re-renders per frame and disabled automatically on coarse/touch pointers (`(hover: none), (pointer: coarse)`).
+- **Scroll Interactions**: `GlassNavbar` updates `--crystal-nav-depth` and GPU `scaleX` progress bar via a passive `scroll` listener + `requestAnimationFrame` without layout shifts (`motion-reduce:hidden`).
+- **Light & Dark Themes**: Equivalent contrast tokens in `src/index.css`, synchronous pre-paint dark/light resolution (`localStorage` + `prefers-color-scheme`) eliminating wrong-theme FOUC, live OS listener when unconfigured, and synchronized theme toggles across storefront headers, `RoleShellLayout`, and `SplitPortalAuthShell`.
+- **Animation Performance**: Reduced-motion compliance across CSS `@media (prefers-reduced-motion: reduce)`, `.restora-reduced-motion`, and Framer Motion `useReducedMotion()`.
+
+---
+
+## SECTION C — FUNCTIONALITY
+
+- **Customer Portal (`/`, `/explore`, `/restaurants`, `/hotels/:id`, `/reservations`, `/my-bookings`, `/profile`)**: Discovery without forced login, showcase + live published listings, 3D venue previews, reservation flow, profile & payment preferences verified via unit tests, SSR renders, and Supabase E2E.
+- **Admin Portal (`/admin`, `/admin/dashboard`)**: Dedicated `super_admin` authentication, hotel/restaurant/menu CRUD, live Realtime propagation, and RLS governance verified via live `e2e_workflows_a_to_f.mjs` and SSR smoke tests.
+- **Owner Portal (`/owner`, `/owner/dashboard`)**: Role-isolated operations, branch analytics, persisted payment views (`simulated_showcase` separated cleanly from live gateway records), and live portal notification subscription.
+- **Staff Portal (`/staff`, `/staff/dashboard`)**: Role-isolated login, assigned tables, QR order verification, and KOT transitions (`preparing -> ready -> served`) verified via `e2e_workflows_a_to_f.mjs` and `verify_live_ops_shapes.ts`.
+- **Booking, Orders, Menus & QR**: Atomic `get_available_tables`, `create_reservation`, `resolve_qr_menu`, `submit_qr_order` (server-recalculated pricing: `130000` cents), and `advance_order_kot_status` all executed live against Supabase.
+- **AI & Notifications**: `RestoraAiAssistant` lazy-loaded (`53.00 kB` chunk) backed by `restora-ai-chat` Edge Function; live Realtime `notifications` subscriptions verified in `PortalLayout` and `RoleShellLayout`.
+- **Maps (`/direction`)**: Coordinate-driven Google Maps Directions links (`https://www.google.com/maps/dir/?api=1&destination=LAT,LNG`) verified cleanly via unit tests; interactive embedded JS map canvas remains **BLOCKED** until `VITE_GOOGLE_MAPS_API_KEY` is populated in `.env.local`.
+
+---
+
+## SECTION D — BUSINESS INFRASTRUCTURE
+
+- **Business Onboarding, Verification, Subscriptions, Commissions, Refunds, Support & Loyalty**: Database schema and UI modules present across Supabase (`restaurants`, `hotels`, `billing_invoices`, `payments`, `refunds`, `loyalty_ledger`, `gift_cards`, `support_tickets`) with live RLS scoping verified by unit rules and `e2e_workflows_a_to_f.mjs`.
+- **Live Payment Processing**: Sandbox/Edge Functions (`create-payment-order`, `verify-payment`, `payment-webhook`) exist in `supabase/functions/`, while seeded payments in `public.payments` (`5` rows) are transparently marked `simulated_showcase`; commercial gateway settlement requires live merchant API credentials/keys (`NOT TESTED` in live commercial mode).
+
+---
+
+## SECTION E — DATABASE AND SECURITY
+
+- **Supabase Status**: `54` tables in `public`, all `54 / 54` with `rls_enabled = true`. Migrations tracked through `021` + `022`.
+- **Database Integrity**: Post-test row audit confirmed `hotels=5`, `restaurants=5`, `reservations=5`, `orders=5`, `seed_manifest=227` (zero test pollution).
+- **Supabase Advisor Remediation Results (`get_advisors`)**:
+  - Performance lint `auth_rls_initplan`: reduced from **`41` -> `0`**.
+  - Performance lint `multiple_permissive_policies`: reduced from **`70` -> `0`**.
+  - Security lint `rls_auto_enable` public exposure: revoked from `PUBLIC`, `anon`, and `authenticated`.
+  - Missing `WITH CHECK` clauses added to `gift_cards_update`, `group_plans_update`, `events_update`, `support_update`, and `waitlist_update`.
+  - Fixed PostgreSQL `42P17` self-referential policy recursion on `hotels` and `restaurants` updates via `current_hotel_status(uuid)` and `current_restaurant_status(uuid)` (`Migration 022`).
+- **Realtime & Auth**: `hotels:INSERT`, `restaurants:INSERT`, and `hotels:UPDATE` Realtime WebSocket delivery confirmed; Super Admin, Owner, and Staff logins verified; RLS blocks anon hotel writes, anon PII profile reads (`0` rows), unauthorized `platform_settings` edits, and owner `super_admin` self-escalation (`0` rows).
+
+---
+
+## SECTION F — ITEMIZED TEST & VERIFICATION CLASSIFICATION
+
+| Verification Check / Domain | Classification | Exact Observed Outcome |
 |---|---|---|
-| Theme Persistence & Zero-FOUC Initialization (`index.html`, `useTheme.tsx`, `src/index.css`) | **PASS** | Synchronous pre-paint `<script>` initializes `.dark`, `color-scheme`, `--brand-accent` palette tokens, and `<meta name="theme-color">` from `localStorage` (`restora_crystal_mode`, `restora_crystal_palette`) before React mounts; synced cleanly in `useTheme.tsx` and verified live in deployed HTML (`has_fouc_guard=True`). |
-| Liquid Crystal Surface Physics & Micro-Interactions (`crystalMotion.ts`, `MotionPrimitives.tsx`, `LiquidCrystal.tsx`, `GlassNavbar.tsx`) | **PASS** | Implemented `requestAnimationFrame`-throttled DOM CSS-variable cursor reflections (`--crystal-mx`, `--crystal-my`, `--crystal-glow-opacity`) on buttons, interactive `GlassCard`s, and `TiltCard` without per-frame React state re-renders; gated cleanly via `(hover: hover) and (pointer: fine)` and `prefers-reduced-motion: reduce`; added passive rAF `--crystal-nav-depth` scroll updates in `GlassNavbar`. |
-| Production Bundle Splitting & Performance (`vite.config.ts`, `App.tsx`, `PublicLayout.tsx`) | **PASS** | Configured Vite 8 Rolldown `output.codeSplitting.groups` (`vendor-react`, `vendor-three`, `vendor-charts`, `vendor-motion`, `vendor-supabase`, `vendor-icons`, `hospitality-data`), lazy-loaded `RestoraAiAssistant` and secondary customer/auth routes with `lazyWithRetry`; reduced main entry bundle `index-GHVfC31Y.js` from `2,214.04 kB` down to `498.77 kB` (`131.38 kB` gzip) and built `3,012` modules in `2.13s`. |
-| Automated TypeScript & Unit Test Suites | **PASS** | `tsc --noEmit` (`npm run lint`) exited `0` with `0` diagnostics; `npx tsx --test` passed `187 / 187` unit tests across `39` test files (`23` suites, `0` failed, `0` skipped, `duration_ms 2931.36`). |
-| Server-Side Render Integrity Across Portals & Routes | **PASS** | `ssr_all_routes.tsx` passed `38 / 38` public/customer/auth/legal/QR/operations routes (`failed=0`); `ssr_smoke.tsx` passed `9 / 9` portal login pages and dashboards (`AdminDashboardPage`, `OwnerDashboardPage`, `StaffDashboardPage`, `ProfileDashboardPage`, `CustomerLoginPage`, `CustomerRegisterPage`, `PortalLoginPage` x3). |
-| Live Supabase Backend Synchronization, Realtime & RLS | **PASS** | `e2e_workflows_a_to_f.mjs` passed `11 / 11` live checks (Admin/Owner/Staff auth, Admin CRUD + QR generation, anon discovery + reservation creation, server-recalculated QR order & KOT progression, Owner/Staff live reads, Realtime `SUBSCRIBED` + `INSERT`/`UPDATE` events, and RLS blocking unauthorized anon/staff/owner actions) with clean post-test teardown. |
-| Firebase Hosting Deployment (`restora-8a4b9`) | **PASS** | Deployed `95` files (`66` new uploads) via `firebase-tools` to `https://restora-8a4b9.web.app`; verified `20 / 20` live HTTPS requests (`15` SPA HTML routes, `/sw.js`, `index-GHVfC31Y.js`, `index-lrm8K4Qd.css`, `vendor-react-DEP71z4h.js`, `vendor-three-DAlKKmJe.js`) returned `HTTP 200`. |
-| Google Maps Interactive JS Canvas (`/direction`) | **BLOCKED** | External coordinate-based Google Maps `Get Directions` URLs (`https://www.google.com/maps/dir/?api=1&destination=LAT,LNG`) function cleanly; embedded JS map tiles remain blocked because `VITE_GOOGLE_MAPS_API_KEY` is empty in `.env.local`. |
-| Headless Live Browser UI E2E (Chrome DevTools) | **BLOCKED** | Chrome DevTools remote debugging (`DevToolsActivePort`) was unavailable in this host environment, so automated interactive pointer/focus tests in a live Chrome GUI window could not run (`NOT TESTED` in GUI Chrome; layout/component logic verified via unit tests, SSR sweeps, and live HTTP/Supabase verification). |
+| `npm run lint` (`tsc --noEmit`) | **PASS** | `0` diagnostics, exit code `0`. |
+| `npx tsx --test` (`40` files / `23` suites) | **PASS** | `189 / 189` tests passed (`0` failed, `0` skipped, `7241.16ms`). |
+| Customer & Operations Route SSR (`ssr_all_routes.tsx`) | **PASS** | `38 / 38` routes rendered cleanly (`failed=0`). |
+| Portal & Auth SSR Smoke (`ssr_smoke.tsx`) | **PASS** | `9 / 9` portals & dashboards rendered cleanly. |
+| Live Ops Shape Normalization (`verify_live_ops_shapes.ts`) | **PASS** | Verified `5` `virtual_dining_layouts` and `5` `orders` across 5 KDS stages. |
+| Live Supabase Workflows A–F (`e2e_workflows_a_to_f.mjs`) | **PASS** | `11 / 11` checks passed after `Migration 022`, including `hotels:UPDATE` Realtime & RLS boundary tests. |
+| Vite 8 Production Build (`npm run build`) | **PASS** | `3,013` modules built in `2.13s`; zero `[INEFFECTIVE_DYNAMIC_IMPORT]` / `__dirname` warnings. |
+| Firebase Hosting Deploy + Live HTTPS Endpoints (`restora-8a4b9`) | **PASS** | `97` files deployed (`44` uploaded); `23 / 23` HTTPS URLs verified `HTTP 200` (including `robots.txt` & `sitemap.xml`). |
+| Google Maps Interactive JS Tiles (`/direction`) | **BLOCKED** | `VITE_GOOGLE_MAPS_API_KEY` is empty in `.env.local` (Directions links work externally). |
+| Automated Headless Chrome DevTools GUI Suite | **BLOCKED** | Chrome DevTools debugging endpoint unavailable in this environment (`DevToolsActivePort` missing). |
+| Live Merchant Payment Settlement (Razorpay/Cashfree Real Money) | **NOT TESTED** | Gateway merchant production keys/webhooks not provisioned (`simulated_showcase` records remain isolated). |
+| Supabase Auth HIBP Leaked Password Protection Toggle | **NOT TESTED** | Dashboard-level Auth setting flagged by `get_advisors` (`auth_leaked_password_protection`); cannot be toggled via SQL. |
 
 ---
 
-## B. Changes Made in This Final Pass
+## SECTION G — PERFORMANCE
 
-### Created Files
-- `RESTORA/src/lib/crystalMotion.ts` — Pure cursor reflection & tilt math (`computePointerSurfaceMetrics`), scroll depth normalization (`computeScrollDepthProgress`), fine-pointer/reduced-motion guard (`supportsFinePointerMotion`), and rAF DOM-style updater hook (`useCursorGlassReflection`).
-- `RESTORA/src/lib/crystalMotion.test.ts` — 4 unit tests covering pointer coordinate clamping, zero/invalid rect fallbacks, scroll progress clamping, and SSR safety.
-- `RESTORA/reports/restora-final-audit-and-readiness-report.md` — This final audit & verification report.
-
-### Modified Files
-- `RESTORA/index.html` — Added inline synchronous FOUC-prevention script applying stored light/dark class, `colorScheme`, accent palette variables, and `<meta name="theme-color">` before first paint.
-- `RESTORA/src/hooks/useTheme.tsx` — Synchronized `document.documentElement.style.colorScheme` and `<meta name="theme-color">` updates whenever mode or palette changes.
-- `RESTORA/src/index.css` — Refined light `--role-text-muted` contrast (`rgba(59, 40, 27, 0.74)`), added accessible `:where(...):focus-visible` outlines for light/dark themes, and added `.crystal-specular-surface` optical pointer highlight styles gated cleanly on `(hover: hover) and (pointer: fine)` and `prefers-reduced-motion`.
-- `RESTORA/src/components/motion/MotionPrimitives.tsx` — Replaced per-mousemove React `setTransform`/`setGlare` state calls in `TiltCard` with rAF-throttled `useCursorGlassReflection`.
-- `RESTORA/src/components/crystal/LiquidCrystal.tsx` — Connected `LiquidGlassButton`, `CrystalPrimaryButton`, `CrystalSecondaryButton`, and interactive `GlassCard` surfaces to `useCursorGlassReflection` while forwarding caller pointer callbacks cleanly.
-- `RESTORA/src/components/crystal/GlassNavbar.tsx` — Converted scroll listener to rAF-throttled updates driving `--crystal-nav-depth` cleanly alongside scrolled header contrast transitions.
-- `RESTORA/src/layouts/PublicLayout.tsx` — Lazy-loaded `RestoraAiAssistant` cleanly inside `<Suspense fallback={null}>` to trim initial landing JS.
-- `RESTORA/src/App.tsx` — Moved secondary discovery/customer, auth verification, login/register, legal, partner, QR menu, checkout, and dashboard routes consistently to `lazyWithRetry`, eliminating Rolldown `[INEFFECTIVE_DYNAMIC_IMPORT]` warnings.
-- `RESTORA/vite.config.ts` — Updated asset copy root path to `import.meta.dirname ?? process.cwd()` and configured `build.rolldownOptions.output.codeSplitting.groups` for vendor/data isolation.
+- **Build & Code Splitting (`vite v8.4.3`)**:
+  - `dist/assets/index-B4J2oyzN.js`: **`506.73 kB` (`133.31 kB` gzip)** — reduced **`77.1%`** from prior monolithic `2,214.04 kB` entry bundle.
+  - `dist/assets/index-Dr-EGoH6.css`: **`252.41 kB` (`31.30 kB` gzip)**.
+  - Shared vendor chunks: `vendor-react-DEP71z4h.js` (`257.84 kB`), `vendor-supabase-CvFWsudI.js` (`218.88 kB`), `vendor-motion-CI1Gu8nG.js` (`134.03 kB`), `vendor-icons-9G-KOfa8.js` (`42.34 kB`), `hospitality-data-DA_HlVoC.js` (`104.77 kB`).
+  - Route-lazy heavy chunks: `vendor-charts-26cWyM0q.js` (`465.49 kB` raw / `130.46 kB` gzip — Admin/Owner analytics only) and `vendor-three-DAlKKmJe.js` (`824.64 kB` raw / `246.50 kB` gzip — 3D Virtual Dining only).
+- **Runtime / Animation Notes**: Cursor glass reflections run via rAF DOM CSS custom properties (`0` React state re-renders per pixel); `RestoraAiAssistant` loads via `Suspense`. Live browser paint/FPS telemetry remains unverified in GUI Chrome (`BLOCKED` per Section F).
 
 ---
 
-## C. Performance & Bundle Size Audit (`vite build`)
+## SECTION H — DEPLOYMENT & VERIFIED WEBSITE URLS
 
-| Metric / Chunk | Before Final Optimization | After Optimization (`vite v8.4.3`) | Delivery Behavior |
-|---|---|---|---|
-| Entry Client Bundle (`index-*.js`) | `2,214.04 kB` | **`498.77 kB`** (`131.38 kB` gzip) | Eager (`-77.5%` reduction) |
-| Stylesheet (`index-lrm8K4Qd.css`) | Single stylesheet | **`251.27 kB`** (`31.25 kB` gzip) | Eager |
-| `vendor-react-DEP71z4h.js` | Bundled inside `index` | **`257.84 kB`** (`81.93 kB` gzip) | Cached React/Router shared chunk |
-| `vendor-supabase-CvFWsudI.js` | Bundled inside `index` | **`218.88 kB`** (`56.77 kB` gzip) | Cached Supabase client chunk |
-| `vendor-motion-CI1Gu8nG.js` | Bundled inside `index` | **`134.03 kB`** (`43.96 kB` gzip) | Cached Motion library chunk |
-| `hospitality-data-DA_HlVoC.js` | Bundled inside `index` | **`104.77 kB`** (`29.63 kB` gzip) | Showcase & city data chunk |
-| `vendor-charts-26cWyM0q.js` | Bundled inside `index` | **`465.49 kB`** (`130.46 kB` gzip) | **Lazy** (Owner/Admin analytics routes only) |
-| `vendor-three-DAlKKmJe.js` | Bundled inside `index` | **`824.64 kB`** (`246.50 kB` gzip) | **Lazy** (3D Virtual Dining routes only) |
-| Build Duration | `6.74s` | **`2.13s`** (`3,012` modules) | Zero `[INEFFECTIVE_DYNAMIC_IMPORT]` / `__dirname` warnings |
-
-> Note: `vendor-three` remains `> 500 kB` raw (`246.50 kB` gzip) because upstream `three` ESM core is a unified 3D WebGL engine; it is strictly isolated and dynamically loaded only on 3D dining/studio views, never delaying initial landing, menu, booking, or portal login loads.
+- **Hosting Platform**: Firebase Hosting (`restora-8a4b9`), HTTPS active, security headers & SPA rewrite verified via `firebase.json`.
+- **Verified Portal & Key Public URLs (`HTTP 200 OK`)**:
+  - **Customer Storefront**: `https://restora-8a4b9.web.app/`
+  - **Customer Discovery / Reservations / QR / Direction / 3D**: `/restaurants`, `/reservations`, `/menu`, `/direction`, `/virtual-dining`, `/login`, `/register`, `/profile`, `/my-bookings`
+  - **Admin Portal**: `https://restora-8a4b9.web.app/admin` & `https://restora-8a4b9.web.app/admin/dashboard`
+  - **Owner Portal**: `https://restora-8a4b9.web.app/owner` & `https://restora-8a4b9.web.app/owner/dashboard`
+  - **Staff Portal**: `https://restora-8a4b9.web.app/staff` & `https://restora-8a4b9.web.app/staff/dashboard`
+  - **SEO & PWA Assets**: `https://restora-8a4b9.web.app/robots.txt`, `https://restora-8a4b9.web.app/sitemap.xml`, `https://restora-8a4b9.web.app/manifest.webmanifest`, `https://restora-8a4b9.web.app/sw.js`
+- **Backend Connectivity**: Supabase project `viyvjeqwltxgrkqjhuuu` verified live via REST, RPC, Realtime WebSockets, and Postgres advisors.
 
 ---
 
-## D. Live Portal & Route Endpoints Verified After Final Deploy (`HTTP 200`)
+## SECTION I — REMAINING ISSUES & REQUIRED HUMAN ACTIONS
 
-All four RESTORA portals and public workflows were probed via live HTTPS against the latest deployed Firebase Hosting release (`95` files in `dist`, `66` new files uploaded):
-
-- **Customer Public Discovery**: `https://restora-8a4b9.web.app/` (`len=5004`, `has_fouc_guard=True`, `has_new_entry=True`), `/restaurants`, `/direction`, `/virtual-dining`, `/menu`
-- **Customer Auth & Account**: `/login`, `/register`, `/profile`, `/my-bookings`
-- **Admin Network Centre**: `/admin`, `/admin/dashboard`
-- **Owner Command Centre**: `/owner`, `/owner/dashboard`
-- **Staff Portal**: `/staff`, `/staff/dashboard`
-- **PWA Service Worker & New Asset Chunks**: `/sw.js` (`2413` B), `/assets/index-GHVfC31Y.js` (`498335` B), `/assets/index-lrm8K4Qd.css` (`251271` B), `/assets/vendor-react-DEP71z4h.js` (`257837` B), `/assets/vendor-three-DAlKKmJe.js` (`824642` B)
-
----
-
-## E. Complete Automated Verification Ledger (Re-Run After Final Code Edit)
-
-1. **`npm run lint` (`tsc --noEmit`)**: **PASS** (`exit code 0`, `0` diagnostics).
-2. **`npx tsx --test` across `39` test files (`23` suites)**: **PASS** — `187` tests, `187` passed, `0` failed, `0` skipped (`2931.36ms`).
-3. **SSR Customer & Operations Route Sweep (`ssr_all_routes.tsx`)**: **PASS** — `38 / 38` routes rendered cleanly (`failed=0`).
-4. **SSR Portal Auth & Dashboard Smoke (`ssr_smoke.tsx`)**: **PASS** — `9 / 9` portals/dashboards rendered cleanly.
-5. **Live Ops Shape Normalization (`verify_live_ops_shapes.ts`)**: **PASS** — verified `5` live Supabase `virtual_dining_layouts` and `5` live `orders` across all 5 KDS columns.
-6. **Live Supabase Workflows A–F (`e2e_workflows_a_to_f.mjs`)**: **PASS** — `11 / 11` checks (`AUTH` x3, `Workflow E` Realtime `SUBSCRIBED` + `hotels:INSERT,restaurants:INSERT,hotels:UPDATE`, `Workflow B` CRUD+QR, `Workflow A` anon discovery & reservation `RST-4DF1AA`, `Workflow C` QR order subtotal `130000` & KOT `preparing->ready->served`, `Workflow D` Owner/Staff persistence checks, `Workflow F` RLS boundary checks) with full ephemeral record teardown.
-7. **Firebase Hosting Deploy + Live HTTPS Verification**: **PASS** — `95` files deployed (`66` uploaded); `20 / 20` URLs verified `HTTP 200`.
+| Issue | Severity | Affected Module | Root Cause | Fix Attempted / Remaining Action |
+|---|---|---|---|---|
+| Embedded Google Maps JS canvas blocked | **High** | `/direction` map canvas | `VITE_GOOGLE_MAPS_API_KEY` empty in `.env.local` | Add restricted browser Maps JS API key to `.env.local`, rebuild `dist`, and redeploy. |
+| Leaked Password Protection disabled in Auth | **Medium** | Supabase Auth (`HaveIBeenPwned`) | Supabase Auth dashboard toggle (not editable via SQL migrations) | Enable Password Strength & Leaked Password Protection inside Supabase Dashboard Auth settings. |
+| Custom subdomains `*.restora.in` not live-verified | **Medium** | Multi-portal DNS routing | DNS `A`/`TXT` verification not configured in Firebase Hosting | Point `www`, `admin`, `owner`, `staff.restora.in` DNS records to Firebase Hosting if moving off `restora-8a4b9.web.app`. |
+| Live GUI browser interaction / FPS visual sweep | **Medium** | Frontend UI verification | Chrome DevTools remote port unavailable in agent host | Perform manual desktop & mobile Chrome verification (light/dark cursor hover, theme switch, maps) on `https://restora-8a4b9.web.app/`. |
+| Real-money Razorpay/Cashfree merchant settlement | **High (Commercial)** | `/checkout` payment settlement | Live merchant KYB/credentials not connected (`simulated_showcase` records used) | Supply merchant API keys/webhook secrets as Supabase Edge Function secrets before enabling real transactions. |
+| Non-public `btree_gist` extension location warning | **Low** | Postgres `public` schema | Installed in `public` by initial Migration `001` (`reservations` exclusion constraint depends on it) | Leave intact unless scheduling a maintenance window to recreate exclusion index against a dedicated extensions schema. |
 
 ---
 
-## F. Open Blockers / External Configuration Items Required Before Full Commercial Go-Live
+## SECTION J — FINAL RELEASE DECISION
 
-1. **Google Maps JavaScript API Key (`BLOCKED`)**: Set a domain-restricted `VITE_GOOGLE_MAPS_API_KEY` (`https://restora-8a4b9.web.app/*`, `https://www.restora.in/*`, `http://localhost:3000/*`) in `RESTORA/.env.local` and rebuild + redeploy to enable interactive JS map canvas tiles on `/direction` (external coordinate-based `Get Directions` redirects work without it).
-2. **Custom Production Domain DNS (`PENDING`)**: `src/config/portals.ts` maps `https://www.restora.in`, `https://admin.restora.in`, `https://owner.restora.in`, and `https://staff.restora.in`, which require DNS `A`/`TXT` verification in Firebase Hosting if migrating off `https://restora-8a4b9.web.app`.
-3. **Interactive Chrome DevTools Visual QA (`BLOCKED` in agent environment)**: Run a manual visual sweep in desktop & mobile Chrome (light + dark modes) over `https://restora-8a4b9.web.app/` to inspect real cursor hover reflections and `/direction` once the Maps key is configured.
+### Classification: **READY FOR STAGING — PRODUCTION REQUIREMENTS REMAIN**
+
+**Justification Supported by Evidence**:
+All core codebase, theme, motion, performance, SEO, build, live Supabase CRUD/Realtime/RLS, and Firebase Hosting checks pass end-to-end (`tsc --noEmit`: `0` errors; `189/189` unit tests; `38/38` route SSR renders; `9/9` portal renders; `11/11` live Supabase Workflows A–F including Realtime & RLS; `41` `auth_rls_initplan` & `70` duplicate-policy lints eliminated; `23/23` HTTPS endpoints returning `HTTP 200` on `https://restora-8a4b9.web.app`). However, commercial go-live still explicitly depends on the external items documented in Section I: supplying a domain-restricted `VITE_GOOGLE_MAPS_API_KEY`, enabling Supabase Leaked Password Protection in the Auth dashboard, provisioning merchant payment credentials, verifying `*.restora.in` DNS if required, and running a live Chrome GUI QA walkthrough.
