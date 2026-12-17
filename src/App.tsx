@@ -174,14 +174,19 @@ const RouteDocumentTitle: React.FC = () => {
 
 const RouteLoadingFallback: React.FC = () => (
   <div className="min-h-[60vh] flex items-center justify-center p-6">
-    <div className="crystal-glass-strong rounded-3xl px-7 py-6 text-center space-y-2 max-w-sm border border-[#6F4E37]/16 dark:border-white/12">
-      <div className="h-8 w-8 rounded-full border-2 border-[#6F4E37]/25 border-t-[#6F4E37] dark:border-white/20 dark:border-t-[#E6E0F0] animate-spin mx-auto" />
-      <p className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-        Preparing RESTORA Experience…
-      </p>
-      <p className="text-xs text-[var(--role-text-muted)]">
-        Loading workspace modules and architectural assets
-      </p>
+    <div className="crystal-glass-strong crystal-specular-surface rounded-3xl px-8 py-7 text-center space-y-3 max-w-sm border border-[#6F4E37]/18 dark:border-[#E6E0F0]/18">
+      <div className="mx-auto h-11 w-11 rounded-2xl crystal-mocha-surface flex items-center justify-center shadow-md">
+        <div className="h-5 w-5 rounded-full border-2 border-[#E6E0F0]/35 border-t-[#E6E0F0] animate-spin" />
+      </div>
+      <div className="space-y-1">
+        <p className="font-editorial text-lg font-semibold text-[#2C1E15] dark:text-[#F5F2F8]">
+          RESTORA Crystal Concierge
+        </p>
+        <p className="text-xs text-[var(--role-text-muted)]">
+          Preparing curated hospitality views and live data…
+        </p>
+      </div>
+      <div className="h-1.5 w-36 mx-auto rounded-full crystal-shimmer" />
     </div>
   </div>
 );

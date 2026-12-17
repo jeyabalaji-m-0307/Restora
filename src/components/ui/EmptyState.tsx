@@ -21,20 +21,20 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
 }) => {
   return (
     <div
-      className={`rounded-2xl border border-dashed border-[#171717]/15 bg-white/80 text-center flex flex-col items-center justify-center ${
+      className={`crystal-glass-strong rounded-3xl border border-dashed border-[#6F4E37]/24 dark:border-[#E6E0F0]/22 text-center flex flex-col items-center justify-center ${
         compact ? 'px-6 py-8' : 'px-8 py-12'
       } ${className}`}
     >
       {icon && (
         <div
-          className="h-11 w-11 rounded-xl bg-[#F5F3EF] text-[#171717]/70 flex items-center justify-center mb-3.5"
+          className="h-12 w-12 rounded-2xl crystal-platinum-surface text-[#6F4E37] dark:text-[#E6E0F0] flex items-center justify-center mb-3.5"
           aria-hidden="true"
         >
           {icon}
         </div>
       )}
-      <h3 className="text-base font-bold text-[#171717] tracking-tight">{title}</h3>
-      <p className="text-sm text-[#171717]/65 mt-1.5 max-w-md leading-relaxed">
+      <h3 className="text-base font-bold text-[#2C1E15] dark:text-[#F4F1F8] tracking-tight">{title}</h3>
+      <p className="text-sm text-[var(--role-text-muted)] mt-1.5 max-w-md leading-relaxed">
         {description}
       </p>
       {(action || secondaryAction) && (

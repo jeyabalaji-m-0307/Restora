@@ -10,6 +10,7 @@ export interface LiquidGlassButtonProps
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg';
+  magnetic?: boolean;
 }
 
 const BTN_SIZES = {
@@ -25,6 +26,7 @@ export const LiquidGlassButton: React.FC<LiquidGlassButtonProps> = ({
   leftIcon,
   rightIcon,
   size = 'md',
+  magnetic = false,
   disabled,
   type = 'button',
   onPointerEnter,
@@ -36,6 +38,8 @@ export const LiquidGlassButton: React.FC<LiquidGlassButtonProps> = ({
     useCursorGlassReflection<HTMLButtonElement>({
       disabled: Boolean(disabled || isLoading),
       glowOpacity: 0.9,
+      magnetic,
+      maxMagneticPx: 2,
     });
 
   return (
@@ -72,6 +76,7 @@ export const CrystalPrimaryButton: React.FC<LiquidGlassButtonProps> = ({
   leftIcon,
   rightIcon,
   size = 'md',
+  magnetic = true,
   disabled,
   type = 'button',
   onPointerEnter,
@@ -83,6 +88,8 @@ export const CrystalPrimaryButton: React.FC<LiquidGlassButtonProps> = ({
     useCursorGlassReflection<HTMLButtonElement>({
       disabled: Boolean(disabled || isLoading),
       glowOpacity: 0.72,
+      magnetic,
+      maxMagneticPx: 2,
     });
 
   return (
@@ -189,7 +196,7 @@ export const FloatingGlassIconButton: React.FC<FloatingGlassIconButtonProps> = (
 );
 
 export interface GlassCardProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?: 'default' | 'strong' | 'lavender' | 'solid';
+  variant?: 'default' | 'strong' | 'lavender' | 'solid' | 'platinum' | 'luxury' | 'smoked';
   interactive?: boolean;
 }
 
@@ -212,6 +219,12 @@ export const GlassCard: React.FC<GlassCardProps> = ({
   const variantClass =
     variant === 'strong'
       ? 'crystal-glass-strong'
+      : variant === 'platinum'
+      ? 'crystal-platinum-surface'
+      : variant === 'luxury'
+      ? 'crystal-soft-luxury'
+      : variant === 'smoked'
+      ? 'crystal-smoked-glass'
       : variant === 'lavender'
       ? 'bg-gradient-to-br from-[#E6E0F0]/80 via-[#F2EEF8]/78 to-[#E5E4E2]/70 dark:from-[#2B2333]/90 dark:via-[#241D2B]/88 dark:to-[#221A16]/90 backdrop-blur-xl border border-white/75 dark:border-white/15 shadow-[var(--glass-shadow)]'
       : variant === 'solid'

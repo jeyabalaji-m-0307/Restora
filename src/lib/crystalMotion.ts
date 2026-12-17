@@ -16,6 +16,9 @@ export interface PointerSurfaceMetrics {
   rotateXDeg: number;
   rotateYDeg: number;
   tiltTransform: string;
+  magneticX: number;
+  magneticY: number;
+  magneticTransform: string;
 }
 
 const NEUTRAL_METRICS: PointerSurfaceMetrics = {
@@ -26,6 +29,9 @@ const NEUTRAL_METRICS: PointerSurfaceMetrics = {
   rotateXDeg: 0,
   rotateYDeg: 0,
   tiltTransform: 'perspective(1000px) rotateX(0.00deg) rotateY(0.00deg) scale3d(1, 1, 1)',
+  magneticX: 0,
+  magneticY: 0,
+  magneticTransform: 'translate3d(0.00px, 0.00px, 0)',
 };
 
 const clamp01 = (value: number): number => {
@@ -42,7 +48,8 @@ export function computePointerSurfaceMetrics(
   clientX: number,
   clientY: number,
   rect: SurfaceRect | null | undefined,
-  maxTiltDeg = 6
+  maxTiltDeg = 6,
+  maxMagneticPx = 2.5
 ): PointerSurfaceMetrics {
   if (
     !rect ||
@@ -63,6 +70,11 @@ export function computePointerSurfaceMetrics(
     2
   )}deg) rotateY(${rotateYDeg.toFixed(2)}deg) scale3d(1.012, 1.012, 1.012)`;
 
+  const safePull = Number.isFinite(maxMagneticPx) ? Math.max(0, Math.min(6, maxMagneticPx)) : 0;
+  const magneticX = (px - 0.5) * 2 * safePull;
+  const magneticY = (py - 0.5) * 2 * safePull;
+  const magneticTransform = `translate3d(${magneticX.toFixed(2)}px, ${magneticY.toFixed(2)}px, 0)`;
+
   return {
     px,
     py,
@@ -71,6 +83,9 @@ export function computePointerSurfaceMetrics(
     rotateXDeg,
     rotateYDeg,
     tiltTransform,
+    magneticX,
+    magneticY,
+    magneticTransform,
   };
 }
 
@@ -107,6 +122,8 @@ export interface UseCursorGlassReflectionOptions {
   disabled?: boolean;
   maxTiltDeg?: number;
   applyTiltTransform?: boolean;
+  magnetic?: boolean;
+  maxMagneticPx?: number;
   glowOpacity?: number;
 }
 
@@ -118,6 +135,8 @@ export function useCursorGlassReflection<T extends HTMLElement>({
   disabled = false,
   maxTiltDeg = 6,
   applyTiltTransform = false,
+  magnetic = false,
+  maxMagneticPx = 2.5,
   glowOpacity = 0.85,
 }: UseCursorGlassReflectionOptions = {}) {
   const prefersReducedMotion = useReducedMotion();
@@ -146,15 +165,18 @@ export function useCursorGlassReflection<T extends HTMLElement>({
       coords.x,
       coords.y,
       el.getBoundingClientRect(),
-      maxTiltDeg
+      maxTiltDeg,
+      maxMagneticPx
     );
     el.style.setProperty('--crystal-mx', metrics.mxPct);
     el.style.setProperty('--crystal-my', metrics.myPct);
     el.style.setProperty('--crystal-glow-opacity', String(glowOpacity));
     if (applyTiltTransform) {
       el.style.transform = metrics.tiltTransform;
+    } else if (magnetic) {
+      el.style.transform = metrics.magneticTransform;
     }
-  }, [applyTiltTransform, glowOpacity, maxTiltDeg]);
+  }, [applyTiltTransform, glowOpacity, magnetic, maxMagneticPx, maxTiltDeg]);
 
   const handlePointerEnter = useCallback(
     (clientX: number, clientY: number) => {
@@ -186,8 +208,10 @@ export function useCursorGlassReflection<T extends HTMLElement>({
     el.style.setProperty('--crystal-glow-opacity', '0');
     if (applyTiltTransform) {
       el.style.transform = NEUTRAL_METRICS.tiltTransform;
+    } else if (magnetic) {
+      el.style.transform = '';
     }
-  }, [applyTiltTransform, cancelPendingFrame]);
+  }, [applyTiltTransform, cancelPendingFrame, magnetic]);
 
   return {
     surfaceRef,

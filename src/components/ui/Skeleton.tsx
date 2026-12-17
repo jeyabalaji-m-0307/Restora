@@ -21,14 +21,14 @@ export const Skeleton: React.FC<SkeletonProps> = ({
   return (
     <div
       aria-hidden="true"
-      className={`animate-pulse bg-[#171717]/8 ${ROUNDED_MAP[rounded]} ${className}`}
+      className={`crystal-shimmer border border-[#6F4E37]/8 dark:border-[#E6E0F0]/10 ${ROUNDED_MAP[rounded]} ${className}`}
       {...props}
     />
   );
 };
 
 export const RestaurantCardSkeleton: React.FC = () => (
-  <div className="bg-white rounded-2xl border border-[#171717]/8 overflow-hidden">
+  <div className="crystal-glass rounded-3xl overflow-hidden">
     <Skeleton rounded="sm" className="aspect-[4/3] w-full rounded-none" />
     <div className="p-4 space-y-2.5">
       <div className="flex items-center justify-between gap-3">
@@ -42,7 +42,7 @@ export const RestaurantCardSkeleton: React.FC = () => (
 );
 
 export const ReviewCardSkeleton: React.FC = () => (
-  <div className="bg-white rounded-2xl border border-[#171717]/8 p-5 space-y-3">
+  <div className="crystal-glass rounded-3xl p-5 space-y-3">
     <div className="flex items-center justify-between">
       <Skeleton className="h-4 w-28" />
       <Skeleton className="h-4 w-16" />

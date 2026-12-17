@@ -967,8 +967,8 @@ export const VirtualRestaurant3DCanvas: React.FC<VirtualRestaurant3DCanvasProps>
       {/* Minimal Top-Right Viewport Utilities (Zero Center Occlusion, No backdrop-filter) */}
       <div className="absolute top-3.5 inset-x-3.5 z-10 flex items-start justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto flex flex-col items-start gap-1.5 min-w-0">
-          <div className="px-3 py-1.5 rounded-xl bg-[#1A1310]/92 border border-white/15 text-white text-[11px] font-bold flex items-center gap-2">
-            <span className="text-[#E5C185]">
+          <div className="px-3.5 py-1.5 rounded-2xl bg-[#16110F]/92 border border-[#E6E0F0]/22 shadow-[0_10px_24px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(217,190,150,0.22)] text-white text-[11px] font-bold flex items-center gap-2">
+            <span className="text-[#D9BE96]">
               {cameraMode === 'seat_preview'
                 ? 'Seated Sightline (1.18m)'
                 : cameraMode === 'orbit'
@@ -977,15 +977,15 @@ export const VirtualRestaurant3DCanvas: React.FC<VirtualRestaurant3DCanvasProps>
                 ? 'Seated Walk (1.25m)'
                 : 'First-Person Walk (1.65m)'}
             </span>
-            <span className="hidden md:inline text-white/45" aria-hidden="true">
+            <span className="hidden md:inline text-white/40" aria-hidden="true">
               ·
             </span>
-            <span className="hidden md:inline text-white/75 font-medium">
-              Representative Architectural Demonstration
+            <span className="hidden md:inline text-[#E5E4E2]/80 font-medium capitalize">
+              {layout.lightingPreset.replace(/_/g, ' ')}
             </span>
           </div>
           {vrStatusNote && (
-            <div className="px-3 py-1.5 rounded-xl bg-[#2A1E17]/95 border border-[#E5C185]/30 text-[11px] text-[#F4F1F8]">
+            <div className="px-3 py-1.5 rounded-xl bg-[#2A1E17]/95 border border-[#D9BE96]/35 text-[11px] text-[#F4F1F8]">
               {vrStatusNote}
             </div>
           )}
@@ -997,7 +997,7 @@ export const VirtualRestaurant3DCanvas: React.FC<VirtualRestaurant3DCanvasProps>
               type="button"
               onClick={handleEnterOrExitVR}
               data-testid="enter-webxr-vr-btn"
-              className="h-9 px-3 rounded-xl bg-[#C5A269] hover:bg-[#D4B37A] text-[#1A1310] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-[#D9BE96] hover:bg-[#E5CCA6] text-[#1A1310] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Glasses className="h-3.5 w-3.5" />
               <span>{vrActive ? 'Exit VR' : 'Enter VR'}</span>
@@ -1007,16 +1007,16 @@ export const VirtualRestaurant3DCanvas: React.FC<VirtualRestaurant3DCanvasProps>
             type="button"
             onClick={handleRecenter}
             title="Reset camera view"
-            className="h-9 px-2.5 rounded-xl bg-[#1A1310]/92 hover:bg-[#2E211A] border border-white/15 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+            className="h-9 px-2.5 rounded-xl bg-[#16110F]/92 hover:bg-[#2A201B] border border-[#E6E0F0]/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
           >
-            <RotateCcw className="h-3.5 w-3.5 text-[#E5C185]" />
+            <RotateCcw className="h-3.5 w-3.5 text-[#D9BE96]" />
             <span className="hidden sm:inline">Reset</span>
           </button>
           <button
             type="button"
             onClick={handleToggleFullscreen}
             title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen 3D view'}
-            className="h-9 w-9 rounded-xl bg-[#1A1310]/92 hover:bg-[#2E211A] border border-white/15 text-white flex items-center justify-center cursor-pointer transition-colors"
+            className="h-9 w-9 rounded-xl bg-[#16110F]/92 hover:bg-[#2A201B] border border-[#E6E0F0]/22 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] text-white flex items-center justify-center cursor-pointer transition-colors"
           >
             {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
           </button>
@@ -1036,7 +1036,7 @@ export const VirtualRestaurant3DCanvas: React.FC<VirtualRestaurant3DCanvasProps>
       </div>
 
       {/* Subtle bottom-right navigation hint on desktop */}
-      <div className="hidden md:flex absolute bottom-3.5 right-3.5 z-10 px-3 py-1.5 rounded-xl bg-[#1A1310]/90 border border-white/15 text-[11px] text-white/80 pointer-events-none">
+      <div className="hidden md:flex absolute bottom-3.5 right-3.5 z-10 px-3.5 py-1.5 rounded-2xl bg-[#16110F]/92 border border-[#E6E0F0]/20 text-[11px] text-[#E5E4E2]/85 pointer-events-none">
         WASD / Arrows Move · Drag to Look · Click Chair to Select
       </div>
     </div>

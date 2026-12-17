@@ -49,14 +49,14 @@ export const EditorialVisualShowcase: React.FC<EditorialVisualShowcaseProps> = (
     <section className="mx-auto max-w-[1340px] px-4 py-14 sm:px-6 lg:px-8">
       <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div className="max-w-2xl">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#8A654A]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#8A654A] dark:text-[#D9BE96]">
             {eyebrow}
           </p>
-          <h2 className="mt-2 font-serif text-3xl font-semibold tracking-tight text-[#2A1E17] sm:text-4xl">
+          <h2 className="mt-2 font-editorial text-3xl font-semibold tracking-tight text-[#2A1E17] dark:text-[#F5F2F8] sm:text-4xl">
             {heading}
           </h2>
           {subheading && (
-            <p className="mt-2.5 text-sm leading-relaxed text-[#6B5444] sm:text-base">
+            <p className="mt-2.5 text-sm leading-relaxed text-[#6B5444] dark:text-[#E5E4E2]/78 sm:text-base">
               {subheading}
             </p>
           )}
@@ -64,7 +64,7 @@ export const EditorialVisualShowcase: React.FC<EditorialVisualShowcaseProps> = (
         {ctaLabel && ctaHref && (
           <Link
             to={ctaHref}
-            className="inline-flex items-center gap-2 self-start rounded-full border border-[#6F4E37]/25 bg-white/80 px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#4E3423] shadow-sm backdrop-blur-md transition hover:border-[#6F4E37] hover:bg-[#6F4E37] hover:text-white md:self-auto"
+            className="inline-flex items-center gap-2 self-start rounded-full crystal-glass px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#4E3423] dark:text-[#E6E0F0] transition hover:border-[#6F4E37] hover:bg-[#6F4E37] hover:text-white md:self-auto"
           >
             {ctaLabel}
             <ArrowUpRight className="h-3.5 w-3.5" />
@@ -112,7 +112,7 @@ export const EditorialVisualShowcase: React.FC<EditorialVisualShowcaseProps> = (
                 <MapPin className="h-3.5 w-3.5" />
                 {lead.location}
               </p>
-              <h3 className="mt-1.5 font-serif text-2xl font-semibold text-white sm:text-3xl">
+              <h3 className="mt-1.5 font-editorial text-2xl font-semibold text-white sm:text-3xl">
                 {lead.title}
               </h3>
               <p className="mt-1.5 max-w-lg text-sm text-white/85">{lead.subtitle}</p>
@@ -164,7 +164,7 @@ export const EditorialVisualShowcase: React.FC<EditorialVisualShowcaseProps> = (
                 </button>
               </div>
               <div className="absolute inset-x-0 bottom-0 p-5">
-                <h3 className="font-serif text-xl font-semibold text-white">{entry.title}</h3>
+                <h3 className="font-editorial text-xl font-semibold text-white">{entry.title}</h3>
                 <p className="mt-1 text-xs text-white/85">{entry.subtitle}</p>
               </div>
             </LuxuryPicture>
