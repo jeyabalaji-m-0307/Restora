@@ -1043,6 +1043,7 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       { staff: staffRows, tasks: taskRows },
       billRows,
       eventRows,
+      reviewRows,
     ] = await Promise.all([
       dynamicBackendSync.fetchLoyaltyAndGiftCards(user.id),
       dynamicBackendSync.fetchWaitlist(),
@@ -1050,6 +1051,7 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       dynamicBackendSync.fetchStaffAndTasks(),
       dynamicBackendSync.fetchBills(),
       dynamicBackendSync.fetchPrivateEvents(),
+      dynamicBackendSync.fetchReviews(),
     ]);
 
     const earned = loyalty
@@ -1208,6 +1210,30 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
           year: 'numeric',
         }),
       })),
+      verifiedReviews: reviewRows.map((rv) => {
+        const rest = (rv.restaurants ?? {}) as { name?: string };
+        return {
+          id: String(rv.id),
+          restaurantId: String(rv.restaurant_id),
+          restaurantName: rest.name ?? 'RESTORA Venue',
+          customerId: String(rv.customer_profile_id ?? ''),
+          authorName: String(rv.author_name ?? 'Guest'),
+          reservationId: String(rv.reservation_id ?? ''),
+          bookingCode: 'VERIFIED',
+          rating: Number(rv.rating ?? 5),
+          foodRating: Number(rv.rating ?? 5),
+          serviceRating: Number(rv.rating ?? 5),
+          ambienceRating: Number(rv.rating ?? 5),
+          comment: String(rv.comment ?? ''),
+          photos: [],
+          helpfulCount: 0,
+          date: new Date(String(rv.created_at ?? Date.now())).toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+          }),
+        };
+      }),
     }));
   }, [demoAllowed, user?.id]);
 
@@ -1235,6 +1261,7 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
         { table: 'private_dining_events' },
         { table: 'billing_invoices' },
         { table: 'restaurant_staff' },
+        { table: 'reviews' },
         { table: 'loyalty_ledger', filter: `user_id=eq.${user.id}` },
       ],
       onSync: () => {

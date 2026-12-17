@@ -742,7 +742,7 @@ export const livePlatformService = {
       customer_profile_id: payload.customerProfileId,
       amount_cents: payload.amountCents,
       reason: payload.reason,
-      status: 'refund_pending',
+      status: 'requested',
     });
     return { error: error?.message ?? null };
   },
@@ -1640,6 +1640,100 @@ export const livePlatformService = {
       notification_preferences: notificationPreferences,
       updated_at: new Date().toISOString(),
     });
+    return { error: error?.message ?? null };
+  },
+
+  async adoptStarterHotelAdmin(
+    hotelId: string,
+    linkedRestaurantId?: string | null
+  ): Promise<{ error: string | null }> {
+    if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const nowIso = new Date().toISOString();
+
+    const { error: hotelErr } = await supabase
+      .from('hotels')
+      .update({
+        source_type: 'admin',
+        data_source: 'admin_curated',
+        is_verified: true,
+        verification_status: 'verified',
+        verified_by: user?.id ?? null,
+        verified_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq('id', hotelId);
+
+    if (hotelErr) return { error: hotelErr.message };
+
+    if (linkedRestaurantId) {
+      await supabase
+        .from('restaurants')
+        .update({
+          source_type: 'admin',
+          data_source: 'admin_curated',
+          is_verified: true,
+          approved_by: user?.id ?? null,
+          approved_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq('id', linkedRestaurantId);
+    }
+
+    await supabase
+      .from('seed_manifest')
+      .update({
+        seed_origin: 'adopted_admin',
+        adopted_by: user?.id ?? null,
+        adopted_at: nowIso,
+      })
+      .in('record_id', linkedRestaurantId ? [hotelId, linkedRestaurantId] : [hotelId]);
+
+    return { error: null };
+  },
+
+  async adoptStarterRestaurantAdmin(restaurantId: string): Promise<{ error: string | null }> {
+    if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const nowIso = new Date().toISOString();
+
+    const { error } = await supabase
+      .from('restaurants')
+      .update({
+        source_type: 'admin',
+        data_source: 'admin_curated',
+        is_verified: true,
+        approved_by: user?.id ?? null,
+        approved_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq('id', restaurantId);
+
+    if (error) return { error: error.message };
+
+    await supabase
+      .from('seed_manifest')
+      .update({
+        seed_origin: 'adopted_admin',
+        adopted_by: user?.id ?? null,
+        adopted_at: nowIso,
+      })
+      .eq('table_name', 'restaurants')
+      .eq('record_id', restaurantId);
+
+    return { error: null };
+  },
+
+  async moderateReviewAdmin(reviewId: string, isVisible: boolean): Promise<{ error: string | null }> {
+    if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+    const { error } = await supabase
+      .from('reviews')
+      .update({ is_visible: isVisible, updated_at: new Date().toISOString() })
+      .eq('id', reviewId);
     return { error: error?.message ?? null };
   },
 };

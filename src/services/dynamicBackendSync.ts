@@ -442,6 +442,16 @@ export const dynamicBackendSync = {
     await supabase.from('private_dining_events').update({ status }).eq('id', id);
   },
 
+  async fetchReviews() {
+    if (!supabase) return [];
+    const { data } = await supabase
+      .from('reviews')
+      .select('*, restaurants(name)')
+      .order('created_at', { ascending: false })
+      .limit(80);
+    return (data ?? []) as Array<Record<string, unknown>>;
+  },
+
   // ---------------- GROUP DINING PLANS ----------------
   async fetchGroupPlans() {
     if (!supabase) return [];
