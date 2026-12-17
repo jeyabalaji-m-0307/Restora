@@ -6,8 +6,12 @@ import {
   filterAndSortPayments,
   generateDemoTransactionReference,
   isVenueSettlementProvider,
+  mapContactPrefsToNotificationPrefs,
+  mapNotificationPrefsToContactPrefs,
   MAX_AVATAR_FILE_BYTES,
+  parseSavedPaymentMethods,
   redeemGiftCardBalance,
+  serializeSavedPaymentMethods,
   validateAlternativeBalancePayment,
   validateCustomerProfileEdit,
   validateProfilePhotoFile,
@@ -276,5 +280,62 @@ describe('Payments 1.0 checkout, balance, filter, and owner analytics rules', ()
       const overdraw = redeemGiftCardBalance(partial.updatedCard, 2000, 'Too large');
       assert.equal(overdraw.ok, false);
     }
+  });
+
+  it('round-trips saved payment methods and contact preferences safely without raw credentials', () => {
+    const serialized = serializeSavedPaymentMethods([
+      {
+        id: 'spm-1',
+        customerId: 'user-uuid-1',
+        type: 'upi',
+        provider: 'Google Pay',
+        maskedIdentifier: 'jeya@okaxis',
+        displayLabel: 'Primary UPI',
+        isPreferred: true,
+        addedAt: '2026-12-17',
+      },
+      {
+        id: 'spm-2',
+        customerId: 'user-uuid-1',
+        type: 'card',
+        provider: 'HDFC Visa',
+        maskedIdentifier: '•••• 4242',
+        displayLabel: 'Dining Card',
+        isPreferred: false,
+        addedAt: '2026-12-17',
+      },
+    ]);
+
+    assert.equal(serialized.length, 2);
+    assert.equal('customerId' in serialized[0], false);
+
+    const parsed = parseSavedPaymentMethods(serialized, 'user-uuid-1');
+    assert.equal(parsed.length, 2);
+    assert.equal(parsed[0].provider, 'Google Pay');
+    assert.equal(parsed[0].isPreferred, true);
+    assert.equal(parsed[1].maskedIdentifier, '•••• 4242');
+
+    // Automatically elects first method as preferred if none marked
+    const autoPreferred = parseSavedPaymentMethods(
+      [{ id: 'spm-3', type: 'wallet', provider: 'Paytm', maskedIdentifier: '+91••••12', isPreferred: false }],
+      'user-uuid-2'
+    );
+    assert.equal(autoPreferred[0].isPreferred, true);
+
+    const mapped = mapContactPrefsToNotificationPrefs({
+      emailBookingUpdates: false,
+      smsTableAlerts: true,
+      whatsappConcierge: false,
+      offerNotifications: false,
+      preferredChannel: 'sms',
+    });
+    const roundTripped = mapNotificationPrefsToContactPrefs(mapped);
+    assert.deepEqual(roundTripped, {
+      emailBookingUpdates: false,
+      smsTableAlerts: true,
+      whatsappConcierge: false,
+      offerNotifications: false,
+      preferredChannel: 'sms',
+    });
   });
 });

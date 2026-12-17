@@ -5,6 +5,7 @@ import React, {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { isDemoModeEnabled } from '../config/environment';
@@ -19,7 +20,11 @@ import {
   DEFAULT_CONTACT_PREFERENCES,
   generateDemoTransactionReference,
   isVenueSettlementProvider,
+  mapContactPrefsToNotificationPrefs,
+  mapNotificationPrefsToContactPrefs,
+  parseSavedPaymentMethods,
   redeemGiftCardBalance,
+  serializeSavedPaymentMethods,
   validateAlternativeBalancePayment,
   type CustomerContactPreferences,
   type CustomerPreferences,
@@ -514,6 +519,8 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
   const demoAllowed = isDemoModeEnabled();
   const payChannelSuffix = useId().replace(/:/g, '');
   const [state, setState] = useState<PersistedProfilePaymentsState>(() => loadInitialState());
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   useEffect(() => {
     if (!demoAllowed) return;
@@ -573,8 +580,10 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
             chefTastingInvites: prefs?.consent_marketing ?? false,
             tableReadyAlerts: true,
             seasonalOffers: prefs?.consent_marketing ?? false,
+            contactPreferences: mapNotificationPrefsToContactPrefs(prefs?.notification_preferences),
           },
         },
+        savedMethods: parseSavedPaymentMethods(prefs?.saved_payment_methods, profile.id),
         giftCards: dbGiftCards.map((gc) => ({
           id: String(gc.id),
           code: String(gc.code),
@@ -714,22 +723,45 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
 
   const updateContactPreferences = useCallback(
     (patch: Partial<CustomerContactPreferences>) => {
+      const prevContactPrefs =
+        stateRef.current.customer.preferences.contactPreferences ?? DEFAULT_CONTACT_PREFERENCES;
+      const mergedContactPrefs: CustomerContactPreferences = {
+        ...DEFAULT_CONTACT_PREFERENCES,
+        ...prevContactPrefs,
+        ...patch,
+      };
+      if (!demoAllowed && profile?.id) {
+        void livePlatformService
+          .saveCustomerPreferences(profile.id, {
+            notification_preferences: mapContactPrefsToNotificationPrefs(mergedContactPrefs),
+          })
+          .then(({ error }) => {
+            if (error) {
+              setState((curr) => ({
+                ...curr,
+                customer: {
+                  ...curr.customer,
+                  preferences: {
+                    ...curr.customer.preferences,
+                    contactPreferences: prevContactPrefs,
+                  },
+                },
+              }));
+            }
+          });
+      }
       setState((prev) => ({
         ...prev,
         customer: {
           ...prev.customer,
           preferences: {
             ...prev.customer.preferences,
-            contactPreferences: {
-              ...DEFAULT_CONTACT_PREFERENCES,
-              ...(prev.customer.preferences.contactPreferences ?? {}),
-              ...patch,
-            },
+            contactPreferences: mergedContactPrefs,
           },
         },
       }));
     },
-    []
+    [demoAllowed, profile?.id]
   );
 
   const updateCustomerSecurity = useCallback((patch: Partial<CustomerSecuritySettings>) => {
@@ -769,6 +801,23 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
     return { error: null };
   }, [demoAllowed, profile?.id, updateProfileDetails]);
 
+  const persistSavedMethods = useCallback(
+    (nextMethods: SavedPaymentMethod[], prevMethods: SavedPaymentMethod[]) => {
+      if (demoAllowed || !profile?.id) return;
+      void livePlatformService
+        .saveCustomerPreferences(profile.id, {
+          saved_payment_methods: serializeSavedPaymentMethods(nextMethods),
+        })
+        .then(({ error }) => {
+          if (error) {
+            console.warn('[RESTORA finance] Could not save payment methods:', error);
+            setState((curr) => ({ ...curr, savedMethods: prevMethods }));
+          }
+        });
+    },
+    [demoAllowed, profile?.id]
+  );
+
   const addSavedPaymentMethod = useCallback(
     (input: {
       type: PaymentMethodCategory;
@@ -777,60 +826,76 @@ export const CustomerPaymentsProvider: React.FC<{ children: React.ReactNode }> =
       displayLabel: string;
       isPreferred?: boolean;
     }): SavedPaymentMethod => {
+      const prevMethods = stateRef.current.savedMethods;
       const created: SavedPaymentMethod = {
         id: `spm-${Date.now()}`,
-        customerId: state.customer.id,
+        customerId: stateRef.current.customer.id,
         type: input.type,
         provider: input.provider,
         maskedIdentifier: input.maskedIdentifier,
-        displayLabel: input.displayLabel.trim() || `${input.provider} (Demo)`,
-        isPreferred: Boolean(input.isPreferred),
+        displayLabel: input.displayLabel.trim() || input.provider,
+        isPreferred: Boolean(input.isPreferred) || prevMethods.length === 0,
         addedAt: new Date().toISOString().slice(0, 10),
       };
+      const nextMethods = [
+        created,
+        ...prevMethods.map((m) => (created.isPreferred ? { ...m, isPreferred: false } : m)),
+      ];
       setState((prev) => ({
         ...prev,
-        savedMethods: [
-          created,
-          ...prev.savedMethods.map((m) =>
-            created.isPreferred ? { ...m, isPreferred: false } : m
-          ),
-        ],
+        savedMethods: nextMethods,
       }));
+      persistSavedMethods(nextMethods, prevMethods);
       return created;
     },
-    [state.customer.id]
+    [persistSavedMethods]
   );
 
-  const updateSavedPaymentMethodLabel = useCallback((id: string, displayLabel: string) => {
-    const clean = displayLabel.trim();
-    if (!clean) return;
-    setState((prev) => ({
-      ...prev,
-      savedMethods: prev.savedMethods.map((m) =>
+  const updateSavedPaymentMethodLabel = useCallback(
+    (id: string, displayLabel: string) => {
+      const clean = displayLabel.trim();
+      if (!clean) return;
+      const prevMethods = stateRef.current.savedMethods;
+      const nextMethods = prevMethods.map((m) =>
         m.id === id ? { ...m, displayLabel: clean } : m
-      ),
-    }));
-  }, []);
+      );
+      setState((prev) => ({
+        ...prev,
+        savedMethods: nextMethods,
+      }));
+      persistSavedMethods(nextMethods, prevMethods);
+    },
+    [persistSavedMethods]
+  );
 
-  const setPreferredPaymentMethod = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      savedMethods: prev.savedMethods.map((m) => ({
+  const setPreferredPaymentMethod = useCallback(
+    (id: string) => {
+      const prevMethods = stateRef.current.savedMethods;
+      const nextMethods = prevMethods.map((m) => ({
         ...m,
         isPreferred: m.id === id,
-      })),
-    }));
-  }, []);
+      }));
+      setState((prev) => ({
+        ...prev,
+        savedMethods: nextMethods,
+      }));
+      persistSavedMethods(nextMethods, prevMethods);
+    },
+    [persistSavedMethods]
+  );
 
-  const removeSavedPaymentMethod = useCallback((id: string) => {
-    setState((prev) => {
-      const remaining = prev.savedMethods.filter((m) => m.id !== id);
+  const removeSavedPaymentMethod = useCallback(
+    (id: string) => {
+      const prevMethods = stateRef.current.savedMethods;
+      const remaining = prevMethods.filter((m) => m.id !== id);
       if (remaining.length > 0 && !remaining.some((m) => m.isPreferred)) {
         remaining[0] = { ...remaining[0], isPreferred: true };
       }
-      return { ...prev, savedMethods: remaining };
-    });
-  }, []);
+      setState((prev) => ({ ...prev, savedMethods: remaining }));
+      persistSavedMethods(remaining, prevMethods);
+    },
+    [persistSavedMethods]
+  );
 
   const addDemoGiftCard = useCallback(
     (rawCode: string): { ok: boolean; message: string; card?: GiftCardRecord } => {

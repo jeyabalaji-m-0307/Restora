@@ -646,3 +646,118 @@ export function computeOwnerPaymentAnalytics(
     dailyCollections,
   };
 }
+
+const VALID_PAYMENT_CATEGORIES: ReadonlySet<PaymentMethodCategory> = new Set([
+  'upi',
+  'card',
+  'netbanking',
+  'wallet',
+  'other',
+]);
+
+const VALID_CONTACT_CHANNELS: ReadonlySet<CustomerContactPreferences['preferredChannel']> = new Set([
+  'email',
+  'sms',
+  'whatsapp',
+  'in_app',
+]);
+
+export function parseSavedPaymentMethods(
+  raw: unknown,
+  customerId: string
+): SavedPaymentMethod[] {
+  if (!Array.isArray(raw)) return [];
+  const parsed: SavedPaymentMethod[] = [];
+  for (let i = 0; i < raw.length; i += 1) {
+    const entry = raw[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const rawType = String(rec.type ?? 'upi') as PaymentMethodCategory;
+    const type: PaymentMethodCategory = VALID_PAYMENT_CATEGORIES.has(rawType) ? rawType : 'other';
+    const provider = String(rec.provider ?? '').trim();
+    const maskedIdentifier = String(rec.maskedIdentifier ?? '').trim();
+    if (!provider || !maskedIdentifier) continue;
+    parsed.push({
+      id: String(rec.id ?? `spm-${i}`),
+      customerId,
+      type,
+      provider,
+      maskedIdentifier,
+      displayLabel: String(rec.displayLabel ?? `${provider} (${maskedIdentifier})`).trim(),
+      isPreferred: Boolean(rec.isPreferred),
+      addedAt: String(rec.addedAt ?? new Date().toISOString().slice(0, 10)),
+    });
+  }
+  if (parsed.length > 0 && !parsed.some((m) => m.isPreferred)) {
+    parsed[0] = { ...parsed[0], isPreferred: true };
+  }
+  return parsed;
+}
+
+export function serializeSavedPaymentMethods(
+  methods: SavedPaymentMethod[]
+): Array<Record<string, unknown>> {
+  return methods.map((m) => ({
+    id: m.id,
+    type: m.type,
+    provider: m.provider.trim(),
+    maskedIdentifier: m.maskedIdentifier.trim(),
+    displayLabel: m.displayLabel.trim(),
+    isPreferred: Boolean(m.isPreferred),
+    addedAt: m.addedAt,
+  }));
+}
+
+export function mapNotificationPrefsToContactPrefs(raw: unknown): CustomerContactPreferences {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_CONTACT_PREFERENCES };
+  }
+  const r = raw as Record<string, unknown>;
+  const rawChannel = String(r.preferred_channel ?? DEFAULT_CONTACT_PREFERENCES.preferredChannel);
+  const preferredChannel = VALID_CONTACT_CHANNELS.has(
+    rawChannel as CustomerContactPreferences['preferredChannel']
+  )
+    ? (rawChannel as CustomerContactPreferences['preferredChannel'])
+    : DEFAULT_CONTACT_PREFERENCES.preferredChannel;
+
+  return {
+    emailBookingUpdates:
+      typeof r.booking_updates === 'boolean'
+        ? r.booking_updates
+        : typeof r.email_confirmations === 'boolean'
+        ? r.email_confirmations
+        : DEFAULT_CONTACT_PREFERENCES.emailBookingUpdates,
+    smsTableAlerts:
+      typeof r.sms_alerts === 'boolean'
+        ? r.sms_alerts
+        : DEFAULT_CONTACT_PREFERENCES.smsTableAlerts,
+    whatsappConcierge:
+      typeof r.whatsapp_concierge === 'boolean'
+        ? r.whatsapp_concierge
+        : DEFAULT_CONTACT_PREFERENCES.whatsappConcierge,
+    offerNotifications:
+      typeof r.promotions === 'boolean'
+        ? r.promotions
+        : typeof r.hotel_announcements === 'boolean'
+        ? r.hotel_announcements
+        : DEFAULT_CONTACT_PREFERENCES.offerNotifications,
+    preferredChannel,
+  };
+}
+
+export function mapContactPrefsToNotificationPrefs(
+  prefs: CustomerContactPreferences
+): Record<string, boolean | string> {
+  return {
+    booking_updates: prefs.emailBookingUpdates,
+    email_confirmations: prefs.emailBookingUpdates,
+    order_updates: prefs.emailBookingUpdates || prefs.smsTableAlerts,
+    payment_receipts: true,
+    payment_updates: true,
+    sms_alerts: prefs.smsTableAlerts,
+    hotel_announcements: prefs.offerNotifications,
+    promotions: prefs.offerNotifications,
+    whatsapp_concierge: prefs.whatsappConcierge,
+    preferred_channel: prefs.preferredChannel,
+  };
+}

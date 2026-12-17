@@ -274,9 +274,13 @@ export interface LiveNotificationPreferences {
   booking_updates: boolean;
   order_updates: boolean;
   payment_receipts: boolean;
+  payment_updates?: boolean;
   email_confirmations: boolean;
   sms_alerts: boolean;
   promotions: boolean;
+  hotel_announcements?: boolean;
+  whatsapp_concierge?: boolean;
+  preferred_channel?: 'email' | 'sms' | 'whatsapp' | 'in_app';
 }
 
 export interface LiveCustomerPreferencesRow {
@@ -289,6 +293,7 @@ export interface LiveCustomerPreferencesRow {
   consent_analytics: boolean;
   consent_marketing: boolean;
   notification_preferences?: Partial<LiveNotificationPreferences> | null;
+  saved_payment_methods?: Array<Record<string, unknown>> | null;
   updated_at: string;
 }
 

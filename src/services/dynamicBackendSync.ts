@@ -180,7 +180,7 @@ export const dynamicBackendSync = {
   async createServiceRequest(params: {
     restaurantId?: string | null;
     tableId?: string | null;
-    requestType: 'call_waiter' | 'water' | 'bill' | 'cutlery' | 'other';
+    requestType: 'call_waiter' | 'request_water' | 'request_bill' | 'request_assistance';
     notes?: string;
   }) {
     if (!supabase || !isUuid(params.restaurantId) || !isUuid(params.tableId)) {
