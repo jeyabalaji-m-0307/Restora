@@ -8,11 +8,16 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const VARIANT_CLASSES: Record<BadgeVariant, string> = {
-  neutral: 'bg-[#F5F3EF] text-[#171717]/80 border-[#171717]/10',
-  coral: 'bg-[#FEF2F0] text-[#C83D2A] border-[#F05A45]/20',
-  forest: 'bg-[#ECF5F2] text-[#216650] border-[#287A61]/20',
-  warning: 'bg-[#FEF7EC] text-[#B45309] border-[#D97706]/20',
-  danger: 'bg-[#FEF2F2] text-[#B91C1C] border-[#DC2626]/20',
+  neutral:
+    'bg-[#F5F3EF] dark:bg-white/10 text-[#2C1E15]/85 dark:text-[#E6E0F0] border-[#6F4E37]/15 dark:border-white/15',
+  coral:
+    'bg-[#FEF2F0] dark:bg-rose-500/15 text-[#9E3A33] dark:text-rose-200 border-[#9E3A33]/20 dark:border-rose-400/25',
+  forest:
+    'bg-[#ECF5F2] dark:bg-emerald-500/15 text-[#216650] dark:text-emerald-200 border-[#287A61]/25 dark:border-emerald-400/25',
+  warning:
+    'bg-[#FEF7EC] dark:bg-amber-500/15 text-[#92400E] dark:text-amber-200 border-[#D97706]/25 dark:border-amber-400/25',
+  danger:
+    'bg-[#FEF2F2] dark:bg-red-500/15 text-[#B91C1C] dark:text-red-200 border-[#DC2626]/25 dark:border-red-400/25',
 };
 
 export const Badge: React.FC<BadgeProps> = ({

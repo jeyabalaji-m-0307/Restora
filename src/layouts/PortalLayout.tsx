@@ -101,8 +101,8 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-[#171717]/10">
-      <div className="h-16 px-5 border-b border-[#171717]/8 flex items-center justify-between">
+    <div className="flex flex-col h-full crystal-glass-strong border-r border-[var(--role-border)]">
+      <div className="h-16 px-5 border-b border-[var(--role-border)] flex items-center justify-between">
         <Link to="/" className="inline-flex">
           <RestoraLogo size="sm" />
         </Link>
@@ -110,17 +110,17 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
           type="button"
           onClick={() => setSidebarOpen(false)}
           aria-label="Close portal navigation"
-          className="lg:hidden h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#171717]/60 hover:bg-[#F5F3EF] cursor-pointer"
+          className="lg:hidden h-9 w-9 rounded-lg inline-flex items-center justify-center text-[var(--role-text-muted)] hover:bg-[#6F4E37]/10 dark:hover:bg-white/10 cursor-pointer"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="px-5 py-4 border-b border-[#171717]/8">
-        <p className="text-xs font-medium text-[#171717]/50">{roleLabel}</p>
-        <p className="text-sm font-bold text-[#171717] mt-0.5">{portalName}</p>
+      <div className="px-5 py-4 border-b border-[var(--role-border)]">
+        <p className="text-xs font-medium text-[var(--role-text-muted)]">{roleLabel}</p>
+        <p className="text-sm font-bold text-[var(--role-text)] mt-0.5">{portalName}</p>
         {profile && (
-          <p className="text-xs text-[#171717]/60 mt-1 truncate">{profile.full_name || profile.email}</p>
+          <p className="text-xs text-[var(--role-text-muted)] mt-1 truncate">{profile.full_name || profile.email}</p>
         )}
       </div>
 
@@ -134,8 +134,8 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
             className={({ isActive }) =>
               `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                 isActive
-                  ? 'bg-[#FEF2F0] text-[#F05A45] font-semibold'
-                  : 'text-[#171717]/75 hover:bg-[#F5F3EF] hover:text-[#171717]'
+                  ? 'bg-[#6F4E37]/12 dark:bg-cyan-400/14 text-[#6F4E37] dark:text-[#E6E0F0] font-semibold'
+                  : 'text-[var(--role-text-muted)] hover:bg-[#6F4E37]/8 dark:hover:bg-white/8 hover:text-[var(--role-text)]'
               }`
             }
           >
@@ -145,11 +145,11 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
         ))}
       </nav>
 
-      <div className="p-4 border-t border-[#171717]/8 space-y-1.5">
+      <div className="p-4 border-t border-[var(--role-border)] space-y-1.5">
         {!isSupabaseConfigured && (
           <Link
             to="/setup"
-            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#FEF7EC] border border-[#D97706]/20 text-xs font-semibold text-[#B45309] hover:bg-[#FEF0D6] transition-colors"
+            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#FEF7EC] dark:bg-amber-500/15 border border-[#D97706]/20 text-xs font-semibold text-[#B45309] dark:text-amber-200 hover:brightness-95 transition-colors"
           >
             <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Connect Supabase</span>
@@ -157,7 +157,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
         )}
         <Link
           to="/"
-          className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[#171717]/70 hover:bg-[#F5F3EF] hover:text-[#171717] transition-colors"
+          className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[var(--role-text-muted)] hover:bg-[#6F4E37]/8 dark:hover:bg-white/8 hover:text-[var(--role-text)] transition-colors"
         >
           <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Back to Marketplace</span>
@@ -166,7 +166,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
           <button
             type="button"
             onClick={() => void handleSignOut()}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[#171717]/70 hover:bg-[#FEF2F2] hover:text-[#DC2626] transition-colors cursor-pointer"
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-[var(--role-text-muted)] hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-300 transition-colors cursor-pointer"
           >
             <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Sign out</span>
@@ -177,7 +177,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
   );
 
   return (
-    <div className="min-h-screen flex bg-[#F5F3EF] text-[#171717]">
+    <div className="min-h-screen flex bg-[var(--role-bg)] text-[var(--role-text)]">
       <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
         {sidebarContent}
       </aside>
@@ -190,7 +190,7 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setSidebarOpen(false)}
-              className="fixed inset-0 bg-[#171717]/50"
+              className="fixed inset-0 bg-black/50 backdrop-blur-xs"
               aria-hidden="true"
             />
             <motion.div
@@ -207,25 +207,25 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
       </AnimatePresence>
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-[#171717]/8 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-16 crystal-glass-strong border-b border-[var(--role-border)] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open portal sidebar"
-              className="lg:hidden h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#171717] hover:bg-[#F5F3EF] cursor-pointer"
+              className="lg:hidden h-9 w-9 rounded-lg inline-flex items-center justify-center text-[var(--role-text)] hover:bg-[#6F4E37]/10 dark:hover:bg-white/10 cursor-pointer"
             >
               <Menu className="h-5 w-5" />
             </button>
 
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-[#171717]/50 hidden sm:inline whitespace-nowrap">
+              <span className="text-[var(--role-text-muted)] hidden sm:inline whitespace-nowrap">
                 {portalName}
               </span>
-              <span className="text-[#171717]/30 hidden sm:inline" aria-hidden="true">
+              <span className="text-[var(--role-text-muted)]/50 hidden sm:inline" aria-hidden="true">
                 /
               </span>
-              <span className="font-semibold text-[#171717] truncate">
+              <span className="font-semibold text-[var(--role-text)] truncate">
                 {activeNav?.label ?? 'Overview'}
               </span>
             </div>
@@ -241,38 +241,38 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({
                     if (!notifOpen) void markAllRead();
                   }}
                   aria-label={`Notifications (${unreadCount} unread)`}
-                  className="relative h-9 w-9 rounded-xl inline-flex items-center justify-center text-[#171717]/75 hover:bg-[#F5F3EF] cursor-pointer"
+                  className="relative h-9 w-9 rounded-xl inline-flex items-center justify-center text-[var(--role-text-muted)] hover:bg-[#6F4E37]/10 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <Bell className="h-4 w-4" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#F05A45] text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
+                    <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#6F4E37] dark:bg-cyan-500 text-white dark:text-slate-950 text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
                       {unreadCount}
                     </span>
                   )}
                 </button>
 
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-white border border-[#171717]/12 shadow-xl p-3 z-50">
-                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#171717]/8">
-                      <span className="text-xs font-bold text-[#171717]">Notifications</span>
+                  <div className="absolute right-0 mt-2 w-80 rounded-2xl crystal-glass-strong border border-[var(--role-border)] shadow-xl p-3 z-50">
+                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-[var(--role-border)]">
+                      <span className="text-xs font-bold text-[var(--role-text)]">Notifications</span>
                       <button
                         type="button"
                         onClick={() => setNotifOpen(false)}
-                        className="text-xs text-[#171717]/55 hover:text-[#171717] cursor-pointer"
+                        className="text-xs text-[var(--role-text-muted)] hover:text-[var(--role-text)] cursor-pointer"
                       >
                         Close
                       </button>
                     </div>
                     {notifications.length === 0 ? (
-                      <p className="text-xs text-[#171717]/55 py-6 text-center">
+                      <p className="text-xs text-[var(--role-text-muted)] py-6 text-center">
                         No notifications yet.
                       </p>
                     ) : (
                       <ul className="space-y-2 max-h-72 overflow-y-auto">
                         {notifications.map((n) => (
-                          <li key={n.id} className="p-2.5 rounded-xl bg-[#F5F3EF] text-xs">
-                            <p className="font-semibold text-[#171717]">{n.title}</p>
-                            <p className="text-[#171717]/65 mt-0.5">{n.message}</p>
+                          <li key={n.id} className="p-2.5 rounded-xl bg-[#6F4E37]/6 dark:bg-white/[0.05] text-xs">
+                            <p className="font-semibold text-[var(--role-text)]">{n.title}</p>
+                            <p className="text-[var(--role-text-muted)] mt-0.5">{n.message}</p>
                           </li>
                         ))}
                       </ul>

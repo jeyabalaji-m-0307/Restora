@@ -1949,7 +1949,7 @@ export const AdminHotelManagementPanel: React.FC = () => {
                     <div className="flex flex-wrap gap-1.5">
                       {form.gallery_categories[cat.key].map((url, idx) => (
                         <div key={`${url}-${idx}`} className="relative group">
-                          <img src={url} alt={cat.label} className="w-10 h-10 rounded-lg object-cover border" />
+                          <img src={url} alt={cat.label} loading="lazy" className="w-10 h-10 rounded-lg object-cover border" />
                           <button
                             type="button"
                             onClick={() =>

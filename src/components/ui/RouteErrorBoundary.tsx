@@ -54,8 +54,8 @@ export class RouteErrorBoundary extends React.Component<
     const chunkFailure = isChunkLoadError(this.state.error);
 
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-gradient-to-br from-[#F7F4F1] via-[#E5E4E2]/40 to-[#E6E0F0]/55 dark:from-[#1A1310] dark:via-[#241B17] dark:to-[#221C2A]">
-        <div className="max-w-md w-full rounded-3xl p-7 bg-white/85 dark:bg-[#241B17]/90 backdrop-blur-xl border border-[#6F4E37]/20 dark:border-white/15 shadow-2xl space-y-4 text-center">
+      <div className="min-h-screen flex items-center justify-center p-6 bg-gradient-to-br from-[#FAF8F5] via-[#E5E4E2]/45 to-[#E6E0F0]/55 dark:from-[#0B1220] dark:via-[#0F172A] dark:to-[#1E1B2E]">
+        <div className="max-w-md w-full rounded-3xl p-7 crystal-glass-strong dark:bg-[#0F172A]/95 border border-[#6F4E37]/20 dark:border-cyan-200/20 shadow-2xl space-y-4 text-center">
           <div className="mx-auto h-12 w-12 rounded-2xl bg-[#6F4E37]/12 dark:bg-[#E6E0F0]/15 flex items-center justify-center text-[#6F4E37] dark:text-[#E6E0F0]">
             <AlertTriangle className="h-6 w-6" />
           </div>

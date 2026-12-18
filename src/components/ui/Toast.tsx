@@ -1,5 +1,5 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import type { ToastMessage } from '../../types';
 
@@ -28,25 +28,43 @@ const VARIANT_META = {
   },
   info: {
     icon: Info,
-    iconColor: 'text-[#F05A45]',
-    border: 'border-[#171717]/12',
+    iconColor: 'text-[#6F4E37] dark:text-cyan-300',
+    border: 'border-[#6F4E37]/20 dark:border-cyan-200/20',
   },
 } as const;
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const timersRef = useRef<Map<string, number>>(new Map());
+  const prefersReduced = useReducedMotion();
 
   const dismissToast = useCallback((id: string) => {
+    const existing = timersRef.current.get(id);
+    if (existing !== undefined) {
+      window.clearTimeout(existing);
+      timersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const timerId of timers.values()) {
+        window.clearTimeout(timerId);
+      }
+      timers.clear();
+    };
   }, []);
 
   const toast = useCallback(
     (options: Omit<ToastMessage, 'id'>) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       setToasts((prev) => [...prev.slice(-3), { ...options, id }]);
-      window.setTimeout(() => {
+      const timerId = window.setTimeout(() => {
         dismissToast(id);
       }, 4200);
+      timersRef.current.set(id, timerId);
     },
     [dismissToast]
   );
@@ -66,17 +84,17 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             return (
               <motion.div
                 key={item.id}
-                initial={{ opacity: 0, y: 12, scale: 0.96 }}
+                initial={prefersReduced ? false : { opacity: 0, y: 12, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                exit={prefersReduced ? undefined : { opacity: 0, y: 8, scale: 0.96 }}
                 transition={{ duration: 0.18 }}
-                className={`pointer-events-auto bg-white rounded-xl border ${meta.border} shadow-lg px-4 py-3.5 flex items-start gap-3`}
+                className={`pointer-events-auto crystal-glass-strong rounded-2xl border ${meta.border} shadow-xl px-4 py-3.5 flex items-start gap-3`}
               >
                 <Icon className={`h-5 w-5 shrink-0 mt-0.5 ${meta.iconColor}`} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-[#171717]">{item.title}</p>
+                  <p className="text-sm font-semibold text-[var(--role-text)]">{item.title}</p>
                   {item.description && (
-                    <p className="text-xs text-[#171717]/65 mt-0.5 leading-relaxed">
+                    <p className="text-xs text-[var(--role-text-muted)] mt-0.5 leading-relaxed">
                       {item.description}
                     </p>
                   )}
@@ -85,7 +103,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                   type="button"
                   onClick={() => dismissToast(item.id)}
                   aria-label={`Dismiss notification: ${item.title}`}
-                  className="text-[#171717]/45 hover:text-[#171717] p-1 rounded-md cursor-pointer transition-colors"
+                  className="text-[var(--role-text-muted)] hover:text-[var(--role-text)] p-1 rounded-md cursor-pointer transition-colors"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

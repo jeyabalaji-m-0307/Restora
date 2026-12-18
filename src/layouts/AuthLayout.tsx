@@ -6,9 +6,9 @@ import { MEDIA_ASSETS } from '../lib/media';
 
 export const AuthLayout: React.FC = () => {
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[#F5F3EF]">
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-[var(--role-bg)] text-[var(--role-text)]">
       {/* Left editorial photography panel */}
-      <div className="hidden lg:flex lg:col-span-5 relative bg-[#171717] overflow-hidden flex-col justify-between p-10">
+      <div className="hidden lg:flex lg:col-span-5 relative bg-[#0B1220] overflow-hidden flex-col justify-between p-10">
         <img
           src={MEDIA_ASSETS.heroDining}
           alt="RESTORA upscale dining room at twilight"
@@ -16,7 +16,7 @@ export const AuthLayout: React.FC = () => {
           className="absolute inset-0 h-full w-full object-cover opacity-55"
         />
         <div
-          className="absolute inset-0 bg-gradient-to-t from-[#171717]/90 via-[#171717]/40 to-[#171717]/55"
+          className="absolute inset-0 bg-gradient-to-t from-[#0B1220]/90 via-[#0B1220]/45 to-[#0B1220]/55"
           aria-hidden="true"
         />
 
@@ -27,8 +27,8 @@ export const AuthLayout: React.FC = () => {
         </div>
 
         <div className="relative z-10 space-y-4 max-w-md">
-          <p className="text-xs font-semibold tracking-wide text-[#F05A45]">
-            Discover. Reserve. Experience.
+          <p className="text-xs font-semibold tracking-wide text-[#E6E0F0]">
+            Where Dining Meets Digital.
           </p>
           <h1 className="text-3xl font-extrabold text-white leading-tight [text-wrap:balance]">
             Hospitality infrastructure built for guests and modern dining teams.
@@ -48,7 +48,7 @@ export const AuthLayout: React.FC = () => {
           </Link>
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#171717]/70 hover:text-[#171717] transition-colors ml-auto"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--role-text-muted)] hover:text-[var(--role-text)] transition-colors ml-auto"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>Back to RESTORA</span>

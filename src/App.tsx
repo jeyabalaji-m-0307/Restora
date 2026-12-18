@@ -17,10 +17,15 @@ import { QrRegistryProvider } from './hooks/useQrRegistry';
 import { ThemeProvider } from './hooks/useTheme';
 import { PublicLayout } from './layouts/PublicLayout';
 import { HomePage } from './pages/HomePage';
-import { RestaurantsPage } from './pages/RestaurantsPage';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { RoleNotAllowedPage } from './pages/RoleNotAllowedPage';
-import { NotFoundPage } from './pages/NotFoundPage';
+
+const RestaurantsPage = lazyWithRetry(() =>
+  import('./pages/RestaurantsPage').then((m) => ({ default: m.RestaurantsPage }))
+);
+const NotFoundPage = lazyWithRetry(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+);
 
 // Lazy-load portal login, customer auth, secondary discovery, verification, QR studio, 3D Virtual Dining, and operational workspaces
 const PortalLoginPage = lazyWithRetry(() =>

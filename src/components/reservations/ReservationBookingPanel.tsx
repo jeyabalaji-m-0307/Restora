@@ -149,8 +149,8 @@ export const ReservationBookingPanel: React.FC<ReservationBookingPanelProps> = (
   if (!restaurant.is_accepting_reservations) {
     return (
       <Card id="reserve" padding="md">
-        <h2 className="text-base font-bold text-[#171717]">Walk-in seating only</h2>
-        <p className="text-sm text-[#171717]/65 mt-1">
+        <h2 className="text-base font-bold text-[var(--role-text)]">Walk-in seating only</h2>
+        <p className="text-sm text-[var(--role-text-muted)] mt-1">
           {restaurant.name} is not currently accepting online table bookings.
         </p>
       </Card>
@@ -160,23 +160,23 @@ export const ReservationBookingPanel: React.FC<ReservationBookingPanelProps> = (
   if (confirmedBooking) {
     return (
       <Card id="reserve" padding="lg" className="space-y-4">
-        <div className="flex items-center gap-2.5 text-[#287A61]">
+        <div className="flex items-center gap-2.5 text-[#287A61] dark:text-emerald-300">
           <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <h2 className="text-lg font-extrabold text-[#171717]">Booking Created</h2>
+          <h2 className="text-lg font-extrabold text-[var(--role-text)]">Booking Created</h2>
         </div>
 
-        <div className="rounded-xl bg-[#ECF5F2] border border-[#287A61]/20 p-4 space-y-1.5">
-          <p className="text-xs font-medium text-[#216650]">Unique Booking Reference</p>
-          <p className="font-mono text-xl font-bold text-[#171717] tracking-wide">
+        <div className="rounded-xl bg-[#ECF5F2] dark:bg-emerald-500/15 border border-[#287A61]/25 dark:border-emerald-400/25 p-4 space-y-1.5">
+          <p className="text-xs font-medium text-[#216650] dark:text-emerald-200">Unique Booking Reference</p>
+          <p className="font-mono text-xl font-bold text-[var(--role-text)] tracking-wide">
             {confirmedBooking.booking_code}
           </p>
-          <p className="text-xs text-[#171717]/70">
+          <p className="text-xs text-[var(--role-text-muted)]">
             {confirmedBooking.reservation_date} at {formatTime12Hour(confirmedBooking.start_time)} ·{' '}
             {confirmedBooking.party_size} guests · Status: {confirmedBooking.status}
           </p>
         </div>
 
-        <p className="text-xs text-[#171717]/65 leading-relaxed">
+        <p className="text-xs text-[var(--role-text-muted)] leading-relaxed">
           You can modify or cancel this booking up to 2 hours before seating in My Reservations.
         </p>
 
@@ -202,37 +202,37 @@ export const ReservationBookingPanel: React.FC<ReservationBookingPanelProps> = (
   return (
     <Card id="reserve" padding="md" className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-extrabold text-[#171717]">Reserve a Table</h2>
+        <h2 className="text-lg font-extrabold text-[var(--role-text)]">Reserve a Table</h2>
         <Badge variant="forest">Instant check</Badge>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label htmlFor="res-date" className="block text-xs font-semibold text-[#171717]/75 mb-1">
+            <label htmlFor="res-date" className="block text-xs font-semibold text-[var(--role-text-muted)] mb-1">
               Date
             </label>
             <div className="relative">
-              <Calendar className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#171717]/45" />
+              <Calendar className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--role-text-muted)]" />
               <input
                 id="res-date"
                 type="date"
                 min={new Date().toISOString().slice(0, 10)}
-                className="w-full h-10 pl-8 pr-2 rounded-xl border border-[#171717]/15 text-xs font-medium text-[#171717] bg-white focus:outline-none focus:border-[#F05A45]"
+                className="w-full h-10 pl-8 pr-2 rounded-xl border border-[var(--role-border)] text-xs font-medium text-[var(--role-text)] bg-white/85 dark:bg-[#0F172A]/85 focus:outline-none focus:border-[#6F4E37] dark:focus:border-cyan-300/60"
                 {...register('reservationDate')}
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="res-guests" className="block text-xs font-semibold text-[#171717]/75 mb-1">
+            <label htmlFor="res-guests" className="block text-xs font-semibold text-[var(--role-text-muted)] mb-1">
               Guests
             </label>
             <div className="relative">
-              <Users className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#171717]/45" />
+              <Users className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--role-text-muted)]" />
               <select
                 id="res-guests"
-                className="w-full h-10 pl-8 pr-2 rounded-xl border border-[#171717]/15 text-xs font-medium text-[#171717] bg-white focus:outline-none focus:border-[#F05A45]"
+                className="w-full h-10 pl-8 pr-2 rounded-xl border border-[var(--role-border)] text-xs font-medium text-[var(--role-text)] bg-white/85 dark:bg-[#0F172A]/85 focus:outline-none focus:border-[#6F4E37] dark:focus:border-cyan-300/60"
                 {...register('partySize', { valueAsNumber: true })}
               >
                 {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
@@ -246,19 +246,19 @@ export const ReservationBookingPanel: React.FC<ReservationBookingPanelProps> = (
         </div>
 
         <div>
-          <label htmlFor="res-time" className="block text-xs font-semibold text-[#171717]/75 mb-1">
+          <label htmlFor="res-time" className="block text-xs font-semibold text-[var(--role-text-muted)] mb-1">
             Seating time
           </label>
           {timeSlots.length === 0 ? (
-            <p className="text-xs text-[#DC2626] font-medium">
+            <p className="text-xs text-[#DC2626] dark:text-red-400 font-medium">
               The restaurant is closed on the selected date.
             </p>
           ) : (
             <div className="relative">
-              <Clock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#171717]/45" />
+              <Clock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[var(--role-text-muted)]" />
               <select
                 id="res-time"
-                className="w-full h-10 pl-8 pr-3 rounded-xl border border-[#171717]/15 text-xs font-medium text-[#171717] bg-white focus:outline-none focus:border-[#F05A45]"
+                className="w-full h-10 pl-8 pr-3 rounded-xl border border-[var(--role-border)] text-xs font-medium text-[var(--role-text)] bg-white/85 dark:bg-[#0F172A]/85 focus:outline-none focus:border-[#6F4E37] dark:focus:border-cyan-300/60"
                 {...register('startTime')}
               >
                 {timeSlots.map((slot) => (
@@ -284,19 +284,19 @@ export const ReservationBookingPanel: React.FC<ReservationBookingPanelProps> = (
         </Button>
 
         {availabilityError && (
-          <p role="alert" className="text-xs font-medium text-[#DC2626]">
+          <p role="alert" className="text-xs font-medium text-[#DC2626] dark:text-red-400">
             {availabilityError}
           </p>
         )}
 
         {availabilityChecked && (
-          <div className="space-y-2.5 pt-2 border-t border-[#171717]/8">
-            <p className="text-xs font-semibold text-[#171717]">
+          <div className="space-y-2.5 pt-2 border-t border-[var(--role-border)]">
+            <p className="text-xs font-semibold text-[var(--role-text)]">
               Select an available table ({availableTables.length})
             </p>
 
             {availableTables.length === 0 ? (
-              <p className="text-xs text-[#171717]/65 rounded-xl bg-[#F5F3EF] p-3">
+              <p className="text-xs text-[var(--role-text-muted)] rounded-xl bg-[#6F4E37]/8 dark:bg-white/5 p-3">
                 No tables match your party size at that time. Try another seating slot.
               </p>
             ) : (
@@ -310,25 +310,25 @@ export const ReservationBookingPanel: React.FC<ReservationBookingPanelProps> = (
                       onClick={() => setValue('tableId', t.table_id, { shouldValidate: true })}
                       className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
                         active
-                          ? 'border-[#F05A45] bg-[#FEF2F0]'
-                          : 'border-[#171717]/12 bg-white hover:border-[#171717]/30'
+                          ? 'border-[#6F4E37] dark:border-cyan-300/55 bg-[#E6E0F0]/75 dark:bg-cyan-400/12'
+                          : 'border-[var(--role-border)] bg-white/75 dark:bg-white/[0.04] hover:border-[#6F4E37]/40'
                       }`}
                     >
-                      <div className="flex items-center justify-between text-xs font-bold text-[#171717]">
+                      <div className="flex items-center justify-between text-xs font-bold text-[var(--role-text)]">
                         <span>
                           Table {t.table_number}
                           {t.label ? ` · ${t.label}` : ''}
                         </span>
-                        <span className="tabular-nums text-[#287A61]">Seats {t.capacity}</span>
+                        <span className="tabular-nums text-[#287A61] dark:text-emerald-300">Seats {t.capacity}</span>
                       </div>
-                      <p className="text-[11px] text-[#171717]/60 mt-0.5">{t.section}</p>
+                      <p className="text-[11px] text-[var(--role-text-muted)] mt-0.5">{t.section}</p>
                     </button>
                   );
                 })}
               </div>
             )}
             {errors.tableId?.message && (
-              <p role="alert" className="text-xs font-medium text-[#DC2626]">
+              <p role="alert" className="text-xs font-medium text-[#DC2626] dark:text-red-400">
                 {errors.tableId.message}
               </p>
             )}
@@ -336,7 +336,7 @@ export const ReservationBookingPanel: React.FC<ReservationBookingPanelProps> = (
         )}
 
         {availableTables.length > 0 && (
-          <div className="space-y-3 pt-2 border-t border-[#171717]/8">
+          <div className="space-y-3 pt-2 border-t border-[var(--role-border)]">
             <Input
               label="Guest name"
               placeholder="Your full name"
@@ -358,14 +358,14 @@ export const ReservationBookingPanel: React.FC<ReservationBookingPanelProps> = (
               {...register('guestPhone')}
             />
             <div>
-              <label htmlFor="res-notes" className="block text-sm font-medium text-[#171717] mb-1">
+              <label htmlFor="res-notes" className="block text-xs font-semibold text-[var(--role-text-muted)] mb-1">
                 Special requests (optional)
               </label>
               <textarea
                 id="res-notes"
                 rows={2}
                 placeholder="Allergies, celebrations, high chair..."
-                className="w-full rounded-xl bg-white border border-[#171717]/15 p-3 text-sm text-[#171717] focus:outline-none focus:border-[#F05A45]"
+                className="w-full rounded-xl bg-white/85 dark:bg-[#0F172A]/85 border border-[var(--role-border)] p-3 text-sm text-[var(--role-text)] placeholder:text-[var(--role-text-muted)]/60 focus:outline-none focus:border-[#6F4E37] dark:focus:border-cyan-300/60"
                 {...register('specialRequests')}
               />
             </div>
@@ -375,15 +375,15 @@ export const ReservationBookingPanel: React.FC<ReservationBookingPanelProps> = (
                 Confirm Reservation
               </Button>
             ) : (
-              <div className="rounded-xl bg-[#F5F3EF] p-3.5 space-y-2.5 text-xs text-[#171717]/75">
-                <p className="font-medium text-[#171717]">Sign in to finalize your booking</p>
+              <div className="rounded-xl bg-[#6F4E37]/8 dark:bg-white/[0.05] p-3.5 space-y-2.5 text-xs text-[var(--role-text-muted)]">
+                <p className="font-medium text-[var(--role-text)]">Sign in to finalize your booking</p>
                 <p>
                   Reservations are protected by PostgreSQL Row Level Security and transactional
                   double-booking prevention.
                 </p>
                 <Link
                   to={`/login?next=${encodeURIComponent(`/restaurants/${restaurant.id}`)}`}
-                  className="inline-block font-semibold text-[#F05A45] hover:text-[#D94732]"
+                  className="inline-block font-semibold text-[#6F4E37] dark:text-cyan-300 hover:underline"
                 >
                   Log in to reserve →
                 </Link>

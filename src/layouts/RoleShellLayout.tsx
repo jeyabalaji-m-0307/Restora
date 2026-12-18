@@ -14,6 +14,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { FloatingGlassIconButton, GlassSidebar } from '../components/crystal';
+import { RouteErrorBoundary } from '../components/ui/RouteErrorBoundary';
 import { useToast } from '../components/ui';
 import { isDemoModeEnabled } from '../config/environment';
 import { useAuth } from '../hooks/useAuth';
@@ -564,7 +565,7 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
         {/* Main Enterprise Workspace Canvas */}
         <main className="flex-1 p-4 sm:p-5 lg:p-6 max-w-[1440px] w-full mx-auto space-y-5">
           {/* Compact Enterprise Operational Header Strip (crisp, scan-first vs customer cinematic hero) */}
-          <div className="rounded-2xl bg-white/85 dark:bg-[#1E1816]/90 backdrop-blur-md px-4 py-3.5 sm:px-5 sm:py-4 border border-[#6F4E37]/16 dark:border-white/12 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+          <div className="rounded-2xl crystal-glass-strong dark:border-cyan-200/18 px-4 py-3.5 sm:px-5 sm:py-4 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0]">
                 <span>{roleLabel}</span>
@@ -595,7 +596,9 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
             </div>
           </div>
 
-          {children}
+          <RouteErrorBoundary>
+            {children}
+          </RouteErrorBoundary>
         </main>
       </div>
     </div>

@@ -75,6 +75,26 @@ export default defineConfig(() => {
                 test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
               },
               {
+                name: 'vendor-extras',
+                priority: 14,
+                test: /[\\/]node_modules[\\/](@google[\\/]genai|qrcode\.react|zod)[\\/]/,
+              },
+              {
+                name: 'restora-hooks',
+                priority: 13,
+                test: /[\\/]src[\\/]hooks[\\/]/,
+              },
+              {
+                name: 'restora-services',
+                priority: 12,
+                test: /[\\/]src[\\/]services[\\/]/,
+              },
+              {
+                name: 'restora-lib',
+                priority: 11,
+                test: /[\\/]src[\\/]lib[\\/]/,
+              },
+              {
                 name: 'hospitality-data',
                 priority: 10,
                 test: /[\\/]src[\\/]data[\\/]/,

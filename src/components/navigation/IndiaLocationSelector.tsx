@@ -180,33 +180,33 @@ export const IndiaLocationSelector: React.FC<IndiaLocationSelectorProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F5F3EF] px-3 py-2 text-[11px] text-[#2C1E15]">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl crystal-glass px-3 py-2 text-[11px] text-[var(--role-text)]">
         <span className="inline-flex items-center gap-1.5 font-semibold">
-          <Globe2 className="h-3.5 w-3.5 text-[#6F4E37]" />
+          <Globe2 className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0]" />
           India · Currency: INR (₹) · All 28 States &amp; 8 Union Territories
         </span>
         <button
           type="button"
           onClick={handleDetectLocation}
           disabled={detectingGps}
-          className="inline-flex items-center gap-1 font-bold text-[#6F4E37] hover:underline cursor-pointer disabled:opacity-60"
+          className="inline-flex items-center gap-1 font-bold text-[#6F4E37] dark:text-cyan-300 hover:underline cursor-pointer disabled:opacity-60"
         >
           {detectingGps ? <Loader2 className="h-3 w-3 animate-spin" /> : <Navigation className="h-3 w-3" />}
           {detectingGps ? 'Detecting...' : 'Use My Location'}
         </button>
       </div>
 
-      {gpsError && <p className="text-xs font-medium text-[#9E3A33]">{gpsError}</p>}
+      {gpsError && <p className="text-xs font-medium text-[#9E3A33] dark:text-rose-300">{gpsError}</p>}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label className="block text-xs font-semibold text-[#171717]/75 mb-1">
+          <label className="block text-xs font-semibold text-[var(--role-text-muted)] mb-1">
             State / Union Territory ({INDIA_STATES_AND_UTS.length})
           </label>
           <select
             value={selectedStateCode}
             onChange={(e) => setSelectedStateCode(e.target.value)}
-            className="w-full rounded-xl border border-[#171717]/15 bg-white px-3 py-2 text-xs font-medium text-[#171717] focus:border-[#6F4E37] focus:outline-none"
+            className="w-full rounded-xl border border-[var(--role-border)] bg-white/85 dark:bg-[#0F172A]/85 px-3 py-2 text-xs font-medium text-[var(--role-text)] focus:border-[#6F4E37] dark:focus:border-cyan-300/60 focus:outline-none"
           >
             <option value="ALL">All 28 States &amp; 8 Union Territories</option>
             {INDIA_STATES_AND_UTS.map((st) => (
@@ -218,7 +218,7 @@ export const IndiaLocationSelector: React.FC<IndiaLocationSelectorProps> = ({
         </div>
 
         <form onSubmit={handlePinLookup} className="space-y-1">
-          <label className="block text-xs font-semibold text-[#171717]/75">
+          <label className="block text-xs font-semibold text-[var(--role-text-muted)]">
             6-Digit Indian PIN Code
           </label>
           <div className="flex gap-1.5">
@@ -229,13 +229,13 @@ export const IndiaLocationSelector: React.FC<IndiaLocationSelectorProps> = ({
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value)}
               placeholder="e.g. 600004"
-              className="w-full rounded-xl border border-[#171717]/15 bg-white px-3 py-2 text-xs font-medium text-[#171717] focus:border-[#6F4E37] focus:outline-none"
+              className="w-full rounded-xl border border-[var(--role-border)] bg-white/85 dark:bg-[#0F172A]/85 px-3 py-2 text-xs font-medium text-[var(--role-text)] placeholder:text-[var(--role-text-muted)]/60 focus:border-[#6F4E37] dark:focus:border-cyan-300/60 focus:outline-none"
             />
             <Button type="submit" size="sm">
               Go
             </Button>
           </div>
-          {pinError && <p className="text-[11px] text-[#9E3A33]">{pinError}</p>}
+          {pinError && <p className="text-[11px] text-[#9E3A33] dark:text-rose-300">{pinError}</p>}
         </form>
       </div>
 
@@ -247,12 +247,12 @@ export const IndiaLocationSelector: React.FC<IndiaLocationSelectorProps> = ({
         onChange={(e) => setSearchTerm(e.target.value)}
       />
 
-      <div className="flex items-center justify-between text-[11px] text-[#171717]/55">
+      <div className="flex items-center justify-between text-[11px] text-[var(--role-text-muted)]">
         <span>
           {loadingLive ? 'Syncing locations from Supabase...' : `${combinedItems.length} Indian locations shown`}
         </span>
         {gpsCoords && (
-          <span className="inline-flex items-center gap-1 text-[#6F4E37] font-semibold">
+          <span className="inline-flex items-center gap-1 text-[#6F4E37] dark:text-cyan-300 font-semibold">
             <Compass className="h-3 w-3" /> Sorted by distance from GPS
           </span>
         )}
@@ -284,21 +284,21 @@ export const IndiaLocationSelector: React.FC<IndiaLocationSelectorProps> = ({
               }
               className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left text-xs transition-colors cursor-pointer ${
                 isActive
-                  ? 'border-[#6F4E37] bg-[#E6E0F0]/75 text-[#2C1E15]'
-                  : 'border-[#171717]/10 bg-white text-[#171717]/80 hover:border-[#6F4E37]/40 hover:bg-[#F5F3EF]'
+                  ? 'border-[#6F4E37] dark:border-cyan-300/50 bg-[#E6E0F0]/75 dark:bg-cyan-400/12 text-[var(--role-text)]'
+                  : 'border-[var(--role-border)] bg-white/75 dark:bg-white/[0.04] text-[var(--role-text)] hover:border-[#6F4E37]/45 hover:bg-[#FAF8F5] dark:hover:bg-white/[0.08]'
               }`}
             >
               <div className="min-w-0">
                 <p className="truncate font-semibold flex items-center gap-1">
-                  <MapPin className="h-3 w-3 text-[#6F4E37] shrink-0" />
+                  <MapPin className="h-3 w-3 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0" />
                   {loc.city}, {loc.stateCode}
                 </p>
-                <p className="text-[10px] text-[#171717]/55 truncate">
+                <p className="text-[10px] text-[var(--role-text-muted)] truncate">
                   {loc.locality} · Dist. {loc.district} · {loc.pinCode}
                   {distKm !== null ? ` · ${distKm.toFixed(1)} km` : ''}
                 </p>
               </div>
-              {isActive && <Check className="h-4 w-4 text-[#6F4E37] shrink-0" aria-hidden="true" />}
+              {isActive && <Check className="h-4 w-4 text-[#6F4E37] dark:text-cyan-300 shrink-0" aria-hidden="true" />}
             </button>
           );
         })}

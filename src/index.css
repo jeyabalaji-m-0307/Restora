@@ -35,13 +35,13 @@
   --crystal-platinum: #E5E4E2;
   --crystal-lavender: #E6E0F0;
 
-  --role-bg: #EDE9F5;
-  --role-surface: rgba(246, 245, 243, 0.78);
-  --role-surface-solid: #F7F6F4;
+  --role-bg: #F6F3EE;
+  --role-surface: rgba(251, 249, 245, 0.82);
+  --role-surface-solid: #FBF9F5;
   --role-surface-alt: rgba(230, 224, 240, 0.56);
   --role-text: #2C1E15;
-  --role-text-muted: rgba(59, 40, 27, 0.74);
-  --role-border: rgba(111, 78, 55, 0.14);
+  --role-text-muted: rgba(59, 40, 27, 0.76);
+  --role-border: rgba(111, 78, 55, 0.15);
 
   /* Glass layering tokens */
   --glass-bg: linear-gradient(
@@ -87,47 +87,48 @@
 [data-role-theme="owner"],
 [data-role-theme="staff"],
 [data-role-theme="admin"] {
-  --role-bg: #EDE9F5;
-  --role-surface: rgba(246, 245, 243, 0.8);
-  --role-surface-alt: rgba(230, 224, 240, 0.56);
+  --role-bg: #F6F3EE;
+  --role-surface: rgba(251, 249, 245, 0.84);
+  --role-surface-alt: rgba(230, 224, 240, 0.58);
   --role-text: #2C1E15;
-  --role-text-muted: rgba(59, 40, 27, 0.74);
-  --role-border: rgba(111, 78, 55, 0.14);
+  --role-text-muted: rgba(59, 40, 27, 0.76);
+  --role-border: rgba(111, 78, 55, 0.15);
 }
 
-/* RESTORA Night Mode (Deep Espresso Mocha + Charcoal + Platinum Glass + Dusk Lavender Reflections) */
+/* RESTORA Night Mode (Midnight Navy + Smoked Glass + Platinum Highlights + Restrained Cyan/Turquoise) */
 .dark,
 html.dark,
 html.dark[data-role-theme],
 .dark [data-role-theme] {
-  --role-bg: #16110F;
-  --role-surface: rgba(38, 29, 25, 0.84);
-  --role-surface-solid: #231A16;
-  --role-surface-alt: rgba(54, 44, 58, 0.56);
+  --role-bg: #0B1220;
+  --role-surface: rgba(15, 23, 42, 0.82);
+  --role-surface-solid: #111A2E;
+  --role-surface-alt: rgba(30, 41, 59, 0.64);
   --role-text: #F5F2F8;
-  --role-text-muted: rgba(229, 228, 226, 0.74);
-  --role-border: rgba(229, 228, 226, 0.16);
+  --role-text-muted: rgba(229, 228, 226, 0.78);
+  --role-border: rgba(103, 232, 249, 0.16);
   --glass-bg: linear-gradient(
     145deg,
-    rgba(48, 37, 31, 0.8) 0%,
-    rgba(35, 28, 32, 0.76) 54%,
-    rgba(46, 39, 56, 0.74) 100%
+    rgba(22, 31, 52, 0.82) 0%,
+    rgba(15, 23, 42, 0.78) 54%,
+    rgba(30, 27, 46, 0.76) 100%
   );
   --glass-bg-strong: linear-gradient(
     145deg,
-    rgba(54, 41, 34, 0.92) 0%,
-    rgba(36, 30, 36, 0.88) 58%,
-    rgba(45, 38, 54, 0.88) 100%
+    rgba(24, 34, 58, 0.92) 0%,
+    rgba(15, 23, 42, 0.89) 58%,
+    rgba(28, 25, 44, 0.9) 100%
   );
   --glass-border: rgba(230, 224, 240, 0.2);
-  --glass-ring: rgba(229, 228, 226, 0.14);
+  --glass-ring: rgba(103, 232, 249, 0.14);
   --glass-shadow:
-    0 20px 44px -14px rgba(0, 0, 0, 0.56),
-    0 2px 8px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0 rgba(230, 224, 240, 0.18);
+    0 20px 44px -14px rgba(2, 6, 23, 0.68),
+    0 2px 8px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(230, 224, 240, 0.18),
+    inset 0 -1px 0 rgba(45, 212, 191, 0.08);
   --glass-shadow-hover:
-    0 26px 52px -14px rgba(0, 0, 0, 0.68),
-    inset 0 1px 0 rgba(230, 224, 240, 0.26);
+    0 26px 52px -14px rgba(2, 6, 23, 0.78),
+    inset 0 1px 0 rgba(103, 232, 249, 0.22);
 }
 
 @layer base {
@@ -150,9 +151,20 @@ html.dark[data-role-theme],
 
   .dark body {
     background-image:
-      radial-gradient(at 12% 10%, rgba(111, 78, 55, 0.28) 0px, transparent 46%),
-      radial-gradient(at 86% 14%, rgba(230, 224, 240, 0.11) 0px, transparent 44%),
+      radial-gradient(at 12% 10%, rgba(15, 23, 42, 0.65) 0px, transparent 50%),
+      radial-gradient(at 86% 14%, rgba(56, 189, 248, 0.1) 0px, transparent 44%),
       radial-gradient(at 50% 90%, rgba(111, 78, 55, 0.18) 0px, transparent 55%);
+  }
+
+  select option {
+    background-color: #FAF8F5;
+    color: #2C1E15;
+  }
+
+  html.dark select,
+  html.dark select option {
+    background-color: #131C31;
+    color: #F5F2F8;
   }
 
   h1, h2, h3, .font-serif-display {
@@ -181,7 +193,8 @@ html.dark[data-role-theme],
 /* ============================================================================
    LIQUID CRYSTAL GLASS UTILITIES
    ============================================================================ */
-.crystal-glass {
+.crystal-glass,
+.glass-surface {
   background: var(--glass-bg);
   backdrop-filter: blur(18px) saturate(135%);
   -webkit-backdrop-filter: blur(18px) saturate(135%);
