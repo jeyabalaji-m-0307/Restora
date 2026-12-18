@@ -355,7 +355,12 @@ export const MyBookingsPage: React.FC = () => {
                       {booking.occasion ? ` · ${booking.occasion}` : ''}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {booking.arrivalStatus && booking.arrivalStatus !== 'expected' && (
+                      <span className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-[#6F4E37]/12 text-[#4A3323] dark:bg-white/12 dark:text-[#E6E0F0] capitalize">
+                        {booking.arrivalStatus.replace('_', ' ')}
+                      </span>
+                    )}
                     <span
                       className={`px-3 py-1 rounded-xl text-xs font-bold capitalize ${
                         booking.status === 'cancelled'

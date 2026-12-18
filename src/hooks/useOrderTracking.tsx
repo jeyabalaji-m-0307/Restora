@@ -66,7 +66,11 @@ interface OrderTrackingContextValue {
       >
     >
   ) => void;
-  updateBookingStatus: (reservationId: string, status: DemoReservation['status']) => void;
+  updateBookingStatus: (
+    reservationId: string,
+    status: DemoReservation['status'],
+    arrivalStatus?: DemoReservation['arrivalStatus']
+  ) => void;
   updateTableStatus: (
     tableId: string,
     status: FloorTableStatus,
@@ -363,9 +367,11 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
             tableNumber: tbl.table_number ?? 'TBD',
             seatNumbers: Array.isArray(r.seat_ids) ? (r.seat_ids as string[]) : [],
             section: tbl.section ?? 'Main Dining',
-            seatingPreference: '',
+            seatingPreference: r.seating_preference ? String(r.seating_preference) : '',
+            occasion: r.occasion ? String(r.occasion) : undefined,
             specialRequests: r.special_requests ? String(r.special_requests) : undefined,
             status: (r.status as DemoReservation['status']) ?? 'confirmed',
+            arrivalStatus: (r.arrival_status as DemoReservation['arrivalStatus']) ?? undefined,
             qrToken: String(r.confirmation_code ?? r.booking_code ?? ''),
             createdAt: String(r.created_at ?? ''),
           };
@@ -853,11 +859,19 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [bookings, demoAllowed]);
 
   const applyBookingStatusLocally = useCallback(
-    (reservationId: string, status: DemoReservation['status']) => {
+    (
+      reservationId: string,
+      status: DemoReservation['status'],
+      arrivalStatus?: DemoReservation['arrivalStatus']
+    ) => {
       const target = bookings.find((b) => b.id === reservationId);
       const next = demoAllowed
         ? mockPlatformService.updateDemoBookingStatus(reservationId, status)
-        : bookings.map((b) => (b.id === reservationId ? { ...b, status } : b));
+        : bookings.map((b) =>
+            b.id === reservationId
+              ? { ...b, status, ...(arrivalStatus ? { arrivalStatus } : {}) }
+              : b
+          );
       setBookings(next);
       if (target) {
         if (status === 'cancelled' || status === 'completed') {
@@ -881,15 +895,22 @@ export const OrderTrackingProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const updateBookingStatus = useCallback(
-    (reservationId: string, status: DemoReservation['status']) => {
+    (
+      reservationId: string,
+      status: DemoReservation['status'],
+      arrivalStatus?: DemoReservation['arrivalStatus']
+    ) => {
       const prevBookings = bookings;
       const prevTables = tables;
-      applyBookingStatusLocally(reservationId, status);
+      applyBookingStatusLocally(reservationId, status, arrivalStatus);
 
       if (!demoAllowed && supabase && isUuid(reservationId)) {
         void supabase
           .from('reservations')
-          .update({ status })
+          .update({
+            status,
+            ...(arrivalStatus ? { arrival_status: arrivalStatus } : {}),
+          })
           .eq('id', reservationId)
           .then(({ error }) => {
             if (error) {

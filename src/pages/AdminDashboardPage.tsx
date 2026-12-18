@@ -84,6 +84,7 @@ import {
   formatINR,
 } from '../data/indianDemoData';
 import { LUXURY_HOTELS } from '../data/luxuryHotelsData';
+import { useAuth } from '../hooks/useAuth';
 import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
 import { useVirtualDining } from '../hooks/useVirtualDining';
@@ -91,6 +92,7 @@ import { RoleShellLayout, type RoleNavItem } from '../layouts/RoleShellLayout';
 import { formatIsoDate } from '../lib/crystalCalendar';
 import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { dynamicBackendSync } from '../services/dynamicBackendSync';
 import {
   livePlatformService,
   type LiveAuditLogRow,
@@ -127,6 +129,7 @@ const SAMPLE_OWNERS = [
 export const AdminDashboardPage: React.FC = () => {
   const { pathname } = useLocation();
   const { toast } = useToast();
+  const { user } = useAuth();
   const demoAllowed = isDemoModeEnabled();
   const { hotels } = useLiveCatalog();
 
@@ -138,16 +141,22 @@ export const AdminDashboardPage: React.FC = () => {
   const [livePayments, setLivePayments] = useState<LivePaymentRow[]>([]);
   const [liveRefunds, setLiveRefunds] = useState<LiveRefundRow[]>([]);
   const [liveReservationCount, setLiveReservationCount] = useState<number>(0);
+  const [liveBookingsByRestaurant, setLiveBookingsByRestaurant] = useState<Record<string, number>>({});
   const [locationCount, setLocationCount] = useState<number>(0);
 
   const adminChannelSuffix = useId().replace(/:/g, '');
 
   const loadAdminSupabase = useCallback(async () => {
     if (demoAllowed || !isSupabaseConfigured || !supabase) return;
-    const [overviewRes, telemetry, resCountRes] = await Promise.all([
+    const [overviewRes, telemetry, resRowsRes, govSettingRes] = await Promise.all([
       portalService.getAdminOverview(),
       livePlatformService.fetchAdminTelemetry(),
-      supabase.from('reservations').select('id', { count: 'exact', head: true }),
+      supabase.from('reservations').select('restaurant_id'),
+      supabase
+        .from('platform_settings')
+        .select('setting_value')
+        .eq('setting_key', 'governance_config')
+        .maybeSingle(),
     ]);
     if (overviewRes.data) {
       setRestaurants(overviewRes.data.restaurants);
@@ -157,7 +166,22 @@ export const AdminDashboardPage: React.FC = () => {
     setLivePayments(telemetry.payments);
     setLiveRefunds(telemetry.refunds);
     setLocationCount(telemetry.locationCount);
-    setLiveReservationCount(resCountRes.count ?? 0);
+    const resList = resRowsRes.data ?? [];
+    setLiveReservationCount(resList.length);
+    const grouped: Record<string, number> = {};
+    for (const r of resList) {
+      const rid = String(r.restaurant_id ?? '');
+      if (rid) grouped[rid] = (grouped[rid] ?? 0) + 1;
+    }
+    setLiveBookingsByRestaurant(grouped);
+    const cfg = govSettingRes.data?.setting_value as
+      | { requireApproval?: boolean; enableQrMenus?: boolean; approvalPolicy?: string }
+      | undefined;
+    if (cfg && typeof cfg === 'object') {
+      if (typeof cfg.requireApproval === 'boolean') setRequireApproval(cfg.requireApproval);
+      if (typeof cfg.enableQrMenus === 'boolean') setEnableQrMenus(cfg.enableQrMenus);
+      if (typeof cfg.approvalPolicy === 'string') setApprovalPolicy(cfg.approvalPolicy);
+    }
   }, [demoAllowed]);
 
   useEffect(() => {
@@ -568,7 +592,9 @@ export const AdminDashboardPage: React.FC = () => {
                   Restaurant Performance Overview
                 </h2>
                 <p className="text-xs text-[var(--role-text-muted)]">
-                  Partner dining rooms ranked by rating, booking volume, and weekly sample revenue
+                  {demoAllowed
+                    ? 'Partner dining rooms ranked by rating, booking volume, and weekly sample revenue'
+                    : 'Live partner dining rooms ranked by rating, Supabase reservations, and recorded payments'}
                 </p>
               </div>
               <span className="text-xs font-semibold text-[#6F4E37] dark:text-[#E6E0F0] tabular-nums">
@@ -583,16 +609,28 @@ export const AdminDashboardPage: React.FC = () => {
                     <th className="py-3 pr-4 font-bold">Restaurant</th>
                     <th className="py-3 px-3 font-bold">City</th>
                     <th className="py-3 px-3 font-bold">Rating</th>
-                    <th className="py-3 px-3 font-bold">Bookings / Wk</th>
-                    <th className="py-3 px-3 font-bold">Weekly Sample Rev</th>
+                    <th className="py-3 px-3 font-bold">{demoAllowed ? 'Bookings / Wk' : 'Live Bookings'}</th>
+                    <th className="py-3 px-3 font-bold">{demoAllowed ? 'Weekly Sample Rev' : 'Recorded Revenue'}</th>
                     <th className="py-3 px-3 font-bold">Status</th>
                     <th className="py-3 pl-3 text-right font-bold">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#6F4E37]/10 dark:divide-white/8">
                   {restaurants.slice(0, 6).map((venue, idx) => {
-                    const sampleBookings = 84 - idx * 9;
-                    const sampleRev = (142000 - idx * 14500);
+                    const liveVenueBookings = liveBookingsByRestaurant[venue.id] ?? 0;
+                    const liveVenueRevenueInr = Math.round(
+                      livePayments
+                        .filter((p) => {
+                          const st = String(p.status ?? '').toLowerCase();
+                          return (
+                            p.restaurant_id === venue.id &&
+                            (st === 'paid' || st === 'captured' || st === 'succeeded' || st === 'paid_demo')
+                          );
+                        })
+                        .reduce((sum, p) => sum + Number(p.total_cents ?? 0) / 100, 0)
+                    );
+                    const bookingsCount = demoAllowed ? 84 - idx * 9 : liveVenueBookings;
+                    const revenueInr = demoAllowed ? 142000 - idx * 14500 : liveVenueRevenueInr;
                     return (
                       <tr
                         key={venue.id}
@@ -611,9 +649,9 @@ export const AdminDashboardPage: React.FC = () => {
                             {Number(venue.rating_avg ?? 4.7).toFixed(1)}
                           </span>
                         </td>
-                        <td className="py-3 px-3 font-bold tabular-nums">{sampleBookings}</td>
+                        <td className="py-3 px-3 font-bold tabular-nums">{bookingsCount}</td>
                         <td className="py-3 px-3 font-bold tabular-nums">
-                          {formatINR(sampleRev)}
+                          {formatINR(revenueInr)}
                         </td>
                         <td className="py-3 px-3">
                           <span
@@ -976,7 +1014,7 @@ export const AdminDashboardPage: React.FC = () => {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-lg font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                Customer Directory (Privacy-Protected Sample)
+                {demoAllowed ? 'Customer Directory (Privacy-Protected Sample)' : 'Customer Directory (Privacy-Protected)'}
               </h2>
               <p className="text-xs text-[var(--role-text-muted)]">
                 Sensitive customer contact details and payment instruments are masked by default in Admin directories.
@@ -1364,7 +1402,30 @@ export const AdminDashboardPage: React.FC = () => {
               ]}
             />
             <CrystalPrimaryButton
-              onClick={() => toast({ title: 'Governance preferences saved (Preview)', variant: 'success' })}
+              onClick={async () => {
+                if (!demoAllowed && isSupabaseConfigured && supabase) {
+                  await dynamicBackendSync.upsertPlatformSetting(
+                    'governance_config',
+                    { requireApproval, enableQrMenus, approvalPolicy },
+                    user?.id
+                  );
+                  await dynamicBackendSync.insertAuditLog({
+                    actor_id: user?.id ?? null,
+                    action: 'admin.governance_updated',
+                    entity_type: 'platform_settings',
+                    entity_id: 'governance_config',
+                    metadata: { requireApproval, enableQrMenus, approvalPolicy },
+                  });
+                  await loadAdminSupabase();
+                  toast({
+                    title: 'Governance settings saved to Supabase',
+                    description: 'Stored in platform_settings and logged in audit_logs.',
+                    variant: 'success',
+                  });
+                  return;
+                }
+                toast({ title: 'Governance preferences saved (Preview)', variant: 'success' });
+              }}
             >
               Save Configuration
             </CrystalPrimaryButton>

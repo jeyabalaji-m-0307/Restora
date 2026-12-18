@@ -55,7 +55,7 @@ import type {
   DiscoveryHubTab,
   OccasionKind,
 } from '../../services/hospitalityNetwork/hospitalityNetworkTypes';
-import { EXCLUSIVE_EXPERIENCES, mockPlatformService } from '../../services/mockPlatformService';
+import { EXCLUSIVE_EXPERIENCES } from '../../services/mockPlatformService';
 
 const CUISINE_COLLECTION = [
   {

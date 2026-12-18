@@ -115,6 +115,14 @@ export const OwnerDashboardPage: React.FC = () => {
   const [categories, setCategories] = useState(() => (demoAllowed ? DEMO_MENU_CATEGORIES : []));
   const [staff, setStaff] = useState(() => (demoAllowed ? DEMO_STAFF : []));
   const [holidays, setHolidays] = useState<LiveHolidayRow[]>([]);
+  const [venueName, setVenueName] = useState(() =>
+    demoAllowed ? 'Surya Mahal Lake Courtyard' : ''
+  );
+  const [venuePhone, setVenuePhone] = useState(() =>
+    demoAllowed ? '+91 294 242 8810' : ''
+  );
+  const [venueOpenTime, setVenueOpenTime] = useState('12:00');
+  const [venueCloseTime, setVenueCloseTime] = useState('23:30');
   const [gstin, setGstin] = useState('');
   const [fssaiNumber, setFssaiNumber] = useState('');
   const [newHolidayDate, setNewHolidayDate] = useState('');
@@ -143,18 +151,28 @@ export const OwnerDashboardPage: React.FC = () => {
     if (targetId !== activeRestaurantId) {
       setActiveRestaurantId(targetId);
     }
+    setVenueName(selectedOwned.name ?? '');
+    setVenuePhone(selectedOwned.phone ?? '');
+    setAcceptOnlineBookings(selectedOwned.is_accepting_reservations ?? true);
+    setDefaultDuration(String(selectedOwned.default_booking_duration_minutes ?? 90));
     const rawVenue = selectedOwned as unknown as {
       gstin?: string | null;
       fssai_license?: string | null;
     };
-    if (rawVenue.gstin) setGstin(rawVenue.gstin);
-    if (rawVenue.fssai_license) setFssaiNumber(rawVenue.fssai_license);
+    setGstin(rawVenue.gstin ?? '');
+    setFssaiNumber(rawVenue.fssai_license ?? '');
 
-    const [menuRes, staffRes, holidayRows] = await Promise.all([
+    const [menuRes, staffRes, holidayRows, hoursRes] = await Promise.all([
       portalService.getRestaurantMenu(targetId),
       portalService.getRestaurantStaff(targetId),
       livePlatformService.fetchRestaurantHolidays(targetId),
+      portalService.getOperatingHours(targetId),
     ]);
+    const firstOpenDay = hoursRes.data.find((h) => !h.is_closed);
+    if (firstOpenDay) {
+      setVenueOpenTime(firstOpenDay.open_time.slice(0, 5));
+      setVenueCloseTime(firstOpenDay.close_time.slice(0, 5));
+    }
     setCategories(menuRes.categories);
     setMenuItems(menuRes.items);
     setHolidays(holidayRows);
@@ -964,9 +982,32 @@ export const OwnerDashboardPage: React.FC = () => {
           <NightModeCard />
           <GlassCard variant="strong" className="p-6 space-y-5">
             <h2 className="text-lg font-extrabold">Restaurant Settings</h2>
-            <GlassInput label="Restaurant Name" defaultValue="Surya Mahal Lake Courtyard" />
-            <GlassInput label="Concierge Phone" defaultValue="+91 294 242 8810" />
-            <GlassInput label="Opening Hours" defaultValue="12:00 PM – 11:30 PM Daily" />
+            <GlassInput
+              label="Restaurant Name"
+              value={venueName}
+              onChange={(e) => setVenueName(e.target.value)}
+              placeholder="Enter restaurant name"
+            />
+            <GlassInput
+              label="Concierge Phone"
+              value={venuePhone}
+              onChange={(e) => setVenuePhone(e.target.value)}
+              placeholder="+91 ..."
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <GlassInput
+                label="Daily Opening Time"
+                type="time"
+                value={venueOpenTime}
+                onChange={(e) => setVenueOpenTime(e.target.value)}
+              />
+              <GlassInput
+                label="Daily Closing Time"
+                type="time"
+                value={venueCloseTime}
+                onChange={(e) => setVenueCloseTime(e.target.value)}
+              />
+            </div>
             <div className="space-y-3 pt-1">
               <LiquidGlassSwitch
                 checked={acceptOnlineBookings}
@@ -1076,23 +1117,41 @@ export const OwnerDashboardPage: React.FC = () => {
               onClick={async () => {
                 if (!demoAllowed && supabase && activeRestaurantId) {
                   const res = await portalService.updateRestaurantProfile(activeRestaurantId, {
+                    ...(venueName.trim() ? { name: venueName.trim() } : {}),
+                    phone: venuePhone.trim() || null,
                     is_accepting_reservations: acceptOnlineBookings,
                     default_booking_duration_minutes: Number(defaultDuration) || 90,
                   });
-                  if (gstin.trim() || fssaiNumber.trim()) {
-                    await supabase
-                      .from('restaurants')
-                      .update({
-                        gstin: gstin.trim() || null,
-                        fssai_license: fssaiNumber.trim() || null,
-                      })
-                      .eq('id', activeRestaurantId);
-                  }
                   if (res.error) {
                     toast({ title: 'Could not save settings', description: res.error, variant: 'error' });
                     return;
                   }
-                  toast({ title: 'Venue settings & tax compliance saved to Supabase', variant: 'success' });
+                  const hoursSave = await portalService.saveOperatingHours(
+                    activeRestaurantId,
+                    [0, 1, 2, 3, 4, 5, 6].map((dow) => ({
+                      day_of_week: dow,
+                      open_time: venueOpenTime || '12:00',
+                      close_time: venueCloseTime || '23:30',
+                      is_closed: false,
+                    }))
+                  );
+                  if (hoursSave.error) {
+                    toast({ title: 'Could not update operating hours', description: hoursSave.error, variant: 'error' });
+                    return;
+                  }
+                  await supabase
+                    .from('restaurants')
+                    .update({
+                      gstin: gstin.trim() || null,
+                      fssai_license: fssaiNumber.trim() || null,
+                    })
+                    .eq('id', activeRestaurantId);
+                  await loadOwnerSupabase();
+                  toast({
+                    title: 'Venue profile, operating hours & tax IDs saved',
+                    description: 'Synced across Supabase and customer discovery.',
+                    variant: 'success',
+                  });
                   return;
                 }
                 toast({ title: 'Venue settings saved (Preview)', variant: 'success' });

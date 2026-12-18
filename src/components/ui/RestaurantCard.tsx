@@ -3,9 +3,23 @@ import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { CalendarCheck, Clock, Heart, MapPin, Navigation, Star, UtensilsCrossed } from 'lucide-react';
 import { TiltCard } from '../motion/MotionPrimitives';
+import { isDemoModeEnabled } from '../../config/environment';
+import { useAuth } from '../../hooks/useAuth';
 import { formatTime12Hour, isRestaurantOpenNow } from '../../lib/reservationRules';
-import { mockPlatformService } from '../../services/mockPlatformService';
+import { livePlatformService } from '../../services/livePlatformService';
 import type { PriceTier, Restaurant } from '../../types';
+
+const DEMO_FAVORITES_KEY = 'restora_demo_favorites_v1';
+
+function readDemoFavorites(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(DEMO_FAVORITES_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export interface RestaurantCardProps {
   restaurant: Restaurant;
@@ -22,16 +36,31 @@ export const RestaurantCard: React.FC<RestaurantCardProps> = ({
   isFavorite: controlledFav,
   onToggleFavorite,
 }) => {
+  const { profile } = useAuth();
+  const demoAllowed = isDemoModeEnabled();
   const [imageFailed, setImageFailed] = useState(false);
   const [localFav, setLocalFav] = useState<boolean>(() =>
-    mockPlatformService.getFavoriteIds().includes(restaurant.id)
+    demoAllowed ? readDemoFavorites().includes(restaurant.id) : false
   );
 
   useEffect(() => {
-    if (controlledFav === undefined) {
-      setLocalFav(mockPlatformService.getFavoriteIds().includes(restaurant.id));
+    if (controlledFav !== undefined) return;
+    if (demoAllowed) {
+      setLocalFav(readDemoFavorites().includes(restaurant.id));
+      return;
     }
-  }, [controlledFav, restaurant.id]);
+    if (!profile?.id) {
+      setLocalFav(false);
+      return;
+    }
+    let active = true;
+    void livePlatformService.fetchSavedRestaurantIds(profile.id).then((ids) => {
+      if (active) setLocalFav(ids.includes(restaurant.id));
+    });
+    return () => {
+      active = false;
+    };
+  }, [controlledFav, demoAllowed, profile?.id, restaurant.id]);
 
   const fav = controlledFav ?? localFav;
   const todayDow = new Date().getDay();
@@ -44,14 +73,30 @@ export const RestaurantCard: React.FC<RestaurantCardProps> = ({
       : `${formatTime12Hour(todayHours.open_time)} – ${formatTime12Hour(todayHours.close_time)}`
     : '12:00 PM – 11:30 PM';
 
-  const handleHeartClick = (e: React.MouseEvent) => {
+  const handleHeartClick = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (onToggleFavorite) {
       onToggleFavorite(restaurant.id);
-    } else {
-      const next = mockPlatformService.toggleFavoriteId(restaurant.id);
+      return;
+    }
+    if (demoAllowed) {
+      const current = readDemoFavorites();
+      const next = current.includes(restaurant.id)
+        ? current.filter((id) => id !== restaurant.id)
+        : [...current, restaurant.id];
+      try {
+        window.localStorage.setItem(DEMO_FAVORITES_KEY, JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
       setLocalFav(next.includes(restaurant.id));
+      return;
+    }
+    if (profile?.id) {
+      const nextSaved = !localFav;
+      setLocalFav(nextSaved);
+      await livePlatformService.toggleSavedRestaurant(profile.id, restaurant.id, nextSaved);
     }
   };
 

@@ -17,15 +17,16 @@ import {
 } from '../crystal';
 import { CustomerTasteProfileCard } from '../discovery/CustomerTasteProfileCard';
 import { useToast } from '../ui';
+import { isDemoModeEnabled } from '../../config/environment';
 import { formatINR } from '../../data/indianDemoData';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestora3Ecosystem } from '../../hooks/useRestora3Ecosystem';
-import { mockPlatformService } from '../../services/mockPlatformService';
 import { computeTasteMatchScore } from '../../services/restora3/restora3Rules';
 
 export const TasteProfilePanel: React.FC = () => {
   const { tasteProfile } = useRestora3Ecosystem();
-  const restaurants = useMemo(() => mockPlatformService.getApprovedRestaurants(), []);
+  const { restaurants } = useLiveCatalog();
 
   const topMatches = useMemo(() => {
     return restaurants
@@ -139,7 +140,7 @@ export const CustomerOrderHistoryPanel: React.FC = () => {
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl crystal-mocha-surface text-white text-[11px] font-bold"
                   >
                     <CreditCard className="h-3 w-3" />
-                    Pay (Demo)
+                    {isDemoModeEnabled() ? 'Pay (Demo)' : 'Pay Now'}
                   </Link>
                   <Link
                     to={`/my-bookings?booking=${ord.reservationId}&track=1`}

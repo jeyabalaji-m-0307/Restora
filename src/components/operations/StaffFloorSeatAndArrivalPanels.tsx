@@ -64,7 +64,7 @@ export const StaffGuestArrivalDesk: React.FC<{ compact?: boolean }> = ({ compact
             : 'expected';
         return {
           ...b,
-          arrivalStatus: guestArrivalByBookingId[b.id] ?? defaultArrival,
+          arrivalStatus: guestArrivalByBookingId[b.id] ?? b.arrivalStatus ?? defaultArrival,
         };
       }),
     [bookings, guestArrivalByBookingId]
@@ -86,15 +86,19 @@ export const StaffGuestArrivalDesk: React.FC<{ compact?: boolean }> = ({ compact
   ) => {
     updateGuestArrivalStatus(bookingId, guestName, nextStatus);
     const matchedTable = tables.find((t) => t.tableNumber === tableNumber);
-    if (nextStatus === 'seated') {
-      updateBookingStatus(bookingId, 'confirmed');
+    if (nextStatus === 'checked_in') {
+      updateBookingStatus(bookingId, 'confirmed', 'checked_in');
+    } else if (nextStatus === 'seated') {
+      updateBookingStatus(bookingId, 'confirmed', 'seated');
       if (matchedTable) updateTableStatus(matchedTable.id, 'occupied');
     } else if (nextStatus === 'completed') {
-      updateBookingStatus(bookingId, 'completed');
+      updateBookingStatus(bookingId, 'completed', 'completed');
       if (matchedTable) updateTableStatus(matchedTable.id, 'cleaning');
     } else if (nextStatus === 'no_show') {
-      updateBookingStatus(bookingId, 'cancelled');
+      updateBookingStatus(bookingId, 'cancelled', 'no_show');
       if (matchedTable) updateTableStatus(matchedTable.id, 'available');
+    } else {
+      updateBookingStatus(bookingId, 'pending', 'expected');
     }
     toast({
       title: `${guestName} marked ${GUEST_ARRIVAL_LABELS[nextStatus]}`,
@@ -103,7 +107,9 @@ export const StaffGuestArrivalDesk: React.FC<{ compact?: boolean }> = ({ compact
           ? `Table ${tableNumber} synced to Occupied across Floor & Owner portals.`
           : nextStatus === 'completed'
           ? `Table ${tableNumber} queued for Cleaning.`
-          : 'Arrival desk updated in shared local state.',
+          : isDemoModeEnabled()
+          ? 'Arrival desk updated in shared session state.'
+          : 'Arrival status saved live to Supabase reservations.',
       variant: 'success',
     });
   };

@@ -446,10 +446,104 @@ export const dynamicBackendSync = {
     if (!supabase) return [];
     const { data } = await supabase
       .from('reviews')
-      .select('*, restaurants(name)')
+      .select(
+        'id, restaurant_id, customer_profile_id, reservation_id, booking_code, author_name, rating, food_rating, service_rating, ambience_rating, comment, owner_reply, owner_replied_at, moderation_status, is_visible, helpful_count, report_count, created_at, restaurants(name)'
+      )
       .order('created_at', { ascending: false })
       .limit(80);
     return (data ?? []) as Array<Record<string, unknown>>;
+  },
+
+  async fetchMyReviewFeedback(userId: string) {
+    if (!supabase || !isUuid(userId)) return [] as Array<{ review_id: string; is_helpful: boolean; report_reason: string | null }>;
+    const { data } = await supabase
+      .from('review_feedback')
+      .select('review_id, is_helpful, report_reason')
+      .eq('user_id', userId);
+    return (data ?? []) as Array<{ review_id: string; is_helpful: boolean; report_reason: string | null }>;
+  },
+
+  async insertReview(payload: {
+    restaurant_id: string;
+    customer_profile_id: string;
+    reservation_id?: string | null;
+    booking_code?: string | null;
+    author_name: string;
+    rating: number;
+    food_rating?: number;
+    service_rating?: number;
+    ambience_rating?: number;
+    comment: string;
+  }) {
+    if (!supabase || !isUuid(payload.restaurant_id) || !isUuid(payload.customer_profile_id)) {
+      return { data: null, error: 'Live review submission requires a valid signed-in account and venue.' };
+    }
+    const clampedOverall = Math.max(1, Math.min(5, Math.round(payload.rating)));
+    const { data, error } = await supabase
+      .from('reviews')
+      .insert({
+        restaurant_id: payload.restaurant_id,
+        customer_profile_id: payload.customer_profile_id,
+        reservation_id: isUuid(payload.reservation_id) ? payload.reservation_id : null,
+        booking_code: payload.booking_code ?? null,
+        author_name: payload.author_name.trim(),
+        rating: clampedOverall,
+        food_rating: payload.food_rating ?? clampedOverall,
+        service_rating: payload.service_rating ?? clampedOverall,
+        ambience_rating: payload.ambience_rating ?? clampedOverall,
+        comment: payload.comment.trim(),
+        is_visible: true,
+        moderation_status: 'approved',
+      })
+      .select('*, restaurants(name)')
+      .single();
+    return { data: (data ?? null) as Record<string, unknown> | null, error: error?.message ?? null };
+  },
+
+  async replyToReview(reviewId: string, ownerReply: string, ownerUserId?: string | null) {
+    if (!supabase || !isUuid(reviewId)) return { error: 'Invalid review ID.' };
+    const { error } = await supabase
+      .from('reviews')
+      .update({
+        owner_reply: ownerReply.trim(),
+        owner_replied_at: new Date().toISOString(),
+        owner_reply_by: isUuid(ownerUserId) ? ownerUserId : null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', reviewId);
+    return { error: error?.message ?? null };
+  },
+
+  async setReviewHelpfulFeedback(reviewId: string, userId: string, nextHelpful: boolean) {
+    if (!supabase || !isUuid(reviewId) || !isUuid(userId)) {
+      return { error: 'Sign in to vote helpful.' };
+    }
+    const { error } = await supabase.from('review_feedback').upsert(
+      {
+        review_id: reviewId,
+        user_id: userId,
+        is_helpful: nextHelpful,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'review_id,user_id' }
+    );
+    return { error: error?.message ?? null };
+  },
+
+  async reportReviewFeedback(reviewId: string, userId: string, reason: string) {
+    if (!supabase || !isUuid(reviewId) || !isUuid(userId)) {
+      return { error: 'Sign in to report a review.' };
+    }
+    const { error } = await supabase.from('review_feedback').upsert(
+      {
+        review_id: reviewId,
+        user_id: userId,
+        report_reason: reason.trim() || 'Flagged for hospitality moderation review.',
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'review_id,user_id' }
+    );
+    return { error: error?.message ?? null };
   },
 
   // ---------------- GROUP DINING PLANS ----------------

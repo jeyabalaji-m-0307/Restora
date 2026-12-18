@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { isDemoModeEnabled } from '../config/environment';
 import { useAuth } from '../hooks/useAuth';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { dynamicBackendSync } from '../services/dynamicBackendSync';
 import { portalService } from '../services/portalService';
 import {
   Armchair,
@@ -98,13 +99,25 @@ export const StaffDashboardPage: React.FC = () => {
   } = useOrderTracking();
 
   const [liveAssignedVenue, setLiveAssignedVenue] = useState<string | null>(null);
+  const [liveStaffRowId, setLiveStaffRowId] = useState<string | null>(null);
+  const [liveStaffShift, setLiveStaffShift] = useState<string | null>(null);
+  const [onDuty, setOnDuty] = useState(true);
 
   useEffect(() => {
     if (demoAllowed || !isSupabaseConfigured || !supabase || !user?.id) return;
     let active = true;
     void portalService.getStaffMembership(user.id).then((res) => {
-      if (!active || !res.restaurant?.name) return;
-      setLiveAssignedVenue(res.restaurant.name);
+      if (!active) return;
+      if (res.restaurant?.name) setLiveAssignedVenue(res.restaurant.name);
+      if (res.staffRecord?.id) setLiveStaffRowId(String(res.staffRecord.id));
+      const rawStaff = res.staffRecord as unknown as {
+        shift?: string | null;
+        attendance_status?: string | null;
+      } | null;
+      if (rawStaff?.shift) setLiveStaffShift(rawStaff.shift);
+      if (rawStaff?.attendance_status) {
+        setOnDuty(rawStaff.attendance_status === 'Present');
+      }
     });
     return () => {
       active = false;
@@ -115,7 +128,6 @@ export const StaffDashboardPage: React.FC = () => {
   const [selectedTableId, setSelectedTableId] = useState<string | null>(tables[0]?.id ?? null);
   const [zoneFilter, setZoneFilter] = useState<string>('All');
   const [requestStatusFilter, setRequestStatusFilter] = useState<string>('all');
-  const [onDuty, setOnDuty] = useState(true);
 
   const assignedOrders = useMemo(
     () => (demoAllowed ? filterStaffAssignedOrders(orders, activeStaffId) : orders),
@@ -653,11 +665,30 @@ export const StaffDashboardPage: React.FC = () => {
               </span>
             </div>
             <div className="space-y-2 text-sm">
-              <p><strong>Name:</strong> {activeStaff.name}</p>
-              <p><strong>Role:</strong> {activeStaff.role}</p>
-              <p><strong>Venue:</strong> Surya Mahal Lake Courtyard · Udaipur</p>
-              <p><strong>Shift:</strong> Evening (17:00 – 23:30 IST)</p>
-              <p><strong>Assigned Tables:</strong> T-01, T-02, C-01</p>
+              <p><strong>Name:</strong> {profile?.full_name || activeStaff.name}</p>
+              <p><strong>Role:</strong> {profile?.role ? profile.role.replace(/_/g, ' ') : activeStaff.role}</p>
+              <p>
+                <strong>Venue:</strong>{' '}
+                {liveAssignedVenue ??
+                  (demoAllowed ? 'Surya Mahal Lake Courtyard · Udaipur' : 'Pending venue assignment')}
+              </p>
+              <p>
+                <strong>Shift:</strong>{' '}
+                {liveStaffShift ?? (demoAllowed ? 'Evening (17:00 – 23:30 IST)' : 'Standard Shift')}
+              </p>
+              <p>
+                <strong>Assigned Tables:</strong>{' '}
+                {(() => {
+                  const nameMatch = (profile?.full_name ?? activeStaff.name).toLowerCase();
+                  const assigned = tables
+                    .filter((t) => t.assignedWaiter.toLowerCase() === nameMatch)
+                    .map((t) => t.tableNumber);
+                  if (assigned.length > 0) return assigned.join(', ');
+                  return tables.length > 0
+                    ? tables.slice(0, 6).map((t) => t.tableNumber).join(', ')
+                    : 'None assigned yet';
+                })()}
+              </p>
             </div>
             <div className="pt-4 border-t border-[#6F4E37]/12 dark:border-white/10 flex items-center justify-between gap-3">
               <div>
@@ -670,10 +701,19 @@ export const StaffDashboardPage: React.FC = () => {
               </div>
               <LiquidGlassSwitch
                 checked={onDuty}
-                onChange={(next) => {
+                onChange={async (next) => {
                   setOnDuty(next);
+                  const nextAttendance = next ? 'Present' : 'On Break';
+                  if (!demoAllowed && liveStaffRowId) {
+                    await dynamicBackendSync.updateStaffRow(liveStaffRowId, {
+                      attendance_status: nextAttendance,
+                    });
+                  }
                   toast({
                     title: next ? 'Shift status: On Duty' : 'Shift status: On Break',
+                    description: !demoAllowed && liveStaffRowId
+                      ? 'Synced to restaurant_staff attendance in Supabase.'
+                      : undefined,
                     variant: 'info',
                   });
                 }}

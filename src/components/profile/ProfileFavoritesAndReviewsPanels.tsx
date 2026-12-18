@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Building2,
+  Flag,
   Heart,
   MapPin,
   MessageSquarePlus,
@@ -15,44 +16,44 @@ import {
   CrystalSecondaryButton,
   LiquidGlassCard,
 } from '../crystal';
-import { LUXURY_HOTELS } from '../../data/luxuryHotelsData';
-import { mockPlatformService } from '../../services/mockPlatformService';
+import { isDemoModeEnabled } from '../../config/environment';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
+import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestoraEcosystem } from '../../hooks/useRestoraEcosystem';
 import { useToast } from '../ui';
 import { formatINR } from '../../data/indianDemoData';
 
 export const CustomerFavoritesPanel: React.FC = () => {
   const { toast } = useToast();
-  const [favoriteHotelIds, setFavoriteHotelIds] = useState<string[]>(() =>
-    mockPlatformService.getFavoriteHotelIds()
-  );
-  const [favoriteRestaurantIds, setFavoriteRestaurantIds] = useState<string[]>(() =>
-    mockPlatformService.getFavoriteIds()
-  );
-
-  const allRestaurants = useMemo(() => mockPlatformService.getApprovedRestaurants(), []);
+  const {
+    hotels,
+    restaurants,
+    favoriteIds: favoriteRestaurantIds,
+    favoriteHotelIds,
+    toggleFavorite,
+    toggleFavoriteHotel,
+  } = useLiveCatalog();
 
   const savedHotels = useMemo(
-    () => LUXURY_HOTELS.filter((h) => favoriteHotelIds.includes(h.id)),
-    [favoriteHotelIds]
+    () => hotels.filter((h) => favoriteHotelIds.includes(h.id)),
+    [favoriteHotelIds, hotels]
   );
   const otherHotels = useMemo(
-    () => LUXURY_HOTELS.filter((h) => !favoriteHotelIds.includes(h.id)),
-    [favoriteHotelIds]
+    () => hotels.filter((h) => !favoriteHotelIds.includes(h.id)),
+    [favoriteHotelIds, hotels]
   );
 
   const savedRestaurants = useMemo(
-    () => allRestaurants.filter((r) => favoriteRestaurantIds.includes(r.id)),
-    [allRestaurants, favoriteRestaurantIds]
+    () => restaurants.filter((r) => favoriteRestaurantIds.includes(r.id)),
+    [favoriteRestaurantIds, restaurants]
   );
   const otherRestaurants = useMemo(
-    () => allRestaurants.filter((r) => !favoriteRestaurantIds.includes(r.id)).slice(0, 3),
-    [allRestaurants, favoriteRestaurantIds]
+    () => restaurants.filter((r) => !favoriteRestaurantIds.includes(r.id)).slice(0, 3),
+    [favoriteRestaurantIds, restaurants]
   );
 
-  const handleToggleHotel = (hotelId: string, hotelName: string) => {
-    const next = mockPlatformService.toggleFavoriteHotelId(hotelId);
-    setFavoriteHotelIds(next);
+  const handleToggleHotel = async (hotelId: string, hotelName: string) => {
+    const next = await toggleFavoriteHotel(hotelId);
     const added = next.includes(hotelId);
     toast({
       title: added ? 'Saved to Favorite Hotels' : 'Removed from Favorite Hotels',
@@ -61,9 +62,8 @@ export const CustomerFavoritesPanel: React.FC = () => {
     });
   };
 
-  const handleToggleRestaurant = (restaurantId: string, restaurantName: string) => {
-    const next = mockPlatformService.toggleFavoriteId(restaurantId);
-    setFavoriteRestaurantIds(next);
+  const handleToggleRestaurant = async (restaurantId: string, restaurantName: string) => {
+    const next = await toggleFavorite(restaurantId);
     const added = next.includes(restaurantId);
     toast({
       title: added ? 'Saved to Favorite Restaurants' : 'Removed from Favorite Restaurants',
@@ -249,7 +249,7 @@ export const CustomerFavoritesPanel: React.FC = () => {
                       Details
                     </Link>
                     <Link
-                      to={`/reserve?restaurantId=${rest.id}`}
+                      to={`/restaurant/${rest.id}#reserve`}
                       className="text-xs font-extrabold text-[#2C1E15] dark:text-white hover:underline"
                     >
                       Reserve Table →
@@ -290,12 +290,15 @@ export const CustomerReviewHistoryPanel: React.FC<CustomerReviewHistoryPanelProp
   customerId,
   customerName,
 }) => {
-  const { verifiedReviews, submitVerifiedReview, toggleReviewHelpful } = useRestoraEcosystem();
+  const { verifiedReviews, submitVerifiedReview, toggleReviewHelpful, reportVerifiedReview } =
+    useRestoraEcosystem();
+  const { restaurants } = useLiveCatalog();
+  const { bookings } = useOrderTracking();
   const { toast } = useToast();
-  const restaurants = useMemo(() => mockPlatformService.getApprovedRestaurants(), []);
+  const demoAllowed = isDemoModeEnabled();
 
   const [composerOpen, setComposerOpen] = useState(false);
-  const [selectedRestId, setSelectedRestId] = useState(restaurants[0]?.id ?? 'demo-rest-surya-mahal');
+  const [selectedRestId, setSelectedRestId] = useState(() => restaurants[0]?.id ?? '');
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
 
@@ -321,13 +324,17 @@ export const CustomerReviewHistoryPanel: React.FC<CustomerReviewHistoryPanelProp
       return;
     }
 
+    const matchingBooking = bookings.find(
+      (b) => b.restaurantId === rest.id && b.status !== 'cancelled'
+    );
+
     submitVerifiedReview({
       restaurantId: rest.id,
       restaurantName: rest.name,
       customerId,
       authorName: customerName,
-      reservationId: `RST-REV-${Date.now().toString().slice(-4)}`,
-      bookingCode: `RST-${Math.floor(100000 + Math.random() * 899999)}`,
+      reservationId: matchingBooking?.id ?? '',
+      bookingCode: matchingBooking?.bookingCode ?? 'DINER-REVIEW',
       rating,
       foodRating: rating,
       serviceRating: rating,
@@ -337,7 +344,7 @@ export const CustomerReviewHistoryPanel: React.FC<CustomerReviewHistoryPanelProp
     });
 
     toast({
-      title: 'Verified Review Published (+150 pts)',
+      title: demoAllowed ? 'Verified Review Published (+150 pts)' : 'Review Published to Supabase',
       description: `Thank you for reviewing ${rest.name}!`,
       variant: 'success',
     });
@@ -355,7 +362,9 @@ export const CustomerReviewHistoryPanel: React.FC<CustomerReviewHistoryPanelProp
               <span>Your Dining Review History ({myReviews.length})</span>
             </h3>
             <p className="text-xs text-[var(--role-text-muted)] mt-0.5">
-              Verified reviews from your completed RESTORA reservations. Each new review earns +150 demo points.
+              {demoAllowed
+                ? 'Verified reviews from your completed RESTORA reservations. Each new review earns +150 demo points.'
+                : 'Authentic reviews saved directly to your RESTORA account across partner venues.'}
             </p>
           </div>
           {composerOpen ? (
@@ -372,7 +381,7 @@ export const CustomerReviewHistoryPanel: React.FC<CustomerReviewHistoryPanelProp
               leftIcon={<MessageSquarePlus className="h-4 w-4" />}
               onClick={() => setComposerOpen(true)}
             >
-              Write Demo Review
+              {demoAllowed ? 'Write Demo Review' : 'Write Dining Review'}
             </CrystalPrimaryButton>
           )}
         </div>
@@ -388,7 +397,7 @@ export const CustomerReviewHistoryPanel: React.FC<CustomerReviewHistoryPanelProp
                   Restaurant
                 </label>
                 <select
-                  value={selectedRestId}
+                  value={selectedRestId || restaurants[0]?.id || ''}
                   onChange={(e) => setSelectedRestId(e.target.value)}
                   className="w-full rounded-xl px-3 py-2 text-xs font-semibold bg-white dark:bg-[#231B16] border border-[#6F4E37]/20 text-[#2C1E15] dark:text-[#F4F1F8]"
                 >
@@ -432,7 +441,7 @@ export const CustomerReviewHistoryPanel: React.FC<CustomerReviewHistoryPanelProp
 
             <div className="flex justify-end">
               <CrystalPrimaryButton type="submit" size="sm">
-                Publish Verified Review (+150 pts)
+                {demoAllowed ? 'Publish Verified Review (+150 pts)' : 'Publish Verified Review'}
               </CrystalPrimaryButton>
             </div>
           </form>
@@ -440,7 +449,7 @@ export const CustomerReviewHistoryPanel: React.FC<CustomerReviewHistoryPanelProp
 
         {myReviews.length === 0 ? (
           <div className="rounded-2xl p-6 text-center bg-white/65 dark:bg-white/5 border border-[#6F4E37]/12 text-xs text-[var(--role-text-muted)]">
-            No reviews submitted yet. Click “Write Demo Review” to share your dining experience.
+            No reviews submitted yet. Click “{demoAllowed ? 'Write Demo Review' : 'Write Dining Review'}” to share your dining experience.
           </div>
         ) : (
           <div className="space-y-4">
@@ -458,7 +467,7 @@ export const CustomerReviewHistoryPanel: React.FC<CustomerReviewHistoryPanelProp
                       {review.restaurantName}
                     </Link>
                     <p className="text-[11px] text-[var(--role-text-muted)]">
-                      {review.date} · Verified Booking {review.bookingCode}
+                      {review.date} · {review.bookingCode}
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#6F4E37]/12 dark:bg-white/10 text-xs font-extrabold text-[#6F4E37] dark:text-[#E6E0F0]">
@@ -476,14 +485,27 @@ export const CustomerReviewHistoryPanel: React.FC<CustomerReviewHistoryPanelProp
                     Food {review.foodRating}/5 · Service {review.serviceRating}/5 · Ambience{' '}
                     {review.ambienceRating}/5
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => toggleReviewHelpful(review.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-white/8 border border-[#6F4E37]/14 font-bold text-[#4A3323] dark:text-[#E6E0F0] cursor-pointer"
-                  >
-                    <ThumbsUp className="h-3 w-3" />
-                    <span>Helpful ({review.helpfulCount})</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleReviewHelpful(review.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-white/8 border border-[#6F4E37]/14 font-bold text-[#4A3323] dark:text-[#E6E0F0] cursor-pointer"
+                    >
+                      <ThumbsUp className="h-3 w-3" />
+                      <span>Helpful ({review.helpfulCount})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        reportVerifiedReview(review.id, 'Flagged from customer review history.');
+                        toast({ title: 'Review flagged for moderation', variant: 'info' });
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/80 dark:bg-white/8 border border-[#6F4E37]/14 font-bold text-[#9E3A33] dark:text-[#F4A6A0] cursor-pointer"
+                    >
+                      <Flag className="h-3 w-3" />
+                      <span>Report</span>
+                    </button>
+                  </div>
                 </div>
 
                 {review.ownerReply && (

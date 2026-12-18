@@ -32,8 +32,13 @@ export const OwnerReviewsPanel: React.FC = () => {
         </h2>
       </div>
 
-      <div className="space-y-4">
-        {verifiedReviews.map((rev) => (
+      {verifiedReviews.length === 0 ? (
+        <GlassCard variant="strong" className="p-8 text-center text-xs text-[var(--role-text-muted)]">
+          No customer reviews recorded for your partner dining rooms yet.
+        </GlassCard>
+      ) : (
+        <div className="space-y-4">
+          {verifiedReviews.map((rev) => (
           <GlassCard key={rev.id} variant="strong" className="p-5 space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
@@ -91,7 +96,8 @@ export const OwnerReviewsPanel: React.FC = () => {
             )}
           </GlassCard>
         ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

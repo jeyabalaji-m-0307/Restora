@@ -1728,11 +1728,20 @@ export const livePlatformService = {
     return { error: null };
   },
 
-  async moderateReviewAdmin(reviewId: string, isVisible: boolean): Promise<{ error: string | null }> {
+  async moderateReviewAdmin(
+    reviewId: string,
+    isVisible: boolean,
+    moderationStatus?: 'approved' | 'flagged' | 'hidden'
+  ): Promise<{ error: string | null }> {
     if (!isSupabaseConfigured || !supabase) return { error: 'Supabase not configured.' };
+    const resolvedStatus = moderationStatus ?? (isVisible ? 'approved' : 'hidden');
     const { error } = await supabase
       .from('reviews')
-      .update({ is_visible: isVisible, updated_at: new Date().toISOString() })
+      .update({
+        is_visible: isVisible,
+        moderation_status: resolvedStatus,
+        updated_at: new Date().toISOString(),
+      })
       .eq('id', reviewId);
     return { error: error?.message ?? null };
   },

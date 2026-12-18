@@ -30,7 +30,7 @@ export const AdminReviewModerationPanel: React.FC = () => {
   const setStatus = async (reviewId: string, customerName: string, next: 'approved' | 'flagged' | 'hidden') => {
     setModerationState((prev) => ({ ...prev, [reviewId]: next }));
     if (!isDemoModeEnabled()) {
-      const res = await livePlatformService.moderateReviewAdmin(reviewId, next !== 'hidden');
+      const res = await livePlatformService.moderateReviewAdmin(reviewId, next !== 'hidden', next);
       if (res.error) {
         toast({ title: 'Could not update review visibility', description: res.error, variant: 'error' });
         return;
@@ -41,7 +41,7 @@ export const AdminReviewModerationPanel: React.FC = () => {
       category: 'governance',
       actor: 'Admin Moderation',
       title: `Review by ${customerName} marked ${next}`,
-      detail: isDemoModeEnabled() ? 'Moderation queue updated locally.' : 'Review visibility updated in Supabase.',
+      detail: isDemoModeEnabled() ? 'Moderation queue updated locally.' : 'Review visibility & moderation status updated in Supabase.',
     });
     toast({ title: `Review marked ${next}`, variant: 'info' });
   };
@@ -59,12 +59,15 @@ export const AdminReviewModerationPanel: React.FC = () => {
 
       <div className="space-y-3.5">
         {verifiedReviews.map((rev) => {
-          const modStatus = moderationState[rev.id] ?? 'approved';
+          const modStatus =
+            moderationState[rev.id] ??
+            rev.moderationStatus ??
+            (rev.isVisible === false ? 'hidden' : 'approved');
           return (
             <GlassCard key={rev.id} variant="strong" className="p-5 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
                       {rev.authorName}
                     </p>
@@ -75,6 +78,11 @@ export const AdminReviewModerationPanel: React.FC = () => {
                     <span className="text-[11px] text-[var(--role-text-muted)]">
                       · {rev.restaurantName} · {rev.date}
                     </span>
+                    {(rev.reportCount ?? 0) > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 text-[10px] font-extrabold">
+                        {rev.reportCount} report{rev.reportCount === 1 ? '' : 's'}
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-[var(--role-text-muted)] mt-1.5 leading-relaxed">
                     {rev.comment}
