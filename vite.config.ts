@@ -19,8 +19,9 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const rootDir = import.meta.dirname ?? process.cwd();
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -30,7 +31,52 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname ?? process.cwd(), '.'),
+      },
+    },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                priority: 40,
+                test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
+              },
+              {
+                name: 'vendor-three',
+                priority: 35,
+                test: /[\\/]node_modules[\\/](three|@types[\\/]three)[\\/]/,
+              },
+              {
+                name: 'vendor-charts',
+                priority: 30,
+                test: /[\\/]node_modules[\\/](recharts|d3-|victory-vendor)[\\/]/,
+              },
+              {
+                name: 'vendor-motion',
+                priority: 25,
+                test: /[\\/]node_modules[\\/](motion|framer-motion)[\\/]/,
+              },
+              {
+                name: 'vendor-supabase',
+                priority: 20,
+                test: /[\\/]node_modules[\\/]@supabase[\\/]/,
+              },
+              {
+                name: 'vendor-icons',
+                priority: 15,
+                test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
+              },
+              {
+                name: 'hospitality-data',
+                priority: 10,
+                test: /[\\/]src[\\/]data[\\/]/,
+              },
+            ],
+          },
+        },
       },
     },
     server: {

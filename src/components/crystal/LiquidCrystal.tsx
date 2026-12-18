@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ChevronDown, Loader2, Search, X } from 'lucide-react';
 import { AnimatedCounter } from '../motion/MotionPrimitives';
+import { useCursorGlassReflection } from '../../lib/crystalMotion';
 
 export interface LiquidGlassButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -9,6 +10,7 @@ export interface LiquidGlassButtonProps
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg';
+  magnetic?: boolean;
 }
 
 const BTN_SIZES = {
@@ -24,21 +26,48 @@ export const LiquidGlassButton: React.FC<LiquidGlassButtonProps> = ({
   leftIcon,
   rightIcon,
   size = 'md',
+  magnetic = false,
   disabled,
   type = 'button',
+  onPointerEnter,
+  onPointerMove,
+  onPointerLeave,
   ...rest
-}) => (
-  <button
-    type={type}
-    disabled={disabled || isLoading}
-    className={`crystal-glass crystal-sheen btn-shine inline-flex items-center justify-center font-semibold text-[#3B281B] dark:text-[#F4F1F8] whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.01] hover:border-white/95 dark:hover:border-[#E6E0F0]/35 active:scale-[0.975] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/50 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
-    {...rest}
-  >
-    {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : leftIcon}
-    <span className="inline-flex items-center gap-1.5">{children}</span>
-    {!isLoading && rightIcon}
-  </button>
-);
+}) => {
+  const { surfaceRef, handlePointerEnter, handlePointerMove, handlePointerLeave } =
+    useCursorGlassReflection<HTMLButtonElement>({
+      disabled: Boolean(disabled || isLoading),
+      glowOpacity: 0.9,
+      magnetic,
+      maxMagneticPx: 2,
+    });
+
+  return (
+    <button
+      ref={surfaceRef}
+      type={type}
+      disabled={disabled || isLoading}
+      onPointerEnter={(e) => {
+        handlePointerEnter(e.clientX, e.clientY);
+        onPointerEnter?.(e);
+      }}
+      onPointerMove={(e) => {
+        handlePointerMove(e.clientX, e.clientY);
+        onPointerMove?.(e);
+      }}
+      onPointerLeave={(e) => {
+        handlePointerLeave();
+        onPointerLeave?.(e);
+      }}
+      className={`crystal-glass crystal-sheen crystal-specular-surface btn-shine inline-flex items-center justify-center font-semibold text-[#3B281B] dark:text-[#F4F1F8] whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:scale-[1.01] hover:border-white/95 dark:hover:border-[#E6E0F0]/35 active:scale-[0.975] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/50 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
+      {...rest}
+    >
+      {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : leftIcon}
+      <span className="inline-flex items-center gap-1.5">{children}</span>
+      {!isLoading && rightIcon}
+    </button>
+  );
+};
 
 export const CrystalPrimaryButton: React.FC<LiquidGlassButtonProps> = ({
   children,
@@ -47,21 +76,48 @@ export const CrystalPrimaryButton: React.FC<LiquidGlassButtonProps> = ({
   leftIcon,
   rightIcon,
   size = 'md',
+  magnetic = true,
   disabled,
   type = 'button',
+  onPointerEnter,
+  onPointerMove,
+  onPointerLeave,
   ...rest
-}) => (
-  <button
-    type={type}
-    disabled={disabled || isLoading}
-    className={`crystal-mocha-surface btn-shine inline-flex items-center justify-center font-semibold text-[#F7F6F4] border border-white/25 whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.975] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/60 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
-    {...rest}
-  >
-    {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : leftIcon}
-    <span className="inline-flex items-center gap-1.5">{children}</span>
-    {!isLoading && rightIcon}
-  </button>
-);
+}) => {
+  const { surfaceRef, handlePointerEnter, handlePointerMove, handlePointerLeave } =
+    useCursorGlassReflection<HTMLButtonElement>({
+      disabled: Boolean(disabled || isLoading),
+      glowOpacity: 0.72,
+      magnetic,
+      maxMagneticPx: 2,
+    });
+
+  return (
+    <button
+      ref={surfaceRef}
+      type={type}
+      disabled={disabled || isLoading}
+      onPointerEnter={(e) => {
+        handlePointerEnter(e.clientX, e.clientY);
+        onPointerEnter?.(e);
+      }}
+      onPointerMove={(e) => {
+        handlePointerMove(e.clientX, e.clientY);
+        onPointerMove?.(e);
+      }}
+      onPointerLeave={(e) => {
+        handlePointerLeave();
+        onPointerLeave?.(e);
+      }}
+      className={`crystal-mocha-surface crystal-specular-surface btn-shine inline-flex items-center justify-center font-semibold text-[#F7F6F4] border border-white/25 whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-[0.975] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/60 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
+      {...rest}
+    >
+      {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : leftIcon}
+      <span className="inline-flex items-center gap-1.5">{children}</span>
+      {!isLoading && rightIcon}
+    </button>
+  );
+};
 
 export const CrystalSecondaryButton: React.FC<LiquidGlassButtonProps> = ({
   children,
@@ -72,19 +128,43 @@ export const CrystalSecondaryButton: React.FC<LiquidGlassButtonProps> = ({
   size = 'md',
   disabled,
   type = 'button',
+  onPointerEnter,
+  onPointerMove,
+  onPointerLeave,
   ...rest
-}) => (
-  <button
-    type={type}
-    disabled={disabled || isLoading}
-    className={`bg-gradient-to-br from-[#EFEAF6]/85 via-[#E6E0F0]/80 to-[#E5E4E2]/70 dark:from-[#332A3C]/85 dark:to-[#282130]/85 backdrop-blur-md text-[#4A3323] dark:text-[#F4F1F8] border border-[#6F4E37]/20 dark:border-[#E5E4E2]/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] inline-flex items-center justify-center font-semibold whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:from-[#F2EEF8] hover:to-[#E6E0F0] dark:hover:from-[#3D3248] dark:hover:to-[#31283A] active:scale-[0.975] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/50 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
-    {...rest}
-  >
-    {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : leftIcon}
-    <span className="inline-flex items-center gap-1.5">{children}</span>
-    {!isLoading && rightIcon}
-  </button>
-);
+}) => {
+  const { surfaceRef, handlePointerEnter, handlePointerMove, handlePointerLeave } =
+    useCursorGlassReflection<HTMLButtonElement>({
+      disabled: Boolean(disabled || isLoading),
+      glowOpacity: 0.85,
+    });
+
+  return (
+    <button
+      ref={surfaceRef}
+      type={type}
+      disabled={disabled || isLoading}
+      onPointerEnter={(e) => {
+        handlePointerEnter(e.clientX, e.clientY);
+        onPointerEnter?.(e);
+      }}
+      onPointerMove={(e) => {
+        handlePointerMove(e.clientX, e.clientY);
+        onPointerMove?.(e);
+      }}
+      onPointerLeave={(e) => {
+        handlePointerLeave();
+        onPointerLeave?.(e);
+      }}
+      className={`crystal-specular-surface bg-gradient-to-br from-[#EFEAF6]/85 via-[#E6E0F0]/80 to-[#E5E4E2]/70 dark:from-[#332A3C]/85 dark:to-[#282130]/85 backdrop-blur-md text-[#4A3323] dark:text-[#F4F1F8] border border-[#6F4E37]/20 dark:border-[#E5E4E2]/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] inline-flex items-center justify-center font-semibold whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:from-[#F2EEF8] hover:to-[#E6E0F0] dark:hover:from-[#3D3248] dark:hover:to-[#31283A] active:scale-[0.975] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6F4E37]/50 disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer ${BTN_SIZES[size]} ${className}`}
+      {...rest}
+    >
+      {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : leftIcon}
+      <span className="inline-flex items-center gap-1.5">{children}</span>
+      {!isLoading && rightIcon}
+    </button>
+  );
+};
 
 export interface FloatingGlassIconButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -116,7 +196,7 @@ export const FloatingGlassIconButton: React.FC<FloatingGlassIconButtonProps> = (
 );
 
 export interface GlassCardProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?: 'default' | 'strong' | 'lavender' | 'solid';
+  variant?: 'default' | 'strong' | 'lavender' | 'solid' | 'platinum' | 'luxury' | 'smoked' | 'midnight';
   interactive?: boolean;
 }
 
@@ -125,11 +205,28 @@ export const GlassCard: React.FC<GlassCardProps> = ({
   interactive = false,
   className = '',
   children,
+  onPointerEnter,
+  onPointerMove,
+  onPointerLeave,
   ...rest
 }) => {
+  const { surfaceRef, handlePointerEnter, handlePointerMove, handlePointerLeave } =
+    useCursorGlassReflection<HTMLDivElement>({
+      disabled: !interactive,
+      glowOpacity: 0.78,
+    });
+
   const variantClass =
     variant === 'strong'
       ? 'crystal-glass-strong'
+      : variant === 'platinum'
+      ? 'crystal-platinum-surface'
+      : variant === 'luxury'
+      ? 'crystal-soft-luxury'
+      : variant === 'smoked'
+      ? 'crystal-smoked-glass'
+      : variant === 'midnight'
+      ? 'crystal-midnight-navy'
       : variant === 'lavender'
       ? 'bg-gradient-to-br from-[#E6E0F0]/80 via-[#F2EEF8]/78 to-[#E5E4E2]/70 dark:from-[#2B2333]/90 dark:via-[#241D2B]/88 dark:to-[#221A16]/90 backdrop-blur-xl border border-white/75 dark:border-white/15 shadow-[var(--glass-shadow)]'
       : variant === 'solid'
@@ -138,8 +235,33 @@ export const GlassCard: React.FC<GlassCardProps> = ({
 
   return (
     <div
+      ref={surfaceRef}
+      onPointerEnter={
+        interactive || onPointerEnter
+          ? (e) => {
+              if (interactive) handlePointerEnter(e.clientX, e.clientY);
+              onPointerEnter?.(e);
+            }
+          : undefined
+      }
+      onPointerMove={
+        interactive || onPointerMove
+          ? (e) => {
+              if (interactive) handlePointerMove(e.clientX, e.clientY);
+              onPointerMove?.(e);
+            }
+          : undefined
+      }
+      onPointerLeave={
+        interactive || onPointerLeave
+          ? (e) => {
+              if (interactive) handlePointerLeave();
+              onPointerLeave?.(e);
+            }
+          : undefined
+      }
       className={`rounded-3xl ${variantClass} ${
-        interactive ? 'crystal-glass-hover' : ''
+        interactive ? 'crystal-glass-hover crystal-specular-surface' : ''
       } ${className}`}
       {...rest}
     >

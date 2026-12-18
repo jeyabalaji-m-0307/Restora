@@ -1285,6 +1285,12 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
     (rewardId: string): { ok: boolean; message: string; voucherCode?: string } => {
       const item = REWARD_CATALOG.find((r) => r.id === rewardId);
       if (!item) return { ok: false, message: 'Reward not found.' };
+      if (!demoAllowed && !user?.id) {
+        return {
+          ok: false,
+          message: 'Please sign in to your RESTORA account to redeem loyalty rewards.',
+        };
+      }
       if (!canRedeemReward(state.availablePoints, item.pointsCost)) {
         return {
           ok: false,

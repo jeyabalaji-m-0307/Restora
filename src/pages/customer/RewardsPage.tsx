@@ -26,6 +26,7 @@ import {
 } from '../../components/crystal';
 import { useToast } from '../../components/ui';
 import { LuxuryPicture } from '../../components/visual/LuxuryPicture';
+import { isDemoModeEnabled } from '../../config/environment';
 import { CULINARY_MEDIA, LUXURY_HOTEL_MEDIA } from '../../config/media';
 import {
   useRestoraEcosystem,
@@ -150,18 +151,21 @@ export const RewardsPage: React.FC = () => {
               Dining Privileges, Elevated.
             </h1>
             <p className="text-sm text-[var(--role-text-muted)] max-w-xl leading-relaxed">
-              Earn simulated points on every completed demo reservation, verified dining review, and
-              gift card order. Redeem eligible points for culinary credits and tasting invitations.
+              {isDemoModeEnabled()
+                ? 'Earn simulated points on every completed demo reservation, verified dining review, and gift card order. Redeem eligible points for culinary credits and tasting invitations.'
+                : 'Earn RESTORA loyalty points from completed dining reservations, verified guest reviews, and gift card purchases recorded in your account ledger.'}
             </p>
             <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <CrystalPrimaryButton
-                size="sm"
-                leftIcon={<PlusCircle className="h-4 w-4" />}
-                onClick={handleSimulateBookingEarn}
-                data-testid="rewards-page-simulate-earn"
-              >
-                Simulate Demo Booking Points
-              </CrystalPrimaryButton>
+              {isDemoModeEnabled() && (
+                <CrystalPrimaryButton
+                  size="sm"
+                  leftIcon={<PlusCircle className="h-4 w-4" />}
+                  onClick={handleSimulateBookingEarn}
+                  data-testid="rewards-page-simulate-earn"
+                >
+                  Simulate Demo Booking Points
+                </CrystalPrimaryButton>
+              )}
               <Link to="/profile/dining-pass">
                 <CrystalSecondaryButton size="sm" leftIcon={<QrCode className="h-4 w-4" />}>
                   Open Digital Dining Pass

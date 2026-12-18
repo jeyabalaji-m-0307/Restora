@@ -2,9 +2,11 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Mail, MapPin, Phone, QrCode, Store, Users } from 'lucide-react';
 import { isDemoModeEnabled } from '../../config/environment';
+import { useTheme } from '../../hooks/useTheme';
 import { RestoraLogo } from '../brand/RestoraLogo';
 
 export const Footer: React.FC = () => {
+  const { mode, brandName } = useTheme();
   return (
     <footer className="mt-20 border-t border-[#6F4E37]/15 dark:border-white/12 bg-gradient-to-b from-[#E6E0F0]/55 via-[#E5E4E2]/70 to-[#DFDCE4]/85 dark:from-[#1D1714] dark:via-[#191412] dark:to-[#14100E] backdrop-blur-xl">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-10">
@@ -12,7 +14,7 @@ export const Footer: React.FC = () => {
           {/* Brand Column */}
           <div className="lg:col-span-4 space-y-4">
             <Link to="/" className="inline-flex items-center">
-              <RestoraLogo size="md" showTagline />
+              <RestoraLogo size="md" light={mode === 'dark'} brandLabel={brandName} showTagline />
             </Link>
             <p className="text-sm text-[var(--role-text-muted)] leading-relaxed max-w-sm">
               Discover extraordinary restaurants, explore seasonal menus, and reserve your exact

@@ -15,7 +15,9 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon.svg" />
+    <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://restora-8a4b9.web.app/" />
+    <meta property="og:site_name" content="RESTORA" />
     <meta property="og:title" content="RESTORA — Where Dining Meets Digital." />
     <meta
       property="og:description"
@@ -41,9 +43,52 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,600&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var rawMode = window.localStorage.getItem('restora_crystal_mode');
+          var parsedMode = null;
+          if (rawMode) {
+            try {
+              parsedMode = JSON.parse(rawMode);
+            } catch (_parseErr) {
+              parsedMode = null;
+            }
+          }
+          var prefersDark =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = parsedMode === 'dark' || (parsedMode !== 'light' && prefersDark);
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+
+          var rawPalette = window.localStorage.getItem('restora_crystal_palette');
+          var paletteId = rawPalette ? JSON.parse(rawPalette) : 'liquid-mocha';
+          var palettes = {
+            'liquid-mocha': ['#6F4E37', '#583D2A', '#E6E0F0', '#E5E4E2'],
+            'platinum-espresso': ['#523826', '#3E2A1C', '#E5E4E2', '#D6CEE6'],
+            'lavender-velvet': ['#7D5A42', '#644733', '#DDD5EC', '#E5E4E2'],
+            'champagne-mocha': ['#61422D', '#4A3121', '#ECE8F3', '#DCDAD6'],
+          };
+          var p = palettes[paletteId] || palettes['liquid-mocha'];
+          root.style.setProperty('--brand-accent', p[0]);
+          root.style.setProperty('--brand-accent-hover', p[1]);
+          root.style.setProperty('--brand-accent-soft', p[2]);
+          root.style.setProperty('--brand-secondary', p[3]);
+
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) {
+            themeMeta.setAttribute('content', isDark ? '#16110F' : p[0]);
+          }
+        } catch (_err) {
+          // Ignore storage read blocks and fall back to default light styling
+        }
+      })();
+    </script>
   </head>
   <body class="antialiased selection:bg-[#6F4E37]/20 selection:text-[#3A271B]">
     <div id="root"></div>

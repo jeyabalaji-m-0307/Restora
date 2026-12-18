@@ -425,17 +425,17 @@ export const HomePage: React.FC = () => {
             className="max-w-3xl space-y-5"
           >
             <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-[#E6E0F0]">
-              <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/14 backdrop-blur-md border border-white/22">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>RESTORA · Intelligent Hospitality Network</span>
+              <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full crystal-smoked-glass">
+                <Sparkles className="h-3.5 w-3.5 text-[#D9BE96]" aria-hidden="true" />
+                <span>RESTORA Crystal Luxury Experience</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[#E5E4E2]/85">
+              <span className="inline-flex items-center gap-1.5 text-[#E5E4E2]/88">
                 <MapPin className="h-3.5 w-3.5 text-[#E6E0F0]" aria-hidden="true" />
                 <span>{activeSlide.caption}</span>
               </span>
             </div>
 
-            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white leading-[1.03]">
+            <h1 className="font-editorial text-5xl sm:text-6xl lg:text-[4.5rem] font-semibold tracking-tight text-white leading-[1.01]">
               Where Dining Meets Digital.
             </h1>
 
@@ -485,7 +485,7 @@ export const HomePage: React.FC = () => {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
             onSubmit={handleHeroSearch}
-            className="crystal-glass-strong rounded-3xl p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
+            className="crystal-platinum-surface crystal-specular-surface rounded-3xl p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
           >
             <div className="md:col-span-3">
               <LiquidGlassSelect
@@ -591,7 +591,7 @@ export const HomePage: React.FC = () => {
                 <Building2 className="h-3.5 w-3.5" />
                 <span>RESTORA Discover · Luxury Hotels &amp; Resorts</span>
               </p>
-              <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
+              <h2 className="font-editorial text-3xl sm:text-4xl font-semibold tracking-tight text-[#2C1E15] dark:text-[#F4F1F8]">
                 Iconic Luxury Hotels &amp; Hospitality Destinations
               </h2>
               <p className="text-sm text-[var(--role-text-muted)] max-w-2xl">

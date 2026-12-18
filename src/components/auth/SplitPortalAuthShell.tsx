@@ -1,8 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
+import { Moon, Sun } from 'lucide-react';
 import { RestoraLogo } from '../brand/RestoraLogo';
-import { GlassCard } from '../crystal';
+import { FloatingGlassIconButton, GlassCard } from '../crystal';
+import { useTheme } from '../../hooks/useTheme';
 
 export interface SplitPortalAuthShellProps {
   portalBadge: string;
@@ -31,9 +33,23 @@ export const SplitPortalAuthShell: React.FC<SplitPortalAuthShellProps> = ({
   children,
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const { mode, toggleMode } = useTheme();
 
   return (
     <div className="min-h-screen relative isolate flex items-center justify-center p-4 sm:p-8 lg:p-12 overflow-hidden bg-[#1D1510]">
+      <div className="fixed top-4 right-4 z-20">
+        <FloatingGlassIconButton
+          label={`Switch to ${mode === 'dark' ? 'light' : 'dark'} crystal mode`}
+          onClick={toggleMode}
+          className="border-white/30 bg-white/20 text-white hover:bg-white/30 dark:bg-black/35"
+        >
+          {mode === 'dark' ? (
+            <Sun className="h-4 w-4 text-[#E6E0F0]" />
+          ) : (
+            <Moon className="h-4 w-4 text-[#F7F6F4]" />
+          )}
+        </FloatingGlassIconButton>
+      </div>
       {/* Atmospheric hospitality background image + readability scrim */}
       <img
         src={backgroundSrc}

@@ -40,7 +40,13 @@ import {
 } from '../data/indianLocationsData';
 import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
+import { isDemoModeEnabled } from '../config/environment';
 import { filterRestaurants } from '../lib/restaurantFilters';
+import {
+  clearRecentSearches,
+  pushRecentSearch,
+  readRecentSearches,
+} from '../lib/searchHistory';
 import {
   buildRestaurantComparison,
   computeTasteMatchScore,
@@ -147,6 +153,7 @@ export const RestaurantsPage: React.FC = () => {
     return initial;
   });
   const [sortBy, setSortBy] = useState<'popular' | 'rating' | 'price_low' | 'price_high' | 'recent'>('popular');
+  const [recentSearches, setRecentSearches] = useState<string[]>(() => readRecentSearches());
   const {
     restaurants: allApproved,
     hotels: allHotels,
@@ -364,10 +371,11 @@ export const RestaurantsPage: React.FC = () => {
         <div className="w-full lg:w-[420px] space-y-2.5">
           <LiquidGlassSearchSuggestions
             value={query}
-            onChange={setQuery}
+            onChange={(val) => setQuery(val)}
             suggestions={searchSuggestions}
             placeholder="Search by State, City, Locality, PIN code, Hotel or Restaurant..."
             onSelectSuggestion={(item) => {
+              setRecentSearches((prev) => pushRecentSearch(item.label, prev));
               if (item.category === 'location') {
                 setLocation(item.value);
                 setQuery('');
@@ -385,6 +393,31 @@ export const RestaurantsPage: React.FC = () => {
               }
             }}
           />
+          {recentSearches.length > 0 && (
+            <div className="flex flex-wrap items-center justify-end gap-1.5 text-[11px]">
+              <span className="inline-flex items-center gap-1 font-semibold text-[var(--role-text-muted)]">
+                <History className="h-3 w-3" aria-hidden="true" />
+                Recent:
+              </span>
+              {recentSearches.map((term) => (
+                <button
+                  key={term}
+                  type="button"
+                  onClick={() => setQuery(term)}
+                  className="px-2.5 py-0.5 rounded-full crystal-glass text-[11px] font-semibold text-[#4A3323] dark:text-[#E6E0F0] hover:border-[#6F4E37]/40 cursor-pointer"
+                >
+                  {term}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setRecentSearches(clearRecentSearches())}
+                className="px-2 py-0.5 text-[10px] font-bold text-[var(--role-text-muted)] hover:text-[#6F4E37] dark:hover:text-white cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Link to="/group-dining">
               <CrystalSecondaryButton size="sm" leftIcon={<Users className="h-3.5 w-3.5" />}>
@@ -466,8 +499,10 @@ export const RestaurantsPage: React.FC = () => {
                   key={food.id}
                   type="button"
                   onClick={() => {
-                    setLocation(food.city === 'Delhi NCR' ? 'Delhi' : food.city);
+                    const targetCity = food.city === 'Delhi NCR' ? 'Delhi' : food.city;
+                    setLocation(targetCity);
                     setQuery(food.speciality_name);
+                    setRecentSearches((prev) => pushRecentSearch(food.speciality_name, prev));
                   }}
                   className="px-3 py-1.5 rounded-full bg-white/75 dark:bg-white/8 border border-[#6F4E37]/15 dark:border-white/15 text-[11px] font-bold text-[#2C1E15] dark:text-[#F4F1F8] hover:border-[#6F4E37]/45 transition cursor-pointer inline-flex items-center gap-1.5"
                 >
@@ -491,7 +526,9 @@ export const RestaurantsPage: React.FC = () => {
           <div>
             <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0] inline-flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5" />
-              Matched To Your AI Taste Profile (Simulated)
+              {isDemoModeEnabled()
+                ? 'Matched To Your AI Taste Profile (Preview)'
+                : 'Matched To Your Dining Taste Profile'}
             </p>
             <h2 className="text-base sm:text-lg font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] mt-0.5">
               Top Dining Picks for {tasteProfile.ambience} ambience · {tasteProfile.spicePreference} spice

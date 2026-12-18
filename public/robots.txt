@@ -1,0 +1,36 @@
+User-agent: *
+Allow: /
+Allow: /explore
+Allow: /restaurants
+Allow: /restaurants/
+Allow: /hotels/
+Allow: /direction
+Allow: /virtual-dining
+Allow: /reservations
+Allow: /offers
+Allow: /about
+Allow: /partners
+Allow: /support
+Allow: /privacy-policy
+Allow: /terms
+Allow: /cancellation-policy
+Allow: /signup/restaurant
+
+Disallow: /admin
+Disallow: /owner
+Disallow: /staff
+Disallow: /profile
+Disallow: /checkout
+Disallow: /my-bookings
+Disallow: /notifications
+Disallow: /favorites
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /auth/
+Disallow: /setup
+Disallow: /unauthorized
+
+Sitemap: https://restora-8a4b9.web.app/sitemap.xml

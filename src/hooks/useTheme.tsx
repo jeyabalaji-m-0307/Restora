@@ -89,10 +89,30 @@ function readStored<T>(key: string, fallback: T): T {
   }
 }
 
+function resolveInitialColorMode(): ColorMode {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_MODE);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed === 'dark' || parsed === 'light') {
+        return parsed;
+      }
+    }
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    ) {
+      return 'dark';
+    }
+  } catch {
+    // ignore storage/media errors in restricted contexts
+  }
+  return 'light';
+}
+
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [mode, setModeState] = useState<ColorMode>(() =>
-    readStored<ColorMode>(STORAGE_MODE, 'light')
-  );
+  const [mode, setModeState] = useState<ColorMode>(resolveInitialColorMode);
   const [roleTheme, setRoleTheme] = useState<RoleThemeKey>('customer');
   const [brandPalette, setBrandPaletteState] = useState<BrandPaletteKey>(() =>
     readStored<BrandPaletteKey>(STORAGE_PALETTE, 'liquid-mocha')
@@ -109,9 +129,27 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     })
   );
 
+  // Follow OS dark-mode changes automatically when the user has not saved an explicit override
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleOsChange = (e: MediaQueryListEvent) => {
+      try {
+        if (!window.localStorage.getItem(STORAGE_MODE)) {
+          setModeState(e.matches ? 'dark' : 'light');
+        }
+      } catch {
+        // ignore storage errors
+      }
+    };
+    mq.addEventListener('change', handleOsChange);
+    return () => mq.removeEventListener('change', handleOsChange);
+  }, []);
+
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', mode === 'dark');
+    root.style.colorScheme = mode;
     root.setAttribute('data-role-theme', roleTheme);
 
     const paletteObj =
@@ -120,6 +158,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     root.style.setProperty('--brand-accent-hover', paletteObj.hover);
     root.style.setProperty('--brand-accent-soft', paletteObj.soft);
     root.style.setProperty('--brand-secondary', paletteObj.secondary);
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', mode === 'dark' ? '#16110F' : paletteObj.accent);
+    }
   }, [brandPalette, mode, roleTheme]);
 
   const setMode = useCallback((next: ColorMode) => {

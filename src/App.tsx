@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ToastProvider } from './components/ui';
 import { RouteErrorBoundary } from './components/ui/RouteErrorBoundary';
 import { lazyWithRetry } from './lib/lazyWithRetry';
+import { resolveRouteSeoMetadata } from './lib/seoMeta';
 import { AuthProvider } from './hooks/useAuth';
 import { LocationProvider } from './hooks/useLocation';
 import { OrderTrackingProvider } from './hooks/useOrderTracking';
@@ -16,52 +17,116 @@ import { ThemeProvider } from './hooks/useTheme';
 import { PublicLayout } from './layouts/PublicLayout';
 import { HomePage } from './pages/HomePage';
 import { RestaurantsPage } from './pages/RestaurantsPage';
-import { RestaurantDetailPage } from './pages/RestaurantDetailPage';
-import { HotelDetailPage } from './pages/customer/HotelDetailPage';
-import {
-  AboutPage,
-  ExplorePage,
-  FavoritesPage,
-  MyBookingsPage,
-  OffersPage,
-} from './pages/CustomerExtraPages';
-import { ProfileDashboardPage } from './pages/customer/ProfileDashboardPage';
-import { CustomerNotificationsPage } from './pages/customer/CustomerNotificationsPage';
-import { CheckoutPage } from './pages/customer/CheckoutPage';
-import { GroupDiningPage } from './pages/customer/GroupDiningPage';
-import { SupportCenterPage } from './pages/customer/SupportCenterPage';
-import { RewardsPage } from './pages/customer/RewardsPage';
-import { WaitlistPage } from './pages/customer/WaitlistPage';
-import { PrivateDiningPage } from './pages/customer/PrivateDiningPage';
-import { ReservationsHubPage } from './pages/customer/ReservationsHubPage';
-import { PartnerPortfolioPage } from './pages/customer/PartnerPortfolioPage';
-import { RestoraConnectPage } from './pages/customer/RestoraConnectPage';
-import {
-  CancellationRefundPolicyPage,
-  PrivacyPolicyPage,
-  TermsConditionsPage,
-} from './pages/LegalCompliancePages';
-import {
-  CustomerForgotPasswordPage,
-  CustomerLoginPage,
-  CustomerRegisterPage,
-  CustomerResetPasswordPage,
-} from './pages/CustomerAuthPages';
-import {
-  AuthCallbackPage,
-  VerificationErrorPage,
-  VerificationSuccessPage,
-  VerifyEmailPage,
-} from './pages/AuthVerificationPages';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
-import { PortalLoginPage } from './pages/PortalLoginPage';
-import { QrMenuPage } from './pages/QrMenuPage';
-import { SetupPage } from './pages/SetupPage';
-import { SignupRestaurantPage } from './pages/SignupRestaurantPage';
 import { RoleNotAllowedPage } from './pages/RoleNotAllowedPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
-// Lazy-load heavy Three.js 3D Virtual Dining engine, Google Maps Direction view, and portal workspaces
+// Lazy-load portal login, customer auth, secondary discovery, verification, QR studio, 3D Virtual Dining, and operational workspaces
+const PortalLoginPage = lazyWithRetry(() =>
+  import('./pages/PortalLoginPage').then((m) => ({ default: m.PortalLoginPage }))
+);
+const CustomerLoginPage = lazyWithRetry(() =>
+  import('./pages/CustomerAuthPages').then((m) => ({ default: m.CustomerLoginPage }))
+);
+const CustomerRegisterPage = lazyWithRetry(() =>
+  import('./pages/CustomerAuthPages').then((m) => ({ default: m.CustomerRegisterPage }))
+);
+const AboutPage = lazyWithRetry(() =>
+  import('./pages/CustomerExtraPages').then((m) => ({ default: m.AboutPage }))
+);
+const ExplorePage = lazyWithRetry(() =>
+  import('./pages/CustomerExtraPages').then((m) => ({ default: m.ExplorePage }))
+);
+const FavoritesPage = lazyWithRetry(() =>
+  import('./pages/CustomerExtraPages').then((m) => ({ default: m.FavoritesPage }))
+);
+const MyBookingsPage = lazyWithRetry(() =>
+  import('./pages/CustomerExtraPages').then((m) => ({ default: m.MyBookingsPage }))
+);
+const OffersPage = lazyWithRetry(() =>
+  import('./pages/CustomerExtraPages').then((m) => ({ default: m.OffersPage }))
+);
+const CustomerForgotPasswordPage = lazyWithRetry(() =>
+  import('./pages/CustomerAuthPages').then((m) => ({ default: m.CustomerForgotPasswordPage }))
+);
+const CustomerResetPasswordPage = lazyWithRetry(() =>
+  import('./pages/CustomerAuthPages').then((m) => ({ default: m.CustomerResetPasswordPage }))
+);
+const VerifyEmailPage = lazyWithRetry(() =>
+  import('./pages/AuthVerificationPages').then((m) => ({ default: m.VerifyEmailPage }))
+);
+const AuthCallbackPage = lazyWithRetry(() =>
+  import('./pages/AuthVerificationPages').then((m) => ({ default: m.AuthCallbackPage }))
+);
+const VerificationSuccessPage = lazyWithRetry(() =>
+  import('./pages/AuthVerificationPages').then((m) => ({ default: m.VerificationSuccessPage }))
+);
+const VerificationErrorPage = lazyWithRetry(() =>
+  import('./pages/AuthVerificationPages').then((m) => ({ default: m.VerificationErrorPage }))
+);
+
+// Lazy-load secondary customer detail workflows, QR studio, 3D Virtual Dining engine, Google Maps Direction view, and portal workspaces
+const RestaurantDetailPage = lazyWithRetry(() =>
+  import('./pages/RestaurantDetailPage').then((m) => ({ default: m.RestaurantDetailPage }))
+);
+const HotelDetailPage = lazyWithRetry(() =>
+  import('./pages/customer/HotelDetailPage').then((m) => ({ default: m.HotelDetailPage }))
+);
+const ProfileDashboardPage = lazyWithRetry(() =>
+  import('./pages/customer/ProfileDashboardPage').then((m) => ({ default: m.ProfileDashboardPage }))
+);
+const CustomerNotificationsPage = lazyWithRetry(() =>
+  import('./pages/customer/CustomerNotificationsPage').then((m) => ({
+    default: m.CustomerNotificationsPage,
+  }))
+);
+const CheckoutPage = lazyWithRetry(() =>
+  import('./pages/customer/CheckoutPage').then((m) => ({ default: m.CheckoutPage }))
+);
+const GroupDiningPage = lazyWithRetry(() =>
+  import('./pages/customer/GroupDiningPage').then((m) => ({ default: m.GroupDiningPage }))
+);
+const SupportCenterPage = lazyWithRetry(() =>
+  import('./pages/customer/SupportCenterPage').then((m) => ({ default: m.SupportCenterPage }))
+);
+const RewardsPage = lazyWithRetry(() =>
+  import('./pages/customer/RewardsPage').then((m) => ({ default: m.RewardsPage }))
+);
+const WaitlistPage = lazyWithRetry(() =>
+  import('./pages/customer/WaitlistPage').then((m) => ({ default: m.WaitlistPage }))
+);
+const PrivateDiningPage = lazyWithRetry(() =>
+  import('./pages/customer/PrivateDiningPage').then((m) => ({ default: m.PrivateDiningPage }))
+);
+const ReservationsHubPage = lazyWithRetry(() =>
+  import('./pages/customer/ReservationsHubPage').then((m) => ({ default: m.ReservationsHubPage }))
+);
+const PartnerPortfolioPage = lazyWithRetry(() =>
+  import('./pages/customer/PartnerPortfolioPage').then((m) => ({ default: m.PartnerPortfolioPage }))
+);
+const RestoraConnectPage = lazyWithRetry(() =>
+  import('./pages/customer/RestoraConnectPage').then((m) => ({ default: m.RestoraConnectPage }))
+);
+const QrMenuPage = lazyWithRetry(() =>
+  import('./pages/QrMenuPage').then((m) => ({ default: m.QrMenuPage }))
+);
+const SetupPage = lazyWithRetry(() =>
+  import('./pages/SetupPage').then((m) => ({ default: m.SetupPage }))
+);
+const SignupRestaurantPage = lazyWithRetry(() =>
+  import('./pages/SignupRestaurantPage').then((m) => ({ default: m.SignupRestaurantPage }))
+);
+const PrivacyPolicyPage = lazyWithRetry(() =>
+  import('./pages/LegalCompliancePages').then((m) => ({ default: m.PrivacyPolicyPage }))
+);
+const TermsConditionsPage = lazyWithRetry(() =>
+  import('./pages/LegalCompliancePages').then((m) => ({ default: m.TermsConditionsPage }))
+);
+const CancellationRefundPolicyPage = lazyWithRetry(() =>
+  import('./pages/LegalCompliancePages').then((m) => ({
+    default: m.CancellationRefundPolicyPage,
+  }))
+);
 const DirectionPage = lazyWithRetry(() =>
   import('./pages/customer/DirectionPage').then((m) => ({ default: m.DirectionPage }))
 );
@@ -78,56 +143,50 @@ const OwnerDashboardPage = lazyWithRetry(() =>
   import('./pages/OwnerDashboardPage').then((m) => ({ default: m.OwnerDashboardPage }))
 );
 
-const ROUTE_TITLES: Array<{ prefix: string; title: string }> = [
-  { prefix: '/owner', title: 'Owner Command Centre | RESTORA' },
-  { prefix: '/admin', title: 'Admin Network Centre | RESTORA' },
-  { prefix: '/staff', title: 'Staff Portal | RESTORA' },
-  { prefix: '/direction', title: 'Direction & Google Maps Navigation | RESTORA' },
-  { prefix: '/restaurants', title: 'Discover Restaurants Across India | RESTORA' },
-  { prefix: '/restaurant', title: 'Restaurant & Digital Menu | RESTORA' },
-  { prefix: '/hotels', title: 'Hotel & Hospitality Profile | RESTORA' },
-  { prefix: '/explore', title: 'Explore Indian Cities & Hospitality | RESTORA' },
-  { prefix: '/reservations', title: 'Table Reservations | RESTORA' },
-  { prefix: '/my-bookings', title: 'My Bookings & Order Tracking | RESTORA' },
-  { prefix: '/virtual-dining', title: '3D Virtual Dining Room | RESTORA' },
-  { prefix: '/menu', title: 'Digital QR Menu | RESTORA' },
-  { prefix: '/profile', title: 'Customer Profile | RESTORA' },
-  { prefix: '/notifications', title: 'Notifications & Alerts | RESTORA' },
-  { prefix: '/offers', title: 'Dining Privileges & Offers | RESTORA' },
-  { prefix: '/favorites', title: 'Saved Restaurants | RESTORA' },
-  { prefix: '/support', title: 'Customer Support | RESTORA' },
-  { prefix: '/legal', title: 'Legal & Privacy | RESTORA' },
-  { prefix: '/signup/restaurant', title: 'Register Your Restaurant | RESTORA' },
-  { prefix: '/about', title: 'About RESTORA — Where Dining Meets Digital.' },
-  { prefix: '/verify-email', title: 'Verify Your Email | RESTORA' },
-  { prefix: '/auth/callback', title: 'Verifying Account | RESTORA' },
-  { prefix: '/auth/verification-success', title: 'Email Verified | RESTORA' },
-  { prefix: '/auth/verification-error', title: 'Verification Issue | RESTORA' },
-];
+function setMetaTagContent(selector: string, attrName: string, attrVal: string, content: string) {
+  let tag = document.querySelector<HTMLMetaElement>(selector);
+  if (!tag) {
+    tag = document.createElement('meta');
+    tag.setAttribute(attrName, attrVal);
+    document.head?.appendChild(tag);
+  }
+  tag.content = content;
+}
 
 const RouteDocumentTitle: React.FC = () => {
   const { pathname } = useLocation();
   useEffect(() => {
-    const match = ROUTE_TITLES.find((r) => pathname.startsWith(r.prefix));
-    document.title = match ? match.title : 'RESTORA — Where Dining Meets Digital.';
+    const seo = resolveRouteSeoMetadata(pathname);
+    document.title = seo.title;
+    const canonicalUrl = `${window.location.origin}${seo.canonicalPath}`;
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) {
-      canonical.href = `${window.location.origin}${pathname}`;
+      canonical.href = canonicalUrl;
     }
+    setMetaTagContent('meta[name="description"]', 'name', 'description', seo.description);
+    setMetaTagContent('meta[name="robots"]', 'name', 'robots', seo.robots);
+    setMetaTagContent('meta[property="og:title"]', 'property', 'og:title', seo.title);
+    setMetaTagContent('meta[property="og:description"]', 'property', 'og:description', seo.description);
+    setMetaTagContent('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
   }, [pathname]);
   return null;
 };
 
 const RouteLoadingFallback: React.FC = () => (
   <div className="min-h-[60vh] flex items-center justify-center p-6">
-    <div className="crystal-glass-strong rounded-3xl px-7 py-6 text-center space-y-2 max-w-sm border border-[#6F4E37]/16 dark:border-white/12">
-      <div className="h-8 w-8 rounded-full border-2 border-[#6F4E37]/25 border-t-[#6F4E37] dark:border-white/20 dark:border-t-[#E6E0F0] animate-spin mx-auto" />
-      <p className="text-sm font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-        Preparing RESTORA Experience…
-      </p>
-      <p className="text-xs text-[var(--role-text-muted)]">
-        Loading workspace modules and architectural assets
-      </p>
+    <div className="crystal-glass-strong crystal-specular-surface rounded-3xl px-8 py-7 text-center space-y-3 max-w-sm border border-[#6F4E37]/18 dark:border-[#E6E0F0]/18">
+      <div className="mx-auto h-11 w-11 rounded-2xl crystal-mocha-surface flex items-center justify-center shadow-md">
+        <div className="h-5 w-5 rounded-full border-2 border-[#E6E0F0]/35 border-t-[#E6E0F0] animate-spin" />
+      </div>
+      <div className="space-y-1">
+        <p className="font-editorial text-lg font-semibold text-[#2C1E15] dark:text-[#F5F2F8]">
+          RESTORA Crystal Concierge
+        </p>
+        <p className="text-xs text-[var(--role-text-muted)]">
+          Preparing curated hospitality views and live data…
+        </p>
+      </div>
+      <div className="h-1.5 w-36 mx-auto rounded-full crystal-shimmer" />
     </div>
   </div>
 );

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -21,6 +21,8 @@ import { useOrderTracking } from '../hooks/useOrderTracking';
 import { useTheme, type RoleThemeKey } from '../hooks/useTheme';
 import { resolveActiveNavId } from '../lib/navigationMatcher';
 import { filterPortalQuickLinks } from '../lib/reservationWizard';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import type { NotificationItem } from '../types';
 
 export interface RoleNavItem {
   label: string;
@@ -143,8 +145,10 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
 
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { profile, role, signOut } = useAuth();
+  const { user, profile, role, signOut } = useAuth();
   const { notifications: liveNotifications } = useOrderTracking();
+  const [dbNotifications, setDbNotifications] = useState<NotificationItem[]>([]);
+  const notifChannelSuffix = useId().replace(/:/g, '');
   const demoAllowed = isDemoModeEnabled();
   const { mode, toggleMode, setRoleTheme } = useTheme();
   const { toast } = useToast();
@@ -152,6 +156,50 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
   useEffect(() => {
     setRoleTheme(roleTheme);
   }, [roleTheme, setRoleTheme]);
+
+  // Subscribe to real-time Supabase user notifications whenever live backend auth is active
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !user?.id) {
+      setDbNotifications([]);
+      return;
+    }
+    let active = true;
+    const client = supabase;
+
+    client
+      .from('notifications')
+      .select('id, user_id, restaurant_id, type, title, message, metadata, is_read, created_at')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+      .limit(15)
+      .then(({ data }) => {
+        if (active && data) {
+          setDbNotifications(data as NotificationItem[]);
+        }
+      });
+
+    const channel = client
+      .channel(`role-notifications:${user.id}:${notifChannelSuffix}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${user.id}`,
+        },
+        (payload) => {
+          const item = payload.new as NotificationItem;
+          setDbNotifications((prev) => [item, ...prev.slice(0, 19)]);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      void client.removeChannel(channel);
+    };
+  }, [notifChannelSuffix, user?.id]);
 
   // Close popovers on outside click or Escape
   useEffect(() => {
@@ -188,21 +236,34 @@ export const RoleShellLayout: React.FC<RoleShellLayoutProps> = ({
     }))
   );
   const activeNav = navItems.find((item) => item.to === activeNavId);
-  const sampleNotifications = useMemo(
-    () =>
-      demoAllowed
-        ? PORTAL_NOTIFICATIONS[roleTheme]
-        : liveNotifications.map((n) => ({
-            id: n.id,
-            title: n.title,
-            message: n.description,
-            time: new Date(n.timestamp).toLocaleTimeString('en-IN', {
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
-          })),
-    [demoAllowed, liveNotifications, roleTheme]
-  );
+  const sampleNotifications = useMemo(() => {
+    if (isSupabaseConfigured && user?.id) {
+      const mappedDb = dbNotifications.map((n) => ({
+        id: n.id,
+        title: n.title,
+        message: n.message,
+        time: new Date(n.created_at).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      }));
+      if (mappedDb.length > 0) return mappedDb;
+    }
+
+    const mappedTracked = liveNotifications.map((n) => ({
+      id: n.id,
+      title: n.title,
+      message: n.description,
+      time: new Date(n.timestamp).toLocaleTimeString('en-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    }));
+
+    if (mappedTracked.length > 0) return mappedTracked;
+    if (demoAllowed && !isSupabaseConfigured) return PORTAL_NOTIFICATIONS[roleTheme];
+    return [];
+  }, [dbNotifications, demoAllowed, liveNotifications, roleTheme, user?.id]);
 
   const filteredNavMatches = useMemo(
     () => filterPortalQuickLinks(searchQuery, navItems),
