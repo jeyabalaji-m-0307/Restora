@@ -27,6 +27,7 @@ import {
   MapPin,
   MessageSquare,
   QrCode,
+  Receipt,
   Settings,
   Share2,
   ShieldCheck,
@@ -58,6 +59,7 @@ import {
 } from '../components/crystal';
 import { NightModeCard } from '../components/crystal/NightModeCard';
 import { BusinessIntelligenceCenter } from '../components/analytics/BusinessIntelligenceCenter';
+import { AdminBillingOversightPanel } from '../components/billing/AdminBillingOversightPanel';
 import {
   AdminReviewModerationPanel,
   AdminSupportDeskPanel,
@@ -277,6 +279,7 @@ export const AdminDashboardPage: React.FC = () => {
     { label: 'Review Moderation', to: '/admin/reviews', icon: <MessageSquare className="h-4 w-4" /> },
     { label: 'Platform Offers', to: '/admin/offers', icon: <Tag className="h-4 w-4" /> },
     { label: 'Support Tickets', to: '/admin/support', icon: <LifeBuoy className="h-4 w-4" />, badge: openTicketsCount || undefined },
+    { label: 'Accounts & Billing', to: '/admin/accounts', icon: <Receipt className="h-4 w-4" /> },
     { label: 'Audit & Activity', to: '/admin/audit', icon: <Activity className="h-4 w-4" /> },
     { label: 'Reports', to: '/admin/reports', icon: <FileBarChart className="h-4 w-4" /> },
     { label: 'Analytics', to: '/admin/analytics', icon: <BarChart3 className="h-4 w-4" /> },
@@ -298,6 +301,7 @@ export const AdminDashboardPage: React.FC = () => {
     if (pathname.startsWith('/admin/reviews')) return 'reviews';
     if (pathname.startsWith('/admin/offers')) return 'offers';
     if (pathname.startsWith('/admin/support')) return 'support';
+    if (pathname.startsWith('/admin/accounts')) return 'accounts';
     if (pathname.startsWith('/admin/audit')) return 'audit';
     if (pathname.startsWith('/admin/reports')) return 'reports';
     if (pathname.startsWith('/admin/analytics')) return 'analytics';
@@ -1273,6 +1277,13 @@ export const AdminDashboardPage: React.FC = () => {
 
       {/* SUPPORT TICKETS DESK */}
       {section === 'support' && <AdminSupportDeskPanel />}
+
+      {/* PLATFORM ACCOUNTS & INDIAN GST OVERSIGHT */}
+      {section === 'accounts' && (
+        <AdminBillingOversightPanel
+          restaurants={restaurants.map((r) => ({ id: r.id, name: r.name, city: r.city }))}
+        />
+      )}
 
       {/* AUDIT & UNIFIED ACTIVITY TIMELINE */}
       {section === 'audit' && (

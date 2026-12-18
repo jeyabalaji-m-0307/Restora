@@ -55,6 +55,11 @@ export default defineConfig(() => {
                 test: /[\\/]node_modules[\\/](recharts|d3-|victory-vendor)[\\/]/,
               },
               {
+                name: 'vendor-pdf',
+                priority: 28,
+                test: /[\\/]node_modules[\\/](jspdf|fflate|fast-png|iobuffer)[\\/]/,
+              },
+              {
                 name: 'vendor-motion',
                 priority: 25,
                 test: /[\\/]node_modules[\\/](motion|framer-motion)[\\/]/,

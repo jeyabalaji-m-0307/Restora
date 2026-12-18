@@ -4,9 +4,12 @@ import {
   CheckCircle2,
   CreditCard,
   Download,
+  FileText,
+  Lock,
   Plus,
   Printer,
   Receipt,
+  Send,
   Split,
   Users,
 } from 'lucide-react';
@@ -37,10 +40,27 @@ import {
   type SplitBillMode,
 } from '../../services/ecosystem/ecosystemRules';
 import type { DemoPaymentRecord, DemoPaymentStatus } from '../../services/payments/paymentRules';
+import { useAuth } from '../../hooks/useAuth';
+import { useGstBilling } from '../../hooks/useGstBilling';
+import { formatPaiseINR, type GstInvoiceRecord } from '../../services/gst/gstCalculator';
+import { downloadGstInvoicePdf } from '../../services/gst/gstInvoicePdf';
+import { SHOWCASE_DEFAULT_RESTAURANT_ID } from '../../services/gst/gstShowcaseData';
+import { GstBillComposer } from '../billing/GstBillComposer';
+import { GstInvoiceModal } from '../billing/GstInvoiceModal';
+import { Badge, Button } from '../ui';
 
 export const SmartBillingCenter: React.FC = () => {
   const { toast } = useToast();
+  const { role } = useAuth();
   const { orders } = useOrderTracking();
+  const {
+    invoices,
+    getSettingsForRestaurant,
+    createDraftInvoice,
+    submitInvoiceForReview,
+    finalizeInvoice,
+    recordInvoicePayment,
+  } = useGstBilling();
   const {
     bills,
     updateBillSplitMode,
@@ -57,6 +77,8 @@ export const SmartBillingCenter: React.FC = () => {
     updateDemoPaymentStatus,
   } = useCustomerPayments();
 
+  const [deskMode, setDeskMode] = useState<'gst_queue' | 'gst_composer' | 'split_pos'>('gst_queue');
+  const [previewGstInv, setPreviewGstInv] = useState<GstInvoiceRecord | null>(null);
   const [selectedBillId, setSelectedBillId] = useState(bills[0]?.id ?? '');
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [selectedSharedReceipt, setSelectedSharedReceipt] = useState<DemoPaymentRecord | null>(null);
@@ -168,17 +190,54 @@ export const SmartBillingCenter: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#6F4E37] dark:text-[#E6E0F0]">
-            POS &amp; Table Settlement
+            POS, Indian GST &amp; Table Settlement Desk
           </p>
           <h2 className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-            Smart Billing &amp; Split Payments
+            Smart Billing &amp; GST Invoicing
           </h2>
           <p className="text-xs text-[var(--role-text-muted)]">
-            Simulated payment settlement — no real card or UPI gateway is charged.
+            Create draft GST bills, verify tax slabs, collect payments, and submit for Owner finalization.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {activeBill && totals && (
+            <CrystalSecondaryButton
+              size="sm"
+              onClick={() => {
+                void createDraftInvoice({
+                  restaurantId: SHOWCASE_DEFAULT_RESTAURANT_ID,
+                  buyerName: activeBill.participants[0]?.name || 'Table Guest',
+                  tableNumber: activeBill.tableNumber,
+                  orderNumber: activeBill.billNumber,
+                  lines: activeBill.items.map((it) => ({
+                    description: it.name,
+                    hsn_sac: '996331',
+                    quantity: it.quantity,
+                    unit_rate_paise: Math.round(it.unitPriceInr * 100),
+                    gst_rate: activeBill.taxRate * 100,
+                    supply_category: 'food' as const,
+                  })),
+                  invoiceDiscountPaise: Math.round(totals.discountInr * 100),
+                  submitForReview: true,
+                  isSample: true,
+                }).then((res) => {
+                  if (res.ok && res.invoice) {
+                    setDeskMode('gst_queue');
+                    setPreviewGstInv(res.invoice);
+                    toast({
+                      title: `Draft GST Bill ${res.invoice.invoice_number} created`,
+                      description: 'Ready for Staff verification / Owner approval.',
+                      variant: 'success',
+                    });
+                  }
+                });
+              }}
+              leftIcon={<FileText className="h-4 w-4" />}
+            >
+              Convert Active Table to GST Bill
+            </CrystalSecondaryButton>
+          )}
           {activeBill && totals && (
             <CrystalSecondaryButton
               size="sm"
@@ -223,6 +282,172 @@ export const SmartBillingCenter: React.FC = () => {
           </CrystalPrimaryButton>
         </div>
       </div>
+
+      {/* Staff Billing Mode Switcher */}
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: 'gst_queue' as const, label: `GST Invoices & Pending (${invoices.length})` },
+          { id: 'gst_composer' as const, label: 'New GST Bill (POS Composer)' },
+          { id: 'split_pos' as const, label: `Table Split POS (${bills.length})` },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setDeskMode(tab.id)}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              deskMode === tab.id
+                ? 'bg-[#6F4E37] text-white border-transparent shadow-sm'
+                : 'bg-white/60 dark:bg-white/[0.05] border-black/10 dark:border-white/10 text-[#2C1E15] dark:text-[#F4F1F8]'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {deskMode === 'gst_composer' && (
+        <GstBillComposer
+          restaurantId={SHOWCASE_DEFAULT_RESTAURANT_ID}
+          actorMode={role === 'super_admin' ? 'admin' : role === 'restaurant_owner' ? 'owner' : 'staff'}
+          onInvoiceCreated={(inv) => {
+            setPreviewGstInv(inv);
+            setDeskMode('gst_queue');
+          }}
+        />
+      )}
+
+      {deskMode === 'gst_queue' && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-[#6F4E37]/20 bg-[#E6E0F0]/50 dark:bg-white/[0.05] px-3.5 py-2.5 text-xs flex items-center gap-2 text-[#2C1E15] dark:text-[#F4F1F8]">
+            <Lock className="h-4 w-4 text-[#6F4E37] shrink-0" />
+            <span>
+              <strong>Staff Role Guard Active:</strong> Staff can draft bills, collect payments, and submit for Owner approval. GST registration settings, sequential numbers, and finalized invoices cannot be altered by Staff.
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3">
+            {invoices.map((inv) => {
+              const cfg = getSettingsForRestaurant(inv.restaurant_id);
+              const isLocked = ['issued', 'corrected_by_note', 'cancelled'].includes(inv.invoice_status);
+              return (
+                <GlassCard key={inv.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-extrabold text-[#6F4E37] dark:text-[#E6E0F0]">
+                        {inv.invoice_number}
+                      </span>
+                      {inv.is_sample && <Badge variant="warning">SAMPLE</Badge>}
+                      <Badge
+                        variant={
+                          inv.invoice_status === 'issued'
+                            ? 'forest'
+                            : inv.invoice_status === 'pending_review'
+                              ? 'warning'
+                              : 'neutral'
+                        }
+                      >
+                        {inv.invoice_status.replace(/_/g, ' ').toUpperCase()}
+                      </Badge>
+                      <Badge variant={inv.payment_status === 'paid' ? 'forest' : 'neutral'}>
+                        {inv.payment_status.replace(/_/g, ' ').toUpperCase()}
+                      </Badge>
+                    </div>
+                    <p className="text-sm font-bold text-[#2C1E15] dark:text-[#F4F1F8]">
+                      {inv.buyer_name} · Table {inv.table_number || 'Walk-in'}
+                    </p>
+                    <p className="text-xs text-[var(--role-text-muted)]">
+                      Taxable {formatPaiseINR(inv.taxable_value_paise)} · GST{' '}
+                      {formatPaiseINR(inv.cgst_paise + inv.sgst_paise + inv.igst_paise)} ·{' '}
+                      <strong className="text-[#2C1E15] dark:text-white">
+                        Grand {formatPaiseINR(inv.grand_total_paise)}
+                      </strong>{' '}
+                      (Due: {formatPaiseINR(inv.balance_due_paise)})
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setPreviewGstInv(inv)}
+                      leftIcon={<FileText className="h-3.5 w-3.5" />}
+                    >
+                      Preview A4
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        downloadGstInvoicePdf(inv, cfg);
+                        toast({ title: `Downloaded PDF for ${inv.invoice_number}`, variant: 'success' });
+                      }}
+                      leftIcon={<Download className="h-3.5 w-3.5" />}
+                    >
+                      PDF
+                    </Button>
+                    {!isLocked && inv.invoice_status === 'draft' && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          void submitInvoiceForReview(inv.id).then((r) => {
+                            if (r.ok) {
+                              toast({
+                                title: `${inv.invoice_number} submitted for Owner review`,
+                                variant: 'success',
+                              });
+                            }
+                          });
+                        }}
+                        leftIcon={<Send className="h-3.5 w-3.5" />}
+                      >
+                        Send for Owner Review
+                      </Button>
+                    )}
+                    {!isLocked && !cfg.require_owner_approval_before_issue && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          void finalizeInvoice(inv.id).then((r) => {
+                            if (r.ok) toast({ title: 'Finalized sequential GST invoice', variant: 'success' });
+                            else toast({ title: r.error || 'Owner approval required', variant: 'error' });
+                          });
+                        }}
+                        leftIcon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                      >
+                        Issue Invoice
+                      </Button>
+                    )}
+                    {inv.balance_due_paise > 0 && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          void recordInvoicePayment({
+                            invoiceId: inv.id,
+                            amountPaise: inv.balance_due_paise,
+                            paymentMethod: 'UPI Counter',
+                            paymentReference: `UPI-STF-${Date.now().toString().slice(-4)}`,
+                          }).then((r) => {
+                            if (r.ok) toast({ title: 'Payment settled cleanly', variant: 'success' });
+                          });
+                        }}
+                        leftIcon={<Banknote className="h-3.5 w-3.5" />}
+                      >
+                        Collect {formatPaiseINR(inv.balance_due_paise)}
+                      </Button>
+                    )}
+                  </div>
+                </GlassCard>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {deskMode === 'split_pos' && (
+      <>
 
       {/* Active Bills Selector */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -716,6 +941,17 @@ export const SmartBillingCenter: React.FC = () => {
           </div>
         )}
       </GlassModal>
+
+      </>
+      )}
+
+      {/* GST Invoice A4 Preview Modal */}
+      <GstInvoiceModal
+        invoice={previewGstInv}
+        settings={previewGstInv ? getSettingsForRestaurant(previewGstInv.restaurant_id) : null}
+        isOpen={Boolean(previewGstInv)}
+        onClose={() => setPreviewGstInv(null)}
+      />
 
       {/* Shared Transaction Receipt Modal */}
       <TransactionReceiptModal

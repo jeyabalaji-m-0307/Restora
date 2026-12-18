@@ -8,6 +8,7 @@ import {
   Clock,
   CreditCard,
   Edit3,
+  FileText,
   QrCode,
   ShoppingBag,
   Sparkles,
@@ -31,7 +32,15 @@ import {
   QuickOrderFoodModal,
 } from '../../components/orders/OrderStatusCard';
 import { DigitalBookingPassModal } from '../../components/reservations/DigitalBookingPassModal';
+import { GstInvoiceModal } from '../../components/billing/GstInvoiceModal';
 import { useToast } from '../../components/ui';
+import { useGstBilling } from '../../hooks/useGstBilling';
+import {
+  buildGstQrVerificationPayload,
+  calculateGstInvoiceTotals,
+  inrToPaise,
+  type GstInvoiceRecord,
+} from '../../services/gst/gstCalculator';
 import { isDemoModeEnabled } from '../../config/environment';
 import type { DemoReservation } from '../../data/indianDemoData';
 import { useLiveCatalog } from '../../hooks/useLiveCatalog';
@@ -52,6 +61,7 @@ export const MyBookingsPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
   const { restaurants } = useLiveCatalog();
+  const { getSettingsForRestaurant, invoices } = useGstBilling();
   const {
     bookings,
     orders,
@@ -66,6 +76,7 @@ export const MyBookingsPage: React.FC = () => {
   const [orderingForBooking, setOrderingForBooking] = useState<DemoReservation | null>(null);
   const [passBooking, setPassBooking] = useState<DemoReservation | null>(null);
   const [editingBooking, setEditingBooking] = useState<DemoReservation | null>(null);
+  const [selectedGstInvoice, setSelectedGstInvoice] = useState<GstInvoiceRecord | null>(null);
   const [editDate, setEditDate] = useState('');
   const [editTime, setEditTime] = useState('');
   const [editPartySize, setEditPartySize] = useState('2');
@@ -486,6 +497,122 @@ export const MyBookingsPage: React.FC = () => {
                       <QrCode className="h-3.5 w-3.5" />
                       QR Menu
                     </Link>
+                    <span className="text-[var(--role-text-muted)]">·</span>
+                    <button
+                      type="button"
+                      data-testid={`view-gst-bill-${booking.id}`}
+                      onClick={() => {
+                        const existing = invoices.find(
+                          (inv) =>
+                            inv.reservation_id === booking.id ||
+                            (linkedOrder && inv.order_number === linkedOrder.orderNumber)
+                        );
+                        if (existing) {
+                          setSelectedGstInvoice(existing);
+                          return;
+                        }
+                        const settings = getSettingsForRestaurant(booking.restaurantId);
+                        const lines =
+                          linkedOrder && linkedOrder.items.length > 0
+                            ? linkedOrder.items.map((it, idx) => ({
+                                id: `bk-it-${idx}`,
+                                description: it.name,
+                                hsn_sac: '996331',
+                                quantity: it.quantity,
+                                unit_rate_paise: inrToPaise(it.unitPriceInr),
+                                gst_rate:
+                                  settings.gst_registration_status === 'unregistered' ||
+                                  settings.gst_registration_status === 'composition'
+                                    ? 0
+                                    : settings.default_cgst_rate + settings.default_sgst_rate,
+                                supply_category: 'food' as const,
+                              }))
+                            : [
+                                {
+                                  id: `bk-res-${booking.id}`,
+                                  description: `Table ${booking.tableNumber} Dining Reservation (${booking.partySize} guests)`,
+                                  hsn_sac: '996332',
+                                  quantity: 1,
+                                  unit_rate_paise: 0,
+                                  gst_rate: 18,
+                                  supply_category: 'table_reservation' as const,
+                                },
+                              ];
+                        const calc = calculateGstInvoiceTotals({
+                          settings,
+                          lines,
+                          applyRoundOff: true,
+                        });
+                        const previewInv: GstInvoiceRecord = {
+                          id: `preview-${booking.id}`,
+                          restaurant_id: booking.restaurantId,
+                          order_id: linkedOrder?.id || null,
+                          reservation_id: booking.id,
+                          customer_profile_id: null,
+                          created_by: null,
+                          approved_by: null,
+                          parent_invoice_id: null,
+                          invoice_number: linkedOrder?.orderNumber || booking.bookingCode,
+                          invoice_type: calc.invoiceType,
+                          invoice_status: linkedOrder ? 'draft' : 'draft',
+                          payment_status: 'unpaid',
+                          financial_year: settings.financial_year,
+                          invoice_date: booking.date,
+                          place_of_supply_state: calc.placeOfSupplyState,
+                          place_of_supply_code: calc.placeOfSupplyCode,
+                          supply_type: calc.supplyType,
+                          reverse_charge: settings.reverse_charge_applicable,
+                          seller_legal_name: settings.legal_business_name || booking.restaurantName,
+                          seller_trade_name: settings.trade_name || booking.restaurantName,
+                          seller_gstin: settings.gstin,
+                          seller_address: settings.registered_address,
+                          seller_state: settings.state,
+                          seller_state_code: settings.state_code,
+                          seller_gst_status: settings.gst_registration_status,
+                          seller_gst_verified: settings.is_gst_verified,
+                          buyer_name: booking.guestName,
+                          buyer_email: booking.guestPhone ? null : booking.guestEmail,
+                          buyer_phone: booking.guestPhone || null,
+                          buyer_gstin: null,
+                          table_number: booking.tableNumber,
+                          order_number: linkedOrder?.orderNumber || booking.bookingCode,
+                          staff_name: null,
+                          subtotal_paise: calc.subtotalPaise,
+                          discount_paise: calc.discountPaise,
+                          taxable_value_paise: calc.taxableValuePaise,
+                          cgst_paise: calc.cgstPaise,
+                          sgst_paise: calc.sgstPaise,
+                          igst_paise: calc.igstPaise,
+                          service_charge_paise: calc.serviceChargePaise,
+                          table_charge_paise: calc.tableChargePaise,
+                          table_gst_paise: calc.tableGstPaise,
+                          round_off_paise: calc.roundOffPaise,
+                          grand_total_paise: calc.grandTotalPaise,
+                          amount_paid_paise: 0,
+                          balance_due_paise: calc.grandTotalPaise,
+                          payment_method: null,
+                          payment_reference: null,
+                          tax_rate_summary: calc.taxRateSummary,
+                          e_invoice_irn: null,
+                          e_invoice_status: 'not_applicable',
+                          e_way_bill_number: null,
+                          qr_payload: null,
+                          notes: 'Live GST bill estimate generated from reservation & order items.',
+                          rejection_reason: null,
+                          is_sample: true,
+                          finalized_at: null,
+                          created_at: new Date().toISOString(),
+                          updated_at: new Date().toISOString(),
+                          items: calc.items,
+                        };
+                        previewInv.qr_payload = buildGstQrVerificationPayload(previewInv);
+                        setSelectedGstInvoice(previewInv);
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-bold text-[#6F4E37] dark:text-[#E6E0F0] hover:underline cursor-pointer"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      GST Bill (PDF)
+                    </button>
                     {(booking.status === 'confirmed' || booking.status === 'pending') && (
                       <>
                         <span className="text-[var(--role-text-muted)]">·</span>
@@ -617,6 +744,16 @@ export const MyBookingsPage: React.FC = () => {
         booking={passBooking}
         isOpen={Boolean(passBooking)}
         onClose={() => setPassBooking(null)}
+      />
+
+      {/* Customer GST Invoice & A4 PDF Preview */}
+      <GstInvoiceModal
+        invoice={selectedGstInvoice}
+        settings={
+          selectedGstInvoice ? getSettingsForRestaurant(selectedGstInvoice.restaurant_id) : null
+        }
+        isOpen={Boolean(selectedGstInvoice)}
+        onClose={() => setSelectedGstInvoice(null)}
       />
 
       {/* Quick Order Food Modal */}

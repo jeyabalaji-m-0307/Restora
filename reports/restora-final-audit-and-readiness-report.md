@@ -214,3 +214,42 @@ All core codebase, theme, motion, luxury typography, next-generation discovery/c
 | Interactive Live Hosted Login & End-to-End GUI Form Flow in Chrome | **NOT TESTED** | Headless Chrome script tested built `dist/` views, responsiveness, and theme switching locally; full multi-role login/form click-through against live hosted HTTPS was verified at API/DB/RLS level via `e2e_workflows_a_to_f.mjs` (`12/12` PASS) rather than live Chrome form entry. |
 | Embedded Google Maps JS Tiles (`/direction`) | **BLOCKED** | `VITE_GOOGLE_MAPS_API_KEY` empty (`len=0`) in `.env.local` (external Directions URLs pass). |
 | Commercial Payment Settlement / Transactional Email / Leaked Password Dashboard Toggle / Custom `*.restora.in` DNS | **BLOCKED** / **NOT TESTED** | Requires Razorpay merchant keys (`RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET`), `RESEND_API_KEY`, Supabase Auth dashboard HIBP toggle, `GEMINI_API_KEY` (optional for AI LLM vs DB grounded fallback), and `*.restora.in` DNS verification. |
+
+---
+
+## M. Indian GST Billing, Multi-Page A4 Selectable-Text PDF Invoice & Accounting Ecosystem Addendum
+
+### 1. Implemented Architecture & Database Synchronization
+- **Supabase Migration**: Added `RESTORA/supabase/migrations/025_indian_gst_billing_and_accounting.sql` (plus `revoke_anon_finalize_gst_invoice`), applied to live `viyvjeqwltxgrkqjhuuu`:
+  - Extended `public.menu_items` (`hsn_sac`, `gst_rate`, `tax_classification`, `is_tax_inclusive`, `discount_eligible`, `customization_options`, `addon_options`) and `public.restaurant_tables` (`indoor_outdoor`, `reservation_charge_cents`, `minimum_spend_cents`, `booking_deposit_cents`, `charge_sac_code`, `charge_gst_rate`).
+  - Added `public.business_gst_settings`, `public.gst_invoices`, `public.gst_invoice_items` (immutable historical snapshots), `public.business_expenses` (explicit Input Tax Credit eligibility toggle), `public.accounting_ledger_entries` (double-entry books: Sales Register, Purchase Register, Expense Register, Cash Book, Bank Book, Customer Ledger, Supplier Ledger, GST Liability), and `public.invoice_audit_events`.
+  - Added `protect_gst_invoice_write()` and `protect_issued_invoice_items()` immutability & role-guard triggers plus atomic `finalize_gst_invoice(uuid, text)` sequential invoice numbering & balanced ledger posting RPC (with `anon` execution explicitly revoked).
+  - RLS verified on **`61/61`** public tables (`auth_rls_initplan = 0`, `multiple_permissive_policies = 0`, `unindexed_foreign_keys = 0`).
+- **Pure GST Engine & Multi-Page A4 PDF (`src/services/gst/`)**:
+  - `src/services/gst/gstCalculator.ts`: integer-paise calculation supporting intra-state `CGST + SGST` vs inter-state `IGST`, `tax-inclusive` extraction vs `tax-exclusive`, pre-tax discounts, unregistered/composition `Bill of Supply` (`0% GST`), `validateGstin()` mod-36 checksum & Indian state lookup (`36` states/UTs), Credit/Debit Note ceiling validation, `amountInWordsINR()`, QR payload generation, and GSTR-1/3B ITC accounting aggregators.
+  - `src/services/gst/gstShowcaseData.ts`: explicitly labelled `SAMPLE DATA` (`is_sample: true`) isolated via toggle/reset/clear controls, shipping the exact 12 Indian dishes (`Idli (2 pieces)` ₹40 to `Chicken Biryani` ₹240) and 8 smart tables (`T01` ₹0 to `T08` ₹399 SAC `996332`) without fabricating verified GSTINs or IRNs.
+  - `src/services/gst/gstInvoicePdf.ts`: lazy-loaded real `jsPDF` (`jspdf@^4.2.1`) multi-page A4 selectable-text PDF engine generating `TAX INVOICE`, `BILL OF SUPPLY`, `GST CREDIT NOTE`, `GST DEBIT NOTE`, `PAYMENT RECEIPT`, `PROFORMA / DRAFT ESTIMATE`, plus `downloadFinancialReportPdf()`, UTF-8 BOM CSV export, and `.xls` Excel export.
+  - `src/services/gst/gstBillingService.ts` & `src/hooks/useGstBilling.tsx`: unified context wired into `src/App.tsx` with Supabase Realtime subscriptions.
+- **Portal Integrations**:
+  - Customer (`CheckoutPage.tsx`, `TransactionReceiptModal.tsx`, `MyBookings.tsx`, `MultiStepReservationPanel.tsx`): dynamic business GST calculation (no hardcoded global rate or silent table/service fees), live GST bill preview modals, A4 PDF download/print/share.
+  - Staff (`SmartBillingCenter.tsx` `/staff/billing`): `New GST Bill (POS Composer)`, `GST Invoices & Pending` queue with role guard blocking Staff from altering GST settings, numbering prefixes, or finalized invoices, plus collection receipts & split POS.
+  - Owner (`OwnerDashboardPage.tsx` -> `/owner/accounts` rendering `OwnerAccountsPortal.tsx`, `OwnerAccountsTab`, `ExpensesAndLedgersPanel.tsx`, `GstSettingsAndPricingPanel.tsx`): full 14-view `Accounts & Billing` hub covering Billing Dashboard, New Bill, Running Bills, Pending Approval, Invoice History (with Credit/Debit Notes), GSTR-1/3B Reports, Sales Register, Purchase Register, Expense Management with explicit ITC toggle, Payment & Refund Reconciliation, Customer/Supplier Ledgers, Daily Closing / P&L Financial Reports, and Business GST / Menu / Table Pricing Settings.
+  - Admin (`AdminDashboardPage.tsx` -> `/admin/accounts` rendering `AdminBillingOversightPanel.tsx`): cross-property GST verification matrix, invoice monitor, audit trail, sample reset/clear controls, and global CSV/PDF export.
+
+### 2. Final Verification Results (2026-12-18)
+
+| Verification Check | Classification | Observed Evidence |
+|---|---|---|
+| TypeScript Lint (`npm run lint`) | **PASS** | `tsc --noEmit` exited `0` (`0` errors). |
+| Unit & PDF Verification (`npx tsx --test` across `24` suites) | **PASS** | `202/202` passed (`0` failed, `0` skipped), including `10/10` Indian GST & real multi-page A4 `jsPDF` binary/selectable-text tests in `gstCalculator.test.ts`. |
+| Route SSR Render (`ssr_all_routes.tsx`) | **PASS** | `41/41` routes rendered cleanly (`failed=0`), including `/staff/billing`, `/owner/accounts`, `/admin/accounts`. |
+| Portal & Auth SSR (`ssr_smoke.tsx`) | **PASS** | `9/9` `RENDER OK` across Admin/Owner/Staff/Customer portals. |
+| Live Ops Shapes (`verify_live_ops_shapes.ts`) | **PASS** | `5/5` virtual layouts & `5` KDS order stages verified cleanly. |
+| Live Supabase E2E Workflows A–H (`e2e_workflows_a_to_f.mjs`) | **PASS** | Auth + Workflows A–H exited `0` against `viyvjeqwltxgrkqjhuuu` (Workflow H proved cross-tenant Staff RLS block `crossTenantBlocked=true`, Owner approval block `staffBlocked=true`, atomic RPC issue `E2E/2026-27/0001`, staff tamper block `tamperBlocked=true`, and balanced `debits=25200 == credits=25200`). |
+| DB Immutability Trigger Probe (`execute_sql` rollback check) | **PASS** | Confirmed `protect_gst_invoice_write()` blocks both `UPDATE` and `DELETE` (`upd_blocked=t, del_blocked=t`) on issued non-sample invoices. |
+| Live DB Counts & RLS (`execute_sql`) | **PASS** | `61/61` public tables RLS-enabled; zero test pollution (`hotels=5`, `restaurants=5`, `reservations=5`, `orders=5`, `reviews=5`, `gst_invoices=0`, `ledger_entries=0`, `seed_manifest=227`). |
+| Production Bundle (`npm run build`, `vite v8.4.3`) | **PASS** | Built in `6.27s` with lazy `vendor-pdf` (`400.24 kB`) & `GstInvoiceModal` (`43.38 kB`). |
+| Headless Google Chrome 159 QA (`headless_chrome_qa.mjs` on `dist/`) | **PASS** | `13/13` Desktop `1440×900` routes (incl. `/owner/accounts`, `/admin/accounts`, `/staff/billing`, `/my-bookings`, `/checkout`), theme toggle, Laptop (`1280×800`), Tablet (`768×1024`), Mobile (`390×844`) passed (`overflowX=false`, `EXCEPTIONS=0`, `CONSOLE_ERRORS=0`). |
+| Firebase Hosting Deploy (`restora-8a4b9`) & Live HTTPS | **PASS** | `100` files deployed (`50` uploaded) to `https://restora-8a4b9.web.app`; verified live HTTPS `200 OK` across `/`, `/my-bookings`, `/checkout`, `/staff/billing`, `/owner/accounts`, `/admin/accounts`, `GstInvoiceModal-gW8K1mfG.js`, and `vendor-pdf-6xWPJaW5.js`. |
+| Authenticated Interactive PDF Button Click on Live Hosted Site | **NOT TESTED** | Real multi-page A4 `jsPDF` binary & selectable text generation verified via Node unit test (`gstCalculator.test.ts`), while headless Chrome GUI verified built SPA views unauthenticated; live authenticated Chrome click-through of owner/staff GST UI requires signed-in browser session. |
+| External Government IRP E-Invoice / Commercial Razorpay Gateway / Google Maps JS Tiles | **BLOCKED** / **NOT TESTED** | Real NIC E-Invoice IRP credentials, Razorpay merchant secrets, and `VITE_GOOGLE_MAPS_API_KEY` are external account prerequisites (never fabricated). |

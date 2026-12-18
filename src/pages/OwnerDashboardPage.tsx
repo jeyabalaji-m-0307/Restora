@@ -20,6 +20,7 @@ import {
   Plus,
   QrCode,
   Receipt,
+  Scale,
   Settings,
   ShieldAlert,
   Sparkles,
@@ -43,6 +44,8 @@ import {
 } from '../components/crystal';
 import { NightModeCard } from '../components/crystal/NightModeCard';
 import { BusinessIntelligenceCenter } from '../components/analytics/BusinessIntelligenceCenter';
+import { OwnerAccountsPortal } from '../components/billing/OwnerAccountsPortal';
+import { SHOWCASE_DEFAULT_RESTAURANT_ID } from '../services/gst/gstShowcaseData';
 import { DemandForecastAndMenuIntel } from '../components/operations/DemandForecastAndMenuIntel';
 import { EventManagementPanel } from '../components/operations/EventManagementPanel';
 import { IncidentAndActivityCenter } from '../components/operations/IncidentAndActivityCenter';
@@ -265,6 +268,7 @@ export const OwnerDashboardPage: React.FC = () => {
     { label: 'Orders', to: '/owner/orders', icon: <ClipboardList className="h-4 w-4" />, badge: orders.length },
     { label: 'Kitchen Display (KDS)', to: '/owner/kitchen', icon: <ChefHat className="h-4 w-4" /> },
     { label: 'Payments', to: '/owner/payments', icon: <CreditCard className="h-4 w-4" />, badge: payments.length },
+    { label: 'Accounts & Billing', to: '/owner/accounts', icon: <Scale className="h-4 w-4" /> },
     { label: 'Smart Billing', to: '/owner/billing', icon: <Receipt className="h-4 w-4" /> },
     { label: 'Offers & Promos', to: '/owner/offers', icon: <Tag className="h-4 w-4" /> },
     { label: 'Staff Command', to: '/owner/staff', icon: <Users className="h-4 w-4" /> },
@@ -292,6 +296,7 @@ export const OwnerDashboardPage: React.FC = () => {
     if (pathname.startsWith('/owner/orders')) return 'orders';
     if (pathname.startsWith('/owner/kitchen')) return 'kitchen';
     if (pathname.startsWith('/owner/payments')) return 'payments';
+    if (pathname.startsWith('/owner/accounts') || pathname.startsWith('/owner/gst-reports')) return 'accounts';
     if (pathname.startsWith('/owner/billing')) return 'billing';
     if (pathname.startsWith('/owner/offers')) return 'offers';
     if (pathname.startsWith('/owner/staff')) return 'staff';
@@ -902,6 +907,14 @@ export const OwnerDashboardPage: React.FC = () => {
 
       {/* PAYMENTS ANALYTICS & DEMO REFUND DASHBOARD */}
       {section === 'payments' && <OwnerPaymentsDashboard />}
+
+      {/* ACCOUNTS, INDIAN GST BILLING & LEDGERS */}
+      {section === 'accounts' && (
+        <OwnerAccountsPortal
+          restaurantId={activeRestaurantId || SHOWCASE_DEFAULT_RESTAURANT_ID}
+          restaurantName={venueName || ownerRestaurants[0]?.name || 'Coromandel Spice Salon'}
+        />
+      )}
 
       {/* SMART BILLING & SPLIT PAYMENTS */}
       {section === 'billing' && <SmartBillingCenter />}
