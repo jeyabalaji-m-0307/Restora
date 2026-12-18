@@ -24,24 +24,22 @@ import {
   LiquidGlassTabs,
 } from '../../components/crystal';
 import { HOSPITALITY_GROUPS } from '../../data/globalHospitalityNetworkData';
-import { LUXURY_HOTELS } from '../../data/luxuryHotelsData';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import {
   buildPartnerGroupPortfolio,
   formatInternationalPhone,
   formatMockCurrencyDisplay,
   formatPropertyLocalTime,
 } from '../../services/globalNetwork/globalNetworkRules';
-import { mockPlatformService } from '../../services/mockPlatformService';
 
 export const PartnerPortfolioPage: React.FC = () => {
   const { groupId } = useParams<{ groupId?: string }>();
   const navigate = useNavigate();
-
-  const restaurants = useMemo(() => mockPlatformService.getApprovedRestaurants(), []);
+  const { restaurants, hotels } = useLiveCatalog();
 
   const portfolio = useMemo(
-    () => buildPartnerGroupPortfolio(groupId, LUXURY_HOTELS, restaurants, HOSPITALITY_GROUPS),
-    [groupId, restaurants]
+    () => buildPartnerGroupPortfolio(groupId, hotels, restaurants, HOSPITALITY_GROUPS),
+    [groupId, hotels, restaurants]
   );
 
   const { group } = portfolio;

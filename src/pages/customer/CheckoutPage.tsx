@@ -32,6 +32,7 @@ import { useToast } from '../../components/ui';
 import { formatINR } from '../../data/indianDemoData';
 import { useAuth } from '../../hooks/useAuth';
 import { useCustomerPayments } from '../../hooks/useCustomerPayments';
+import { useGstBilling } from '../../hooks/useGstBilling';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestoraEcosystem } from '../../hooks/useRestoraEcosystem';
 import { computeIndiaGstBreakdown, livePlatformService } from '../../services/livePlatformService';
@@ -72,6 +73,8 @@ export const CheckoutPage: React.FC = () => {
   const { orders, bookings } = useOrderTracking();
   const { isAuthenticated, profile } = useAuth();
   const { availablePoints } = useRestoraEcosystem();
+  const { getSettingsForRestaurant, createDraftInvoice, finalizeInvoice, recordInvoicePayment } =
+    useGstBilling();
   const {
     customer,
     savedMethods,
@@ -190,15 +193,32 @@ export const CheckoutPage: React.FC = () => {
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
-  // Compute transparent INR totals
+  // Compute transparent INR totals driven by business GST settings (never hardcoded globally)
+  const gstSettings = useMemo(
+    () => (activeBill ? getSettingsForRestaurant(activeBill.restaurantId) : null),
+    [activeBill, getSettingsForRestaurant]
+  );
+  const effectiveGstRate = useMemo(() => {
+    if (!gstSettings) return 5;
+    if (
+      gstSettings.gst_registration_status === 'unregistered' ||
+      gstSettings.gst_registration_status === 'composition'
+    ) {
+      return 0;
+    }
+    return gstSettings.default_cgst_rate + gstSettings.default_sgst_rate;
+  }, [gstSettings]);
+
   const subtotalInr = useMemo(
     () => (activeBill ? activeBill.items.reduce((sum, it) => sum + it.quantity * it.unitPriceInr, 0) : 0),
     [activeBill]
   );
-  const taxInr = Math.round(subtotalInr * 0.05);
-  const serviceChargeInr = Math.round(subtotalInr * 0.05);
   const discountInr = promoApplied ? Math.min(250, Math.round(subtotalInr * 0.1)) : 0;
-  const finalAmountInr = Math.max(0, subtotalInr + taxInr + serviceChargeInr - discountInr);
+  const taxableAfterDiscountInr = Math.max(0, subtotalInr - discountInr);
+  const taxInr = Math.round((taxableAfterDiscountInr * effectiveGstRate) / 100);
+  // Only charge service fee when explicitly applicable (no silent unconfigured surcharges)
+  const serviceChargeInr = 0;
+  const finalAmountInr = Math.max(0, taxableAfterDiscountInr + taxInr + serviceChargeInr);
 
   const isCashLike = isVenueSettlementProvider(selectedMethod.provider);
 
@@ -232,7 +252,11 @@ export const CheckoutPage: React.FC = () => {
         return;
       }
       setProcessing(true);
-      const gst = computeIndiaGstBreakdown({ subtotalInr, cgstRate: 2.5, sgstRate: 2.5 });
+      const gst = computeIndiaGstBreakdown({
+        subtotalInr: taxableAfterDiscountInr,
+        cgstRate: effectiveGstRate / 2,
+        sgstRate: effectiveGstRate / 2,
+      });
       const mappedMethod =
         selectedMethod.provider.toLowerCase().includes('cash')
           ? 'cash_at_venue'
@@ -416,6 +440,40 @@ export const CheckoutPage: React.FC = () => {
       }
 
       setCompletedRecord(result.record);
+      if (result.record.status === 'paid_demo' && gstSettings) {
+        const matchedOrd = orders.find((o) => o.orderNumber === activeBill.orderId || o.id === activeBill.orderId);
+        const matchedRes = bookings.find((b) => b.bookingCode === activeBill.reservationId || b.id === activeBill.reservationId);
+        void createDraftInvoice({
+          restaurantId: activeBill.restaurantId,
+          orderId: matchedOrd?.id || null,
+          reservationId: matchedRes?.id || null,
+          buyerName: customer.name,
+          buyerEmail: profile?.email || null,
+          tableNumber: activeBill.tableNumber || null,
+          orderNumber: activeBill.orderId || activeBill.reservationId || null,
+          lines: activeBill.items.map((it) => ({
+            description: it.name,
+            hsn_sac: '996331',
+            quantity: it.quantity,
+            unit_rate_paise: Math.round(it.unitPriceInr * 100),
+            gst_rate: effectiveGstRate,
+            supply_category: 'food' as const,
+          })),
+          invoiceDiscountPaise: Math.round(discountInr * 100),
+          submitForReview: gstSettings.require_owner_approval_before_issue,
+          isSample: true,
+        }).then(async (invRes) => {
+          if (invRes.ok && invRes.invoice && !gstSettings.require_owner_approval_before_issue) {
+            await finalizeInvoice(invRes.invoice.id);
+            await recordInvoicePayment({
+              invoiceId: invRes.invoice.id,
+              amountPaise: Math.round(finalAmountInr * 100),
+              paymentMethod: selectedMethod.provider,
+              paymentReference: result.record?.demoTransactionReference || 'DEMO-PAY',
+            });
+          }
+        });
+      }
       toast({
         title:
           result.record.status === 'paid_demo'
@@ -753,13 +811,19 @@ export const CheckoutPage: React.FC = () => {
                   <span className="tabular-nums">{formatINR(subtotalInr)}</span>
                 </div>
                 <div className="flex justify-between text-[var(--role-text-muted)]">
-                  <span>GST (5%)</span>
+                  <span>
+                    {effectiveGstRate === 0
+                      ? 'Bill of Supply (0% GST)'
+                      : `GST (${(effectiveGstRate / 2).toFixed(1)}% CGST + ${(effectiveGstRate / 2).toFixed(1)}% SGST)`}
+                  </span>
                   <span className="tabular-nums">{formatINR(taxInr)}</span>
                 </div>
-                <div className="flex justify-between text-[var(--role-text-muted)]">
-                  <span>Service Charge (5%)</span>
-                  <span className="tabular-nums">{formatINR(serviceChargeInr)}</span>
-                </div>
+                {serviceChargeInr > 0 && (
+                  <div className="flex justify-between text-[var(--role-text-muted)]">
+                    <span>Service Charge</span>
+                    <span className="tabular-nums">{formatINR(serviceChargeInr)}</span>
+                  </div>
+                )}
                 {discountInr > 0 && (
                   <div className="flex justify-between text-emerald-700 dark:text-emerald-300 font-semibold">
                     <span>Privilege Discount</span>

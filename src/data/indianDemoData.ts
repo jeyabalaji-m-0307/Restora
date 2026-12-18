@@ -84,6 +84,7 @@ export interface DemoReservation {
   tableNumber: string;
   section: string;
   status: ReservationStatus;
+  arrivalStatus?: 'expected' | 'checked_in' | 'seated' | 'completed' | 'no_show';
   specialRequests?: string;
   reservationType?:
     | 'hotel_restaurant'

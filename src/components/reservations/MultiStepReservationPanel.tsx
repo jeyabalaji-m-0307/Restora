@@ -35,6 +35,7 @@ import {
 } from '../crystal';
 import { isDemoModeEnabled } from '../../config/environment';
 import { formatINR, type DemoFloorTable, type DemoReservation } from '../../data/indianDemoData';
+import { useOptionalGstBilling } from '../../hooks/useGstBilling';
 import { isUuid } from '../../services/dynamicBackendSync';
 import type { DraftFoodLine } from '../../hooks/useBookingDraft';
 import type { PaymentMethodCategory } from '../../services/payments/paymentRules';
@@ -156,6 +157,7 @@ export const MultiStepReservationPanel: React.FC<MultiStepReservationPanelProps>
   onGoToMyBookings,
 }) => {
   const prefersReduced = useReducedMotion();
+  const gstCtx = useOptionalGstBilling();
   const [error, setError] = useState<string | null>(null);
   const isLiveVenue = isUuid(restaurant.id);
   const demoAllowed = isDemoModeEnabled();
@@ -169,9 +171,31 @@ export const MultiStepReservationPanel: React.FC<MultiStepReservationPanelProps>
   );
 
   const availableSeats = buildSeatCodesForTable(selectedTable);
+  const venueGstSettings = gstCtx ? gstCtx.getSettingsForRestaurant(restaurant.id) : null;
+  const effectiveFoodGstRate =
+    !venueGstSettings
+      ? 5
+      : venueGstSettings.gst_registration_status === 'unregistered' ||
+          venueGstSettings.gst_registration_status === 'composition'
+        ? 0
+        : venueGstSettings.default_cgst_rate + venueGstSettings.default_sgst_rate;
+
   const foodSubtotalInr = foodCart.reduce((sum, item) => sum + item.unitPriceInr * item.quantity, 0);
-  const foodGstInr = Math.round(foodSubtotalInr * 0.05);
-  const bookingCoverDepositInr = foodCart.length > 0 ? 0 : 0;
+  const foodGstInr = Math.round((foodSubtotalInr * effectiveFoodGstRate) / 100);
+
+  // Only charge a table reservation fee when explicitly configured (> 0) for that table
+  const configuredTableFee = gstCtx?.sampleTables.find(
+    (t) => selectedTable && t.table_number === selectedTable.tableNumber && !isLiveVenue
+  );
+  const tableChargeInr = configuredTableFee
+    ? configuredTableFee.reservation_charge_cents / 100
+    : 0;
+  const tableChargeGstInr =
+    tableChargeInr > 0 && effectiveFoodGstRate > 0 && configuredTableFee
+      ? Math.round((tableChargeInr * configuredTableFee.charge_gst_rate) / 100)
+      : 0;
+
+  const bookingCoverDepositInr = tableChargeInr + tableChargeGstInr;
   const totalAmountInr = foodSubtotalInr + foodGstInr + bookingCoverDepositInr;
 
   useEffect(() => {
@@ -686,11 +710,24 @@ export const MultiStepReservationPanel: React.FC<MultiStepReservationPanelProps>
                   ))}
                   <div className="pt-2 border-t border-[#6F4E37]/12 dark:border-white/10 space-y-1 text-[11px]">
                     <div className="flex justify-between text-[var(--role-text-muted)]">
-                      <span>Subtotal + 5% GST</span>
-                      <span className="font-bold text-[#2C1E15] dark:text-[#F4F1F8] tabular-nums">
-                        {formatINR(foodSubtotalInr)} + {formatINR(foodGstInr)} ={' '}
-                        {formatINR(totalAmountInr)}
+                      <span>
+                        Food Subtotal + {effectiveFoodGstRate}% GST
                       </span>
+                      <span className="font-bold text-[#2C1E15] dark:text-[#F4F1F8] tabular-nums">
+                        {formatINR(foodSubtotalInr)} + {formatINR(foodGstInr)}
+                      </span>
+                    </div>
+                    {bookingCoverDepositInr > 0 && (
+                      <div className="flex justify-between text-[var(--role-text-muted)]">
+                        <span>Table Charge (SAC 996332 + GST)</span>
+                        <span className="font-bold text-[#2C1E15] dark:text-[#F4F1F8] tabular-nums">
+                          {formatINR(tableChargeInr)} + {formatINR(tableChargeGstInr)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex justify-between font-bold text-[#6F4E37] dark:text-[#E6E0F0] pt-1">
+                      <span>Estimated Payable</span>
+                      <span className="tabular-nums">{formatINR(totalAmountInr)}</span>
                     </div>
                   </div>
                 </div>

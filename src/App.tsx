@@ -12,6 +12,7 @@ import { Restora3EcosystemProvider } from './hooks/useRestora3Ecosystem';
 import { VirtualDiningProvider } from './hooks/useVirtualDining';
 import { BookingDraftProvider } from './hooks/useBookingDraft';
 import { CustomerPaymentsProvider } from './hooks/useCustomerPayments';
+import { GstBillingProvider } from './hooks/useGstBilling';
 import { QrRegistryProvider } from './hooks/useQrRegistry';
 import { ThemeProvider } from './hooks/useTheme';
 import { PublicLayout } from './layouts/PublicLayout';
@@ -204,7 +205,8 @@ export default function App() {
                     <Restora3EcosystemProvider>
                       <VirtualDiningProvider>
                         <CustomerPaymentsProvider>
-                          <BrowserRouter>
+                          <GstBillingProvider>
+                            <BrowserRouter>
                         <RouteDocumentTitle />
                         <RouteErrorBoundary>
                         <Suspense fallback={<RouteLoadingFallback />}>
@@ -389,6 +391,7 @@ export default function App() {
                   </Suspense>
                   </RouteErrorBoundary>
                 </BrowserRouter>
+                          </GstBillingProvider>
               </CustomerPaymentsProvider>
               </VirtualDiningProvider>
                 </Restora3EcosystemProvider>

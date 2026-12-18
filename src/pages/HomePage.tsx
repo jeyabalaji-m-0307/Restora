@@ -56,7 +56,6 @@ import { RESTORA_5_MODULES } from '../services/hospitalityNetwork/hospitalityNet
 import {
   EXCLUSIVE_EXPERIENCES,
   SPECIAL_OFFERS,
-  mockPlatformService,
 } from '../services/mockPlatformService';
 
 const newsletterSchema = z.object({
@@ -571,7 +570,7 @@ export const HomePage: React.FC = () => {
               <span aria-hidden="true">·</span>
               <span>Interactive QR digital menus</span>
               <span aria-hidden="true">·</span>
-              <span>Simulated kitchen tracking</span>
+              <span>{isDemoModeEnabled() ? 'Simulated kitchen tracking' : 'Live kitchen tracking'}</span>
             </div>
           </div>
         </div>

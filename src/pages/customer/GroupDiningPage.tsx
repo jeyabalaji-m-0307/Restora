@@ -23,10 +23,12 @@ import {
   LiquidGlassSwitch,
 } from '../../components/crystal';
 import { useToast } from '../../components/ui';
+import { isDemoModeEnabled } from '../../config/environment';
 import { formatINR } from '../../data/indianDemoData';
+import { useAuth } from '../../hooks/useAuth';
+import { useLiveCatalog } from '../../hooks/useLiveCatalog';
 import { useOrderTracking } from '../../hooks/useOrderTracking';
 import { useRestora3Ecosystem } from '../../hooks/useRestora3Ecosystem';
-import { mockPlatformService } from '../../services/mockPlatformService';
 import {
   buildGroupTableArrangement,
   SEATING_PREFERENCE_OPTIONS,
@@ -37,14 +39,17 @@ import { calculateGroupSplit } from '../../services/restora3/restora3Rules';
 export const GroupDiningPage: React.FC = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { profile } = useAuth();
+  const { restaurants } = useLiveCatalog();
   const { addBooking } = useOrderTracking();
   const { groupPlans, createGroupPlan, voteForVenue, markGroupPlanBooked } =
     useRestora3Ecosystem();
 
-  const restaurants = useMemo(() => mockPlatformService.getApprovedRestaurants(), []);
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState('');
-  const [hostName, setHostName] = useState('Aarav Sharma');
+  const [hostName, setHostName] = useState(
+    profile?.full_name || (isDemoModeEnabled() ? 'Aarav Sharma' : '')
+  );
   const [date, setDate] = useState('2026-05-28');
   const [time, setTime] = useState('20:00');
   const [guestCount, setGuestCount] = useState('8');

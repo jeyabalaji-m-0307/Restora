@@ -779,7 +779,7 @@ export const ProfileDashboardPage: React.FC = () => {
 
                     <GlassCard variant="strong" className="p-4 space-y-1">
                       <p className="text-[11px] font-bold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0]">
-                        Demo Payments
+                        {isDemoModeEnabled() ? 'Demo Payments' : 'Recorded Payments'}
                       </p>
                       <p className="text-2xl font-extrabold text-[#2C1E15] dark:text-[#F4F1F8] tabular-nums">
                         {formatINR(totalSettledInr)}
@@ -797,7 +797,8 @@ export const ProfileDashboardPage: React.FC = () => {
                         {upcomingBookingsCount}
                       </p>
                       <p className="text-[11px] text-[var(--role-text-muted)]">
-                        {savedMethods.length} saved demo methods
+                        {savedMethods.length}{' '}
+                        {isDemoModeEnabled() ? 'saved demo methods' : 'saved payment methods'}
                       </p>
                     </GlassCard>
                   </div>
@@ -1963,13 +1964,14 @@ export const ProfileDashboardPage: React.FC = () => {
                     <Lock className="h-4 w-4 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0 mt-0.5" />
                     <div className="space-y-1">
                       <p className="font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
-                        Frontend Privacy Assurance (Phase 1)
+                        {isDemoModeEnabled()
+                          ? 'Frontend Privacy Assurance (Preview Mode)'
+                          : 'Privacy & Data Protection Assurance'}
                       </p>
                       <p className="text-[var(--role-text-muted)] leading-relaxed">
-                        Your profile details, uploaded avatar, saved demo payment methods, and
-                        simulated payment receipts remain strictly in your browser’s local state.
-                        RESTORA never collects real credit card numbers, CVVs, UPI PINs, or banking
-                        credentials.
+                        {isDemoModeEnabled()
+                          ? 'Preview preferences, avatar uploads, and demo methods stay local in your browser. RESTORA never collects raw credit card numbers, CVVs, or UPI PINs.'
+                          : 'Your account data is protected with Supabase Row Level Security and tokenized payment references. RESTORA never stores raw card numbers, CVVs, or UPI PINs.'}
                       </p>
                     </div>
                   </div>

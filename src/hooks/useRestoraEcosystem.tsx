@@ -198,6 +198,9 @@ export interface VerifiedReview {
   photos: string[];
   helpfulCount: number;
   helpfulVoted?: boolean;
+  reportCount?: number;
+  moderationStatus?: 'approved' | 'flagged' | 'hidden';
+  isVisible?: boolean;
   date: string;
   ownerReply?: {
     text: string;
@@ -982,6 +985,7 @@ interface RestoraEcosystemContextValue {
     input: Omit<VerifiedReview, 'id' | 'helpfulCount' | 'helpfulVoted' | 'date' | 'ownerReply'>
   ) => VerifiedReview;
   toggleReviewHelpful: (reviewId: string) => void;
+  reportVerifiedReview: (reviewId: string, reason: string) => void;
   replyToVerifiedReview: (reviewId: string, replyText: string) => void;
 }
 
@@ -1044,6 +1048,7 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       billRows,
       eventRows,
       reviewRows,
+      myFeedbackRows,
     ] = await Promise.all([
       dynamicBackendSync.fetchLoyaltyAndGiftCards(user.id),
       dynamicBackendSync.fetchWaitlist(),
@@ -1052,7 +1057,9 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       dynamicBackendSync.fetchBills(),
       dynamicBackendSync.fetchPrivateEvents(),
       dynamicBackendSync.fetchReviews(),
+      dynamicBackendSync.fetchMyReviewFeedback(user.id),
     ]);
+    const myFeedbackMap = new Map(myFeedbackRows.map((f) => [f.review_id, f]));
 
     const earned = loyalty
       .filter((l) => Number(l.points_delta) > 0)
@@ -1212,6 +1219,11 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       })),
       verifiedReviews: reviewRows.map((rv) => {
         const rest = (rv.restaurants ?? {}) as { name?: string };
+        const fb = myFeedbackMap.get(String(rv.id));
+        const modRaw = String(rv.moderation_status ?? (rv.is_visible === false ? 'hidden' : 'approved'));
+        const moderationStatus: VerifiedReview['moderationStatus'] =
+          modRaw === 'flagged' || modRaw === 'hidden' ? modRaw : 'approved';
+        const replyText = rv.owner_reply ? String(rv.owner_reply) : '';
         return {
           id: String(rv.id),
           restaurantId: String(rv.restaurant_id),
@@ -1219,19 +1231,34 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
           customerId: String(rv.customer_profile_id ?? ''),
           authorName: String(rv.author_name ?? 'Guest'),
           reservationId: String(rv.reservation_id ?? ''),
-          bookingCode: 'VERIFIED',
+          bookingCode: rv.booking_code ? String(rv.booking_code) : 'VERIFIED',
           rating: Number(rv.rating ?? 5),
-          foodRating: Number(rv.rating ?? 5),
-          serviceRating: Number(rv.rating ?? 5),
-          ambienceRating: Number(rv.rating ?? 5),
+          foodRating: Number(rv.food_rating ?? rv.rating ?? 5),
+          serviceRating: Number(rv.service_rating ?? rv.rating ?? 5),
+          ambienceRating: Number(rv.ambience_rating ?? rv.rating ?? 5),
           comment: String(rv.comment ?? ''),
           photos: [],
-          helpfulCount: 0,
+          helpfulCount: Number(rv.helpful_count ?? 0),
+          helpfulVoted: Boolean(fb?.is_helpful),
+          reportCount: Number(rv.report_count ?? 0),
+          moderationStatus,
+          isVisible: rv.is_visible !== false,
           date: new Date(String(rv.created_at ?? Date.now())).toLocaleDateString('en-IN', {
             day: '2-digit',
             month: 'short',
             year: 'numeric',
           }),
+          ...(replyText
+            ? {
+                ownerReply: {
+                  text: replyText,
+                  repliedAt: new Date(String(rv.owner_replied_at ?? rv.created_at ?? Date.now())).toLocaleDateString(
+                    'en-IN',
+                    { day: '2-digit', month: 'short', year: 'numeric' }
+                  ),
+                },
+              }
+            : {}),
         };
       }),
     }));
@@ -2054,11 +2081,29 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
     (
       input: Omit<VerifiedReview, 'id' | 'helpfulCount' | 'helpfulVoted' | 'date' | 'ownerReply'>
     ): VerifiedReview => {
+      if (!demoAllowed && isUuid(input.restaurantId) && user?.id) {
+        void dynamicBackendSync
+          .insertReview({
+            restaurant_id: input.restaurantId,
+            customer_profile_id: user.id,
+            reservation_id: isUuid(input.reservationId) ? input.reservationId : null,
+            booking_code: input.bookingCode || null,
+            author_name: input.authorName,
+            rating: input.rating,
+            food_rating: input.foodRating,
+            service_rating: input.serviceRating,
+            ambience_rating: input.ambienceRating,
+            comment: input.comment,
+          })
+          .then(() => syncEcosystemFromSupabase());
+      }
       const created: VerifiedReview = {
         ...input,
         id: `vrev-${Date.now()}`,
         helpfulCount: 0,
         helpfulVoted: false,
+        moderationStatus: 'approved',
+        isVisible: true,
         date: new Date().toLocaleDateString('en-IN', {
           day: '2-digit',
           month: 'short',
@@ -2071,41 +2116,82 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       }));
       return created;
     },
-    []
+    [demoAllowed, syncEcosystemFromSupabase, user?.id]
   );
 
-  const toggleReviewHelpful = useCallback((reviewId: string) => {
-    setState((prev) => ({
-      ...prev,
-      verifiedReviews: prev.verifiedReviews.map((r) => {
-        if (r.id !== reviewId) return r;
-        const nextVoted = !r.helpfulVoted;
-        return {
-          ...r,
-          helpfulVoted: nextVoted,
-          helpfulCount: Math.max(0, r.helpfulCount + (nextVoted ? 1 : -1)),
-        };
-      }),
-    }));
-  }, []);
+  const toggleReviewHelpful = useCallback(
+    (reviewId: string) => {
+      const target = state.verifiedReviews.find((r) => r.id === reviewId);
+      const nextVoted = !(target?.helpfulVoted ?? false);
+      if (!demoAllowed && isUuid(reviewId) && user?.id) {
+        void dynamicBackendSync
+          .setReviewHelpfulFeedback(reviewId, user.id, nextVoted)
+          .then(() => syncEcosystemFromSupabase());
+      }
+      setState((prev) => ({
+        ...prev,
+        verifiedReviews: prev.verifiedReviews.map((r) => {
+          if (r.id !== reviewId) return r;
+          return {
+            ...r,
+            helpfulVoted: nextVoted,
+            helpfulCount: Math.max(0, r.helpfulCount + (nextVoted ? 1 : -1)),
+          };
+        }),
+      }));
+    },
+    [demoAllowed, state.verifiedReviews, syncEcosystemFromSupabase, user?.id]
+  );
 
-  const replyToVerifiedReview = useCallback((reviewId: string, replyText: string) => {
-    const clean = replyText.trim();
-    if (!clean) return;
-    const todayLabel = new Date().toLocaleDateString('en-IN', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-    setState((prev) => ({
-      ...prev,
-      verifiedReviews: prev.verifiedReviews.map((r) =>
-        r.id === reviewId
-          ? { ...r, ownerReply: { text: clean, repliedAt: todayLabel } }
-          : r
-      ),
-    }));
-  }, []);
+  const reportVerifiedReview = useCallback(
+    (reviewId: string, reason: string) => {
+      const cleanReason = reason.trim() || 'Flagged by customer for moderation review.';
+      if (!demoAllowed && isUuid(reviewId) && user?.id) {
+        void dynamicBackendSync
+          .reportReviewFeedback(reviewId, user.id, cleanReason)
+          .then(() => syncEcosystemFromSupabase());
+      }
+      setState((prev) => ({
+        ...prev,
+        verifiedReviews: prev.verifiedReviews.map((r) =>
+          r.id === reviewId
+            ? {
+                ...r,
+                reportCount: (r.reportCount ?? 0) + 1,
+                moderationStatus: 'flagged',
+              }
+            : r
+        ),
+      }));
+    },
+    [demoAllowed, syncEcosystemFromSupabase, user?.id]
+  );
+
+  const replyToVerifiedReview = useCallback(
+    (reviewId: string, replyText: string) => {
+      const clean = replyText.trim();
+      if (!clean) return;
+      if (!demoAllowed && isUuid(reviewId)) {
+        void dynamicBackendSync
+          .replyToReview(reviewId, clean, user?.id ?? null)
+          .then(() => syncEcosystemFromSupabase());
+      }
+      const todayLabel = new Date().toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+      setState((prev) => ({
+        ...prev,
+        verifiedReviews: prev.verifiedReviews.map((r) =>
+          r.id === reviewId
+            ? { ...r, ownerReply: { text: clean, repliedAt: todayLabel } }
+            : r
+        ),
+      }));
+    },
+    [demoAllowed, syncEcosystemFromSupabase, user?.id]
+  );
 
   const value = useMemo<RestoraEcosystemContextValue>(
     () => ({
@@ -2150,6 +2236,7 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       verifiedReviews: state.verifiedReviews,
       submitVerifiedReview,
       toggleReviewHelpful,
+      reportVerifiedReview,
       replyToVerifiedReview,
     }),
     [
@@ -2167,6 +2254,7 @@ export const RestoraEcosystemProvider: React.FC<{ children: React.ReactNode }> =
       markWaitlistTableAvailable,
       redeemReward,
       replyToVerifiedReview,
+      reportVerifiedReview,
       rewardExpiryBreakdown,
       simulateBookingPointsEarn,
       spendRewardPoints,
