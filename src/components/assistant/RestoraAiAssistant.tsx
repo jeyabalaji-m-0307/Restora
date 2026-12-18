@@ -36,6 +36,21 @@ import {
 import { LUXURY_HOTEL_MEDIA } from '../../config/media';
 
 const FALLBACK_CONCIERGE_IMG = LUXURY_HOTEL_MEDIA.fine_dining_hero.src;
+const AI_HISTORY_SESSION_KEY = 'restora_ai_chat_history_v1';
+const DIETARY_FILTER_MODES = ['All', 'Vegetarian', 'Signature Dishes', 'Luxury Hotels'] as const;
+type DietaryFilterMode = (typeof DIETARY_FILTER_MODES)[number];
+
+function loadSessionMessages(): RestoraAiMessage[] {
+  if (typeof window === 'undefined' || !window.sessionStorage) return [];
+  try {
+    const raw = window.sessionStorage.getItem(AI_HISTORY_SESSION_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed.slice(-20) as RestoraAiMessage[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export const RestoraAiAssistant: React.FC = () => {
   const navigate = useNavigate();
@@ -47,14 +62,33 @@ export const RestoraAiAssistant: React.FC = () => {
   const [isExpanded, setIsExpanded] = useState(false);
   const [input, setInput] = useState('');
   const [selectedLocation, setSelectedLocation] = useState<string>('All Cities');
-  const [messages, setMessages] = useState<RestoraAiMessage[]>([]);
+  const [dietFilter, setDietFilter] = useState<DietaryFilterMode>('All');
+  const [messages, setMessages] = useState<RestoraAiMessage[]>(loadSessionMessages);
   const [isTyping, setIsTyping] = useState(false);
   const [listening, setListening] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const streamTimerRef = useRef<number | null>(null);
 
   const { restaurants, hotels, menuItems } = useLiveCatalog();
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.sessionStorage) return;
+    try {
+      window.sessionStorage.setItem(AI_HISTORY_SESSION_KEY, JSON.stringify(messages.slice(-20)));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    return () => {
+      if (streamTimerRef.current !== null) {
+        window.clearInterval(streamTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -77,9 +111,52 @@ export const RestoraAiAssistant: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open]);
 
+  const streamAssistantMessage = (finalMsg: RestoraAiMessage) => {
+    if (streamTimerRef.current !== null) {
+      window.clearInterval(streamTimerRef.current);
+      streamTimerRef.current = null;
+    }
+
+    const fullText = finalMsg.text ?? '';
+    const words = fullText.split(/\s+/);
+    if (prefersReduced || words.length <= 6) {
+      setMessages((prev) => [...prev, finalMsg]);
+      setIsTyping(false);
+      return;
+    }
+
+    const draftMsg: RestoraAiMessage = { ...finalMsg, text: words.slice(0, 4).join(' ') };
+    setMessages((prev) => [...prev, draftMsg]);
+    let idx = 4;
+    streamTimerRef.current = window.setInterval(() => {
+      idx = Math.min(words.length, idx + 5);
+      const nextText = words.slice(0, idx).join(' ');
+      setMessages((prev) =>
+        prev.map((m) => (m.id === finalMsg.id ? { ...m, text: nextText } : m))
+      );
+      if (idx >= words.length) {
+        if (streamTimerRef.current !== null) {
+          window.clearInterval(streamTimerRef.current);
+          streamTimerRef.current = null;
+        }
+        setIsTyping(false);
+      }
+    }, 32);
+  };
+
   const sendQuery = (rawText: string) => {
     const trimmed = rawText.trim();
     if (!trimmed || isTyping) return;
+
+    const filterSuffix =
+      dietFilter === 'Vegetarian'
+        ? ' (focus on vegetarian dishes)'
+        : dietFilter === 'Signature Dishes'
+        ? ' (focus on chef signature courses)'
+        : dietFilter === 'Luxury Hotels'
+        ? ' (focus on luxury hotel properties)'
+        : '';
+    const groundedPrompt = `${trimmed}${filterSuffix}`;
 
     const userMsg: RestoraAiMessage = {
       id: `user-${Date.now()}`,
@@ -92,42 +169,18 @@ export const RestoraAiAssistant: React.FC = () => {
     setInput('');
     setIsTyping(true);
 
-    if (!isDemoModeEnabled()) {
-      void livePlatformService
-        .askRestoraAi({
-          message: trimmed,
-          city: selectedLocation === 'All Cities' ? undefined : selectedLocation,
-        })
-        .then((res) => {
-          const replyMsg: RestoraAiMessage = {
-            id: `ai-${Date.now()}`,
-            role: 'assistant',
-            text: res.reply,
-            timestamp: new Date().toISOString(),
-          };
-          setMessages((prev) => [...prev, replyMsg]);
-        })
-        .catch(() => {
-          const errMsg: RestoraAiMessage = {
-            id: `ai-${Date.now()}`,
-            role: 'assistant',
-            text: 'RESTORA AI Concierge is temporarily unreachable. Please check your connection or browse verified venues directly.',
-            timestamp: new Date().toISOString(),
-          };
-          setMessages((prev) => [...prev, errMsg]);
-        })
-        .finally(() => {
-          setIsTyping(false);
-        });
-      return;
-    }
+    const filteredMenu =
+      dietFilter === 'Vegetarian'
+        ? menuItems.filter((m) => m.dietary === 'veg' || m.dietary === 'vegan')
+        : dietFilter === 'Signature Dishes'
+        ? menuItems.filter((m) => m.is_featured)
+        : menuItems;
 
-    const delay = prefersReduced ? 40 : 280;
-    window.setTimeout(() => {
-      const reply = localRestoraAiService.respond(trimmed, {
+    const buildLiveGroundedReply = (overrideText?: string): RestoraAiMessage => {
+      const grounded = localRestoraAiService.respond(groundedPrompt, {
         restaurants,
         hotels,
-        menuItems,
+        menuItems: filteredMenu,
         tables,
         selectedLocation,
         tasteProfile,
@@ -137,8 +190,39 @@ export const RestoraAiAssistant: React.FC = () => {
         customerBookings: bookings.slice(0, 3),
         customerOrders: orders.slice(0, 3),
       });
-      setMessages((prev) => [...prev, reply]);
-      setIsTyping(false);
+      return {
+        ...grounded,
+        text: overrideText && overrideText.trim().length > 0 ? overrideText : grounded.text,
+      };
+    };
+
+    if (!isDemoModeEnabled()) {
+      void livePlatformService
+        .askRestoraAi({
+          message: groundedPrompt,
+          city: selectedLocation === 'All Cities' ? undefined : selectedLocation,
+        })
+        .then((res) => {
+          const isFallback =
+            res.providerMode === 'error_fallback' || res.providerMode === 'unconfigured';
+          const replyMsg = buildLiveGroundedReply(isFallback ? undefined : res.reply);
+          streamAssistantMessage(replyMsg);
+        })
+        .catch(() => {
+          streamAssistantMessage(
+            buildLiveGroundedReply(
+              restaurants.length > 0
+                ? undefined
+                : 'RESTORA AI Concierge is temporarily unreachable. Please check your connection or browse verified venues directly.'
+            )
+          );
+        });
+      return;
+    }
+
+    const delay = prefersReduced ? 40 : 220;
+    window.setTimeout(() => {
+      streamAssistantMessage(buildLiveGroundedReply());
     }, delay);
   };
 
@@ -266,7 +350,7 @@ export const RestoraAiAssistant: React.FC = () => {
                       RESTORA AI Concierge
                     </h2>
                     <span className="text-[10px] font-bold uppercase tracking-wider text-[#6F4E37] dark:text-[#E6E0F0]/80 whitespace-nowrap">
-                      · Preview
+                      {isDemoModeEnabled() ? '· Preview' : '· Live Grounded'}
                     </span>
                   </div>
                   <p className="text-[11px] text-[var(--role-text-muted)] truncate">
@@ -279,7 +363,19 @@ export const RestoraAiAssistant: React.FC = () => {
                 {messages.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => setMessages([])}
+                    onClick={() => {
+                      if (streamTimerRef.current !== null) {
+                        window.clearInterval(streamTimerRef.current);
+                        streamTimerRef.current = null;
+                      }
+                      setIsTyping(false);
+                      setMessages([]);
+                      try {
+                        window.sessionStorage?.removeItem(AI_HISTORY_SESSION_KEY);
+                      } catch {
+                        // ignore
+                      }
+                    }}
                     aria-label="Reset conversation"
                     title="Reset conversation"
                     className="h-9 w-9 rounded-xl crystal-glass inline-flex items-center justify-center text-[#4A3323] dark:text-[#E6E0F0] hover:bg-[#E6E0F0]/75 dark:hover:bg-white/12 cursor-pointer"
@@ -309,26 +405,48 @@ export const RestoraAiAssistant: React.FC = () => {
               </div>
             </header>
 
-            {/* Manual Dining City Context Strip */}
-            <div className="px-4 py-2 border-b border-[#6F4E37]/10 dark:border-white/10 bg-white/50 dark:bg-white/[0.03] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-              <MapPin className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0 mr-0.5" />
-              {CONCIERGE_LOCATIONS.map((city) => {
-                const active = selectedLocation === city;
-                return (
-                  <button
-                    key={city}
-                    type="button"
-                    onClick={() => setSelectedLocation(city)}
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold whitespace-nowrap transition cursor-pointer ${
-                      active
-                        ? 'crystal-mocha-surface text-white shadow-sm'
-                        : 'bg-[#E6E0F0]/60 dark:bg-white/8 text-[#4A3323] dark:text-[#E6E0F0] hover:bg-[#E6E0F0]'
-                    }`}
-                  >
-                    {city}
-                  </button>
-                );
-              })}
+            {/* Manual Dining City & Dietary Context Strip */}
+            <div className="px-4 py-2 border-b border-[#6F4E37]/10 dark:border-white/10 bg-white/50 dark:bg-white/[0.03] space-y-1.5 shrink-0">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <MapPin className="h-3.5 w-3.5 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0 mr-0.5" />
+                {CONCIERGE_LOCATIONS.map((city) => {
+                  const active = selectedLocation === city;
+                  return (
+                    <button
+                      key={city}
+                      type="button"
+                      onClick={() => setSelectedLocation(city)}
+                      className={`px-2.5 py-1 rounded-full text-[10px] font-bold whitespace-nowrap transition cursor-pointer ${
+                        active
+                          ? 'crystal-mocha-surface text-white shadow-sm'
+                          : 'bg-[#E6E0F0]/60 dark:bg-white/8 text-[#4A3323] dark:text-[#E6E0F0] hover:bg-[#E6E0F0]'
+                      }`}
+                    >
+                      {city}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <Utensils className="h-3 w-3 text-[#6F4E37] dark:text-[#E6E0F0] shrink-0 mr-0.5" />
+                {DIETARY_FILTER_MODES.map((modeOption) => {
+                  const active = dietFilter === modeOption;
+                  return (
+                    <button
+                      key={modeOption}
+                      type="button"
+                      onClick={() => setDietFilter(modeOption)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                        active
+                          ? 'bg-[#6F4E37]/18 dark:bg-[#E6E0F0]/22 text-[#3B281B] dark:text-white border border-[#6F4E37]/30 dark:border-[#E6E0F0]/35'
+                          : 'text-[var(--role-text-muted)] hover:text-[#2C1E15] dark:hover:text-white'
+                      }`}
+                    >
+                      {modeOption}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Active Taste Profile Sync Strip */}

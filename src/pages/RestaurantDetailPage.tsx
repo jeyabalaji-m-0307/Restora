@@ -12,6 +12,7 @@ import {
   Minus,
   Plus,
   QrCode,
+  Share2,
   ShoppingBag,
   Sparkles,
   Star,
@@ -51,6 +52,7 @@ import { useLiveCatalog } from '../hooks/useLiveCatalog';
 import { useOrderTracking } from '../hooks/useOrderTracking';
 import { useQrRegistry } from '../hooks/useQrRegistry';
 import { useRestoraEcosystem } from '../hooks/useRestoraEcosystem';
+import { useRestora3Ecosystem } from '../hooks/useRestora3Ecosystem';
 import { useVirtualDining } from '../hooks/useVirtualDining';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { subscribeTablesWithReconnect } from '../lib/realtimeSync';
@@ -95,6 +97,7 @@ export const RestaurantDetailPage: React.FC = () => {
   const { tables, addBooking, placeFoodOrder } = useOrderTracking();
   const { getQrForRestaurantTable } = useQrRegistry();
   const { verifiedReviews } = useRestoraEcosystem();
+  const { recordRestaurantView } = useRestora3Ecosystem();
   const { getLayout } = useVirtualDining();
 
   const { restaurants: allRestaurants, hotels, menuItems: catalogMenuItems, favoriteIds, toggleFavorite } =
@@ -303,12 +306,46 @@ export const RestaurantDetailPage: React.FC = () => {
     [sourceMenuItems]
   );
 
+  useEffect(() => {
+    if (restaurant?.id) {
+      recordRestaurantView(restaurant.id);
+    }
+  }, [recordRestaurantView, restaurant?.id]);
+
   const handleToggleFavorite = async (targetId: string = restaurant.id) => {
     const next = await toggleFavorite(targetId);
     toast({
       title: next.includes(targetId) ? 'Saved to Favorites' : 'Removed from Favorites',
       variant: 'info',
     });
+  };
+
+  const handleShareVenue = async () => {
+    if (!restaurant) return;
+    const shareUrl = `${window.location.origin}/restaurant/${restaurant.id}`;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: `${restaurant.name} | RESTORA`,
+          text: `${restaurant.cuisine} dining in ${restaurant.city} — reserve tables and browse QR menus on RESTORA.`,
+          url: shareUrl,
+        });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+      }
+      toast({
+        title: 'Venue link copied',
+        description: `${restaurant.name} link ready to share.`,
+        variant: 'success',
+      });
+    } catch {
+      toast({
+        title: 'Share cancelled',
+        variant: 'info',
+      });
+    }
   };
 
   const handleAddMenuDish = (item: MenuItem) => {
@@ -508,6 +545,12 @@ export const RestaurantDetailPage: React.FC = () => {
             onClick={() => handleToggleFavorite(restaurant.id)}
           >
             <Heart className={`h-4 w-4 ${isFavorite ? 'fill-current' : ''}`} />
+          </FloatingGlassIconButton>
+          <FloatingGlassIconButton
+            label={`Share ${restaurant.name}`}
+            onClick={() => void handleShareVenue()}
+          >
+            <Share2 className="h-4 w-4" />
           </FloatingGlassIconButton>
         </div>
       </div>

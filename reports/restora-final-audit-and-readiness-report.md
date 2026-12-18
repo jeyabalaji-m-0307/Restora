@@ -142,4 +142,41 @@
 ### Classification: **READY FOR STAGING — PRODUCTION REQUIREMENTS REMAIN**
 
 **Justification Supported by Evidence**:
-All core codebase, theme, motion, luxury typography, performance, SEO, build, live Supabase CRUD/Realtime/RLS, and Firebase Hosting checks pass end-to-end (`tsc --noEmit`: `0` errors; `189/189` unit tests; `38/38` route SSR renders; `9/9` portal renders; `11/11` live Supabase Workflows A–F including Realtime & RLS; `41` `auth_rls_initplan` & `70` duplicate-policy lints eliminated; latest deployed HTTPS routes & assets returning `HTTP 200` on `https://restora-8a4b9.web.app`). However, commercial go-live still explicitly depends on the external items documented in Section I: supplying a domain-restricted `VITE_GOOGLE_MAPS_API_KEY`, enabling Supabase Leaked Password Protection in the Auth dashboard, provisioning merchant payment credentials, verifying `*.restora.in` DNS if required, and running a live Chrome GUI QA walkthrough.
+All core codebase, theme, motion, luxury typography, next-generation discovery/concierge/menu enhancements, performance, SEO, build, live Supabase CRUD/Realtime/RLS, and Firebase Hosting checks pass end-to-end as detailed in Section K below. Commercial go-live remains explicitly scoped against external environment prerequisites (`VITE_GOOGLE_MAPS_API_KEY`, optional `GEMINI_API_KEY` Edge Function secret, Supabase Leaked Password Protection dashboard toggle, live merchant payment gateway credentials, `*.restora.in` custom subdomain DNS if desired beyond `restora-8a4b9.web.app`, and a live interactive Chrome GUI walkthrough where Chrome DevTools host access is available).
+
+---
+
+## K. Next-Generation Feature Delivery & Post-Edit Verification Addendum
+
+### 1. Created & Modified Application Files (Latest Batch)
+- `src/lib/searchHistory.ts` & `src/lib/searchHistory.test.ts` — SSR-safe local recent search persistence (`restora_recent_searches_v1`, max `5` items, case-insensitive deduplication) with 3 automated unit tests.
+- `src/pages/RestaurantsPage.tsx` — Recent search chips with one-click clear action and cleanup of hardcoded `(Simulated)` wording when `isDemoModeEnabled()` is `false`.
+- `src/pages/RestaurantDetailPage.tsx` — Automatic recently viewed property tracking (`recordRestaurantView(restaurant.id)`) plus native/clipboard Share Venue control (`Share2`).
+- `src/components/assistant/RestoraAiAssistant.tsx` — Session conversation persistence (`restora_ai_chat_history_v1` in `sessionStorage`), word-by-word streaming animation (`prefersReduced` aware), context & dietary chips (`All`, `Vegetarian`, `Signature Dishes`, `Luxury Hotels`), live catalog grounded cards on fallback, and truthful `· Live Grounded` vs `· Preview` status labeling.
+- `src/components/menu/EditorialMenuCatalogue.tsx` — Full-Screen Digital Menu Exploration Mode modal dialog with `Escape` handling, category tabs, dietary filters, allergen details, live cart badge, and instant Add to Order.
+- `src/hooks/useRestoraEcosystem.tsx` & `src/pages/customer/RewardsPage.tsx` — Authenticated user enforcement in `redeemReward` outside demo mode and strict `isDemoModeEnabled()` gating on demo points simulation.
+- `src/pages/customer/SupportCenterPage.tsx` — Hydration of `customerName` and `customerEmail` from live `useAuth()` profile (`profile?.full_name`, `profile?.email`, `user?.email`) instead of hardcoded demo strings.
+- `src/index.css` & `src/components/crystal/LiquidCrystal.tsx` — Added `.crystal-midnight-navy` surface tokens (`#0F172A` to `#131D36` with cyan/turquoise edge highlights) and the `midnight` variant on `GlassCard`.
+
+### 2. Post-Edit Verification Matrix
+
+| Check | Command / Source | Observed Result | Classification |
+| :--- | :--- | :--- | :--- |
+| TypeScript Lint | `npm run lint` (`tsc --noEmit`) | `0` errors (exit code `0`) | **PASS** |
+| Unit Test Suite | `npx tsx --test` (`41` `*.test.*` files) | `192/192` tests across `23` suites (`0` failed, `0` skipped, `2566.03ms`) | **PASS** |
+| Route SSR Render | `ssr_all_routes.tsx` | `38/38` routes rendered cleanly (`0` failed) | **PASS** |
+| Portal Login & Dashboard SSR | `ssr_smoke.tsx` | `9/9` `RENDER OK` (`admin`/`owner`/`staff` logins + dashboards, Customer auth, Profile) | **PASS** |
+| Live Ops Data Shapes | `verify_live_ops_shapes.ts` | `5/5` virtual layouts, `new_orders:1, accepted:1, preparing:1, ready_to_serve:1, completed:1` | **PASS** |
+| Live Supabase E2E Workflows A–F | `e2e_workflows_a_to_f.mjs` (`viyvjeqwltxgrkqjhuuu`) | `11/11` assertions passed (Admin/Owner/Staff login+RPC, Realtime `SUBSCRIBED` + events, publish cascade, reservation, QR order KOT flow, RLS isolation) | **PASS** |
+| Live Supabase Table & RLS Counts | `execute_sql` on `viyvjeqwltxgrkqjhuuu` | `hotels=5`, `restaurants=5`, `reservations=5`, `orders=5`, `seed_manifest=227`, `profiles=4`, `support_tickets=5`, `loyalty_ledger=5`, `notifications=11`; `54/54` tables RLS-enabled | **PASS** |
+| Supabase Advisors | `get_advisors` (`performance` & `security`) | Performance: `0` `auth_rls_initplan`, `0` `multiple_permissive_policies`, `30` `unused_index` (`INFO`). Security: `1` `extension_in_public` (`btree_gist`), `10` anon + `20` authenticated `SECURITY DEFINER` RPCs, `1` `auth_leaked_password_protection` warning | **PASS** (external Auth toggle flagged) |
+| Production Bundle | `npm run build` (`vite v8.4.3`) | Built in `5.18s` (`3014` modules); `dist/index.html` `5.53 kB`, `index-C1wF3QCS.js` `509.01 kB`, `index-BoqBXwKe.css` `255.82 kB`, `vendor-three-DAlKKmJe.js` `824.64 kB`, `vendor-charts-26cWyM0q.js` `465.49 kB` | **PASS** |
+| Firebase Hosting Deploy | `firebase-tools deploy --only hosting --project restora-8a4b9` | `97` files in `dist` (`42` uploaded), released to `https://restora-8a4b9.web.app` | **PASS** |
+| Live HTTPS Route & Asset Audit | Live `fetch()` check across `18` paths | `18/18` returned HTTP `200`; `/` verified `bundleMatch=true` for `index-C1wF3QCS.js` & `index-BoqBXwKe.css` | **PASS** |
+| Interactive Live Chrome GUI QA | Chrome DevTools host connection | Blocked because `DevToolsActivePort` is unavailable in this host environment | **BLOCKED** |
+
+### 3. Live Portal Endpoints
+- **Customer Portal**: https://restora-8a4b9.web.app/
+- **Admin Command Portal**: https://restora-8a4b9.web.app/admin
+- **Owner Operations Portal**: https://restora-8a4b9.web.app/owner
+- **Staff Operations Portal**: https://restora-8a4b9.web.app/staff

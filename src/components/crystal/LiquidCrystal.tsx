@@ -196,7 +196,7 @@ export const FloatingGlassIconButton: React.FC<FloatingGlassIconButtonProps> = (
 );
 
 export interface GlassCardProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?: 'default' | 'strong' | 'lavender' | 'solid' | 'platinum' | 'luxury' | 'smoked';
+  variant?: 'default' | 'strong' | 'lavender' | 'solid' | 'platinum' | 'luxury' | 'smoked' | 'midnight';
   interactive?: boolean;
 }
 
@@ -225,6 +225,8 @@ export const GlassCard: React.FC<GlassCardProps> = ({
       ? 'crystal-soft-luxury'
       : variant === 'smoked'
       ? 'crystal-smoked-glass'
+      : variant === 'midnight'
+      ? 'crystal-midnight-navy'
       : variant === 'lavender'
       ? 'bg-gradient-to-br from-[#E6E0F0]/80 via-[#F2EEF8]/78 to-[#E5E4E2]/70 dark:from-[#2B2333]/90 dark:via-[#241D2B]/88 dark:to-[#221A16]/90 backdrop-blur-xl border border-white/75 dark:border-white/15 shadow-[var(--glass-shadow)]'
       : variant === 'solid'

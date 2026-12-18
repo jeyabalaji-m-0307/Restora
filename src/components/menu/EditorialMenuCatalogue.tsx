@@ -1,14 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChefHat,
   Clock,
+  Maximize2,
   Minus,
   Plus,
   Search,
   ShoppingBag,
   Sparkles,
   Utensils,
+  X,
 } from 'lucide-react';
 import {
   CrystalPrimaryButton,
@@ -70,6 +72,16 @@ export const EditorialMenuCatalogue: React.FC<EditorialMenuCatalogueProps> = ({
   const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'non_veg' | 'vegan'>('all');
   const [sortOrder, setSortOrder] = useState<'featured' | 'price_asc' | 'price_desc'>('featured');
   const [inspectedDish, setInspectedDish] = useState<MenuItem | null>(null);
+  const [fullScreenExplore, setFullScreenExplore] = useState(false);
+
+  useEffect(() => {
+    if (!fullScreenExplore) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFullScreenExplore(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fullScreenExplore]);
 
   const visibleItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -142,6 +154,16 @@ export const EditorialMenuCatalogue: React.FC<EditorialMenuCatalogueProps> = ({
               <option value="price_asc">Price: Low to High</option>
               <option value="price_desc">Price: High to Low</option>
             </select>
+
+            <button
+              type="button"
+              onClick={() => setFullScreenExplore(true)}
+              data-testid="menu-fullscreen-explore-btn"
+              className="h-10 px-3.5 rounded-2xl crystal-glass text-xs font-semibold text-[#4A3323] dark:text-[#E6E0F0] hover:border-[#6F4E37]/40 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span>Full-Screen Menu</span>
+            </button>
           </div>
         </div>
 
@@ -493,6 +515,141 @@ export const EditorialMenuCatalogue: React.FC<EditorialMenuCatalogueProps> = ({
           </div>
         )}
       </GlassModal>
+
+      {/* Immersive Full-Screen Digital Menu Exploration Mode */}
+      {fullScreenExplore && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${restaurantName} full-screen digital menu`}
+          className="fixed inset-0 z-50 bg-[var(--role-bg)]/96 backdrop-blur-2xl flex flex-col overflow-hidden"
+        >
+          <div className="px-4 sm:px-8 py-4 border-b border-[#6F4E37]/14 dark:border-white/10 crystal-glass-strong flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#6F4E37] dark:text-[#E6E0F0]">
+                Full-Screen Culinary Lookbook
+              </p>
+              <h2 className="font-editorial text-2xl sm:text-3xl font-semibold text-[#2C1E15] dark:text-[#F4F1F8]">
+                {restaurantName} · Digital Menu
+              </h2>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              {totalCount > 0 && (
+                <span className="px-3 py-1.5 rounded-xl crystal-mocha-surface text-white text-xs font-bold tabular-nums">
+                  {totalCount} in bag · {formatINR(grandTotalInr)}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setFullScreenExplore(false)}
+                aria-label="Exit full-screen menu"
+                className="h-10 px-3.5 rounded-2xl crystal-glass text-xs font-bold text-[#2C1E15] dark:text-[#F4F1F8] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+                <span>Close</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="px-4 sm:px-8 py-3 border-b border-[#6F4E37]/10 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+            <div className="overflow-x-auto no-scrollbar">
+              <LiquidGlassTabs
+                activeId={selectedCategory}
+                onChange={setSelectedCategory}
+                layoutGroupId="editorial-fullscreen-cat-tabs"
+                size="sm"
+                tabs={[
+                  { id: 'all', label: 'All Courses', count: items.length },
+                  ...categories
+                    .filter((c) => c.is_active !== false)
+                    .map((cat) => ({
+                      id: cat.id,
+                      label: cat.name,
+                      count: items.filter((i) => i.category_id === cat.id).length,
+                    })),
+                ]}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {(['all', 'veg', 'vegan', 'non_veg'] as const).map((diet) => (
+                <LiquidGlassSelectionChip
+                  key={diet}
+                  label={diet === 'all' ? 'All' : diet === 'veg' ? 'Veg' : diet === 'vegan' ? 'Vegan' : 'Non-Veg'}
+                  selected={dietFilter === diet}
+                  onClick={() => setDietFilter(diet)}
+                  className="!h-8 !px-3 !text-xs"
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
+            <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {visibleItems.map((item) => {
+                const dMeta = DIETARY_META[item.dietary] ?? DIETARY_META.veg;
+                const qty = cart.find((l) => l.dishId === item.id)?.quantity ?? 0;
+                return (
+                  <GlassCard
+                    key={`fs-${item.id}`}
+                    variant="platinum"
+                    interactive
+                    className="overflow-hidden flex flex-col justify-between"
+                  >
+                    <div>
+                      {item.image_url && (
+                        <img
+                          src={item.image_url}
+                          alt={item.name}
+                          loading="lazy"
+                          className="w-full aspect-[16/10] object-cover"
+                        />
+                      )}
+                      <div className="p-4 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-base font-extrabold text-[#2C1E15] dark:text-[#F4F1F8]">
+                            {item.name}
+                          </h3>
+                          <span className="text-sm font-extrabold text-[#6F4E37] dark:text-[#E6E0F0] tabular-nums shrink-0">
+                            {formatINR(item.price_cents / 100)}
+                          </span>
+                        </div>
+                        <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold ${dMeta.badgeClass}`}>
+                          {dMeta.label}
+                        </span>
+                        <p className="text-xs text-[var(--role-text-muted)] leading-relaxed">
+                          {item.description || 'Prepared fresh to order.'}
+                        </p>
+                        {Array.isArray(item.allergens) && item.allergens.length > 0 && (
+                          <p className="text-[11px] font-semibold text-[#6F4E37] dark:text-[#E6E0F0]">
+                            Allergens: {item.allergens.join(', ')}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="p-4 pt-0">
+                      {item.is_available ? (
+                        <CrystalPrimaryButton
+                          size="sm"
+                          className="w-full"
+                          onClick={() => onAddItem(item)}
+                          leftIcon={<Plus className="h-3.5 w-3.5" />}
+                        >
+                          {qty > 0 ? `Add Another (${qty} in bag)` : 'Add to Order'}
+                        </CrystalPrimaryButton>
+                      ) : (
+                        <span className="text-xs font-semibold text-[var(--role-text-muted)]">
+                          Currently unavailable
+                        </span>
+                      )}
+                    </div>
+                  </GlassCard>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

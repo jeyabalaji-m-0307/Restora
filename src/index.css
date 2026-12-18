@@ -374,6 +374,24 @@ html.dark[data-role-theme],
     inset 0 -1px 0 rgba(217, 190, 150, 0.12);
 }
 
+/* Midnight Navy spatial glass with restrained cyan/turquoise edge illumination */
+.crystal-midnight-navy {
+  background: linear-gradient(
+    145deg,
+    rgba(15, 23, 42, 0.9) 0%,
+    rgba(19, 29, 54, 0.88) 58%,
+    rgba(23, 37, 64, 0.86) 100%
+  );
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid rgba(103, 232, 249, 0.18);
+  color: #F1F5F9;
+  box-shadow:
+    0 22px 50px -14px rgba(8, 15, 32, 0.68),
+    inset 0 1px 0 rgba(103, 232, 249, 0.2),
+    inset 0 -1px 0 rgba(45, 212, 191, 0.12);
+}
+
 @keyframes restoraCrystalShimmer {
   0% {
     background-position: -200% 0;

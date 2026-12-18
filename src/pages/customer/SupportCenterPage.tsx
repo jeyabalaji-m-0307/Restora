@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   HelpCircle,
@@ -17,6 +17,8 @@ import {
   LiquidGlassSelect,
 } from '../../components/crystal';
 import { useToast } from '../../components/ui';
+import { isDemoModeEnabled } from '../../config/environment';
+import { useAuth } from '../../hooks/useAuth';
 import {
   useRestora3Ecosystem,
   type SupportTicket,
@@ -28,8 +30,8 @@ const FAQ_ITEMS = [
     a: 'Open My Bookings from the top navigation bar and tap Modify Booking to update your date, time, party size, or dietary notes.',
   },
   {
-    q: 'Are payments and receipts on RESTORA real financial transactions?',
-    a: 'No. RESTORA currently runs in frontend preview mode — checkout, UPI QR codes, masked cards, and downloadable receipts are simulated demonstrations.',
+    q: 'How do table settlements and payment methods work on RESTORA?',
+    a: 'Guests may choose online checkout methods where enabled or settle at the restaurant counter; saved card references use tokenized metadata without storing raw card numbers.',
   },
   {
     q: 'How are accessibility and dietary preferences communicated to the restaurant?',
@@ -37,18 +39,33 @@ const FAQ_ITEMS = [
   },
   {
     q: 'How quickly does the Kitchen Display System update my order tracker?',
-    a: 'Any status update triggered in the Staff or Kitchen Display portal syncs immediately with your My Bookings live tracker in the same browser session.',
+    a: 'Status transitions submitted in Staff or Kitchen portals update order progress across active sessions via Supabase Realtime.',
   },
 ];
 
 export const SupportCenterPage: React.FC = () => {
   const { toast } = useToast();
+  const { profile, user } = useAuth();
   const { supportTickets, createSupportTicket, replyToSupportTicket } =
     useRestora3Ecosystem();
+  const demoAllowed = isDemoModeEnabled();
 
   const [newTicketOpen, setNewTicketOpen] = useState(false);
-  const [customerName, setCustomerName] = useState('Aarav Sharma');
-  const [customerEmail, setCustomerEmail] = useState('aarav.sharma@restora.demo');
+  const [customerName, setCustomerName] = useState(
+    () => profile?.full_name ?? (demoAllowed ? 'RESTORA Guest' : '')
+  );
+  const [customerEmail, setCustomerEmail] = useState(
+    () => profile?.email ?? user?.email ?? ''
+  );
+
+  useEffect(() => {
+    if (profile?.full_name && !customerName) {
+      setCustomerName(profile.full_name);
+    }
+    if ((profile?.email ?? user?.email) && !customerEmail) {
+      setCustomerEmail(profile?.email ?? user?.email ?? '');
+    }
+  }, [customerEmail, customerName, profile?.email, profile?.full_name, user?.email]);
   const [category, setCategory] = useState<SupportTicket['category']>('Reservation');
   const [priority, setPriority] = useState<SupportTicket['priority']>('normal');
   const [subject, setSubject] = useState('');
@@ -65,9 +82,11 @@ export const SupportCenterPage: React.FC = () => {
   const handleSubmitTicket = (e: React.FormEvent) => {
     e.preventDefault();
     if (!subject.trim() || !message.trim()) return;
+    const resolvedName = customerName.trim() || profile?.full_name || 'RESTORA Guest';
+    const resolvedEmail = customerEmail.trim() || profile?.email || user?.email || '';
     const created = createSupportTicket({
-      customerName: customerName.trim() || 'Aarav Sharma',
-      customerEmail: customerEmail.trim() || 'guest@restora.demo',
+      customerName: resolvedName,
+      customerEmail: resolvedEmail,
       category,
       subject: subject.trim(),
       message: message.trim(),
@@ -79,7 +98,9 @@ export const SupportCenterPage: React.FC = () => {
     setNewTicketOpen(false);
     toast({
       title: `Ticket ${created.ticketCode} Created`,
-      description: 'Synced live to the RESTORA Admin Support Desk (frontend simulation).',
+      description: demoAllowed
+        ? 'Synced live to the RESTORA Admin Support Desk (preview).'
+        : 'Saved to RESTORA Support Desk.',
       variant: 'success',
     });
   };
